@@ -1,31 +1,36 @@
 {
   "format_version": 5,
-  "next_node_id": 271,
-  "next_rel_id": 504,
-  "checkpoint_lsn": 79,
-  "commit_ts": 79,
+  "next_node_id": 402,
+  "next_rel_id": 981,
+  "checkpoint_lsn": 230,
+  "commit_ts": 231,
   "node_parts": [
     {
-      "path": "nodes/0-262144-de7d89a22ca85beddf9f5e3192882f9d.parquet",
+      "path": "nodes/0-262144-5fe8cf636cdbfdca90245a48c36714f6.parquet",
       "id_lo": 0,
       "id_hi": 262144,
-      "rows": 271,
-      "bytes": 1508789
+      "rows": 322,
+      "bytes": 3074533
     }
   ],
   "rel_parts": [
     {
-      "path": "relationships/0-262144-c64307df3436f2a7f2d02fa43de88405.parquet",
+      "path": "relationships/0-262144-385d062e7f9d5d0a69d96393f1c07a27.parquet",
       "id_lo": 0,
       "id_hi": 262144,
-      "rows": 504,
-      "bytes": 9594
+      "rows": 494,
+      "bytes": 7743
     }
   ],
-  "bytes_per_node": 5567.487084870849,
-  "bytes_per_rel": 19.035714285714285,
+  "bytes_per_node": 7153.5429332396725,
+  "bytes_per_rel": 17.029291938039076,
   "codec": "parquet",
   "indexes": [
+    {
+      "name": "conversation_embeddings",
+      "label": "Conversation",
+      "property": "embedding#VECTOR#conversation_embeddings"
+    },
     {
       "name": "conversation_id",
       "label": "Conversation",
@@ -74,6 +79,17 @@
       ]
     },
     "index_details": {
+      "conversation_embeddings": {
+        "kind": "Vector",
+        "relationship": false,
+        "labels": [
+          "Conversation"
+        ],
+        "properties": [
+          "embedding"
+        ],
+        "with_properties": []
+      },
       "conversation_id": {
         "kind": "Range",
         "relationship": false,
@@ -142,6 +158,37 @@
       }
     },
     "index_options": {
+      "conversation_embeddings": {
+        "indexConfig": {
+          "t": "map",
+          "v": {
+            "vector.default_search_expansion_factor": {
+              "t": "float",
+              "v": 3.0
+            },
+            "vector.dimensions": {
+              "t": "int",
+              "v": 384
+            },
+            "vector.hnsw.ef_construction": {
+              "t": "int",
+              "v": 100
+            },
+            "vector.hnsw.m": {
+              "t": "int",
+              "v": 16
+            },
+            "vector.quantization.type": {
+              "t": "string",
+              "v": "BINARY"
+            },
+            "vector.similarity_function": {
+              "t": "string",
+              "v": "COSINE"
+            }
+          }
+        }
+      },
       "conversation_id": {},
       "model_id": {},
       "pattern_id": {},

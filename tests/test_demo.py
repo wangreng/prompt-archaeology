@@ -24,16 +24,16 @@ def test_generator_is_reproducible_and_has_only_synthetic_ids(tmp_path):
     assert all(r.get('model') and r['chat_messages'] for r in rows)
 
 
-def test_committed_graph_reopens_and_exercises_each_verdict():
+def test_committed_graph_reopens_with_verified_comparisons():
     with Store(ROOT/'demo/store',read_only=True) as db:
         assert db.execute('MATCH(c:Conversation) RETURN count(c) AS n')[0]['n']==72
-        assert db.execute('MATCH(t:TaskIntent) RETURN count(t) AS n')[0]['n']==9
+        tasks=db.execute('MATCH(t:TaskIntent) RETURN t.verified AS verified')
+        assert len(tasks)==60 and all(t['verified'] for t in tasks)
         split={r['verdict']:r['pairs'] for r in run_query(db,'attribution')}
-        assert set(split)=={'model got better','you got better','inconclusive'}
-        assert sum(split.values())==63
-        assert all(split.values())
-        rows=run_query(db,'evolution','debug sql queries')
-        assert len(rows)==7
+        assert split=={'model got better':1,'inconclusive':11}
+        rows=run_query(db,'evolution')
+        assert len(rows)==12
+        assert all(row['intent_verified'] for row in rows)
 
 
 def test_git_tracked_demo_is_self_contained(tmp_path):

@@ -36,7 +36,7 @@ def canonical_task(label):
 
 def consolidate_tasks(db, embedder):
     """Normalize old extraction labels too, without re-extracting source text."""
-    tasks = db.execute('MATCH (t:TaskIntent) RETURN t.id AS id,t.label AS label')
+    tasks = db.execute('MATCH (t:TaskIntent) WHERE coalesce(t.verified,false)=false RETURN t.id AS id,t.label AS label')
     canonical = sorted({canonical_task(t['label']) for t in tasks if canonical_task(t['label']) != t['label']})
     if not canonical:
         return
@@ -114,18 +114,28 @@ def read_conversations(paths, since=None, limit=None):
                 yield c
 
 
+def model_context(old,new):
+    if old['model']!='unknown' and new['model']!='unknown':
+        return old['model'],new['model'],False
+    if all(c.get('model_era') and c['model_era']!='unknown era' for c in (old,new)):
+        return old['model_era'],new['model_era'],True
+    return None,None,False
+
+
 def classify_pair(old, new, similarity):
-    known = old['model'] != 'unknown' and new['model'] != 'unknown'
-    if not known:
+    old_model,new_model,inferred = model_context(old,new)
+    if old_model is None:
         return 'inconclusive'
     improved = new['turns'] < old['turns'] and new['corrections'] <= old['corrections']
-    if old['model'] != new['model'] and similarity >= .92 and improved:
-        return 'model got better'
+    suffix = ' (inferred era)' if inferred else ''
+    if old_model != new_model and similarity >= .92 and improved:
+        return 'model got better' + suffix
     # Only the initial prompt structure counts as a changed prompting strategy.
     before = set(old['patterns']) - {'correction-loop'}
     after = set(new['patterns']) - {'correction-loop'}
-    if old['model'] == new['model'] and before != after and new['corrections'] < old['corrections']:
-        return 'you got better'
+    identical = old.get('prompt') is not None and old['prompt'].strip() == new.get('prompt','').strip()
+    if old_model == new_model and not identical and before != after and new['corrections'] < old['corrections']:
+        return 'you got better' + suffix
     return 'inconclusive'
 
 
@@ -202,25 +212,44 @@ def cosine(a,b):
     return float((1 + np.dot(a,b) / max(float(np.linalg.norm(a)*np.linalg.norm(b)),1e-12))/2)
 
 
-def rebuild_edges(db):
-    rows = db.execute('MATCH (c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN c.id AS id,c.created_at AS created_at,c.model AS model,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,c.embedding AS embedding,t.id AS task ORDER BY c.created_at,c.id')
+def rebuild_similarity(db):
+    db.execute("CREATE VECTOR INDEX conversation_embeddings IF NOT EXISTS FOR (c:Conversation) ON (c.embedding) OPTIONS {indexConfig: {`vector.dimensions`:384, `vector.similarity_function`:'cosine'}}")
+    rows = db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.embedding AS embedding ORDER BY c.id')
+    db.begin()
+    try:
+        db.execute('MATCH ()-[r:SIMILAR_TO]->() DELETE r')
+        for c in rows:
+            hits = db.execute("CALL db.index.vector.queryNodes('conversation_embeddings',4,$v) YIELD node,score WHERE node.id<>$id AND score>=0.80 RETURN node.id AS id,score ORDER BY score DESC,id LIMIT 3",{'v':c['embedding'],'id':c['id']})
+            for hit in hits:
+                db.execute('MATCH(a:Turn {id:$a}),(b:Turn {id:$b}) CREATE (a)-[:SIMILAR_TO {score:$score}]->(b)',{'a':c['id']+':0','b':hit['id']+':0','score':hit['score']})
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
+def rebuild_edges(db, transaction=True):
+    rows = db.execute('MATCH (c:Conversation)-[about:ABOUT]->(t:TaskIntent) WHERE t.verified=true AND about.intent_verified=true RETURN c.id AS id,c.prompt AS prompt,c.created_at AS created_at,c.model AS model,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,coalesce(c.semantic_embedding,c.embedding) AS embedding,c.model_era AS model_era,c.intent_embedding AS intent_embedding,t.id AS task,coalesce(t.verified,false) AS intent_verified ORDER BY c.created_at,c.id')
     groups = {}
     for row in rows:
         groups.setdefault(row['task'], []).append(row)
-    db.begin()
+    if transaction: db.begin()
     try:
         db.execute('MATCH ()-[r:EVOLVED_FROM]->() DELETE r')
         for group in groups.values():
             for old,new in zip(group,group[1:]):
                 days = (parse_date(new['created_at'])-parse_date(old['created_at'])).total_seconds()/86400
                 score = cosine(old['embedding'],new['embedding'])
-                props = {'days_apart':round(days,3),'model_changed':old['model']!=new['model'] if 'unknown' not in (old['model'],new['model']) else None,
+                old_model,new_model,inferred = model_context(old,new)
+                props = {'days_apart':round(days,3),'model_changed':old_model!=new_model if old_model is not None else None,
+                         'attribution_basis':'inferred era' if inferred else 'observed model' if old_model else 'unknown',
+                         'intent_verified':new['intent_verified'],'intent_similarity':cosine(old['intent_embedding'],new['intent_embedding']), 'similarity_basis':'English task summary' if new['intent_verified'] else 'initial prompt',
                          'turns_delta':new['turns']-old['turns'],'correction_delta':new['corrections']-old['corrections'],
                          'similarity':score,'verdict':classify_pair(old,new,score)}
                 db.execute('MATCH (a:Conversation {id:$new}),(b:Conversation {id:$old}) CREATE (a)-[r:EVOLVED_FROM]->(b) SET r += $props', {'new':new['id'],'old':old['id'],'props':props})
-        db.commit()
+        if transaction: db.commit()
     except Exception:
-        db.rollback()
+        if transaction: db.rollback()
         raise
     return sum(max(0,len(g)-1) for g in groups.values())
 
@@ -234,12 +263,13 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
         from fastembed import TextEmbedding
         embedder = TextEmbedding(EMBED_MODEL, threads=2)
     processed = skipped = 0
+    selected_ids = set()
     with Store(target) as db:
         for label in ('Conversation','Turn','TaskIntent','Model','Pattern'):
             db.execute(f'CREATE INDEX {label.lower()}_id IF NOT EXISTS FOR (n:{label}) ON (n.id)')
         db.vector_index(384)
         existing = {r['id']:r['fingerprint'] for r in db.execute('MATCH (c:Conversation) RETURN c.id AS id,c.fingerprint AS fingerprint')}
-        tasks = db.execute('MATCH (t:TaskIntent) RETURN t.id AS id,t.label AS label,t.embedding AS embedding')
+        tasks = db.execute('MATCH (t:TaskIntent) WHERE coalesce(t.verified,false)=false RETURN t.id AS id,t.label AS label,t.embedding AS embedding')
         def pending():
             nonlocal skipped
             seen = set()
@@ -249,6 +279,7 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                     skipped += 1
                     continue
                 seen.add(c['id'])
+                selected_ids.add(c['id'])
                 if existing.get(c['id']) == fingerprint:
                     skipped += 1
                     continue
@@ -283,10 +314,6 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                         for i,(turn,vec) in enumerate(zip(c['messages'],vectors[1:])):
                             tid = c['id'] + ':' + str(i)
                             db.execute('MATCH (c:Conversation {id:$cid}) CREATE (c)-[:CONTAINS]->(t:Turn) SET t += $props',{'cid':c['id'],'props':{**turn,'id':tid,'position':i,'embedding':vec}})
-                        # Exact Relate vector retrieval supplies cross-conversation similarity edges.
-                        hits = db.execute("CALL db.index.vector.queryNodes('turn_embeddings',8,$v) YIELD node,score WHERE node.position=0 AND node.id<>$id AND score>=0.80 RETURN node.id AS id,score LIMIT 3",{'v':prompt_vector,'id':c['id']+':0'})
-                        for hit in hits:
-                            db.execute('MATCH (a:Turn {id:$a}),(b:Turn {id:$b}) MERGE (a)-[r:SIMILAR_TO]->(b) SET r.score=$score',{'a':c['id']+':0','b':hit['id'],'score':hit['score']})
                         db.commit()
                     except Exception:
                         db.rollback()
@@ -294,6 +321,12 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                     processed += 1
                     if processed % 25 == 0:
                         print(json.dumps({'processed':processed,'skipped':skipped}),flush=True)
+        rebuild_similarity(db)
         consolidate_tasks(db, embedder)
         edges = rebuild_edges(db)
-    return {'processed':processed,'skipped':skipped,'evolution_edges':edges}
+    result = {'processed':processed,'skipped':skipped,'evolution_edges':edges}
+    if not offline:
+        from .enrich import enrich
+        result['analysis'] = enrich(target,workers=workers,selected_ids=selected_ids)
+        result['evolution_edges'] = result['analysis']['evolution_edges']
+    return result
