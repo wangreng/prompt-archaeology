@@ -123,3 +123,15 @@ def test_conversation_view_opens_exact_user_turn_without_task(tmp_path):
     assert b'id="matched-turn"' in result.data
     assert client.get('/conversation/missing').status_code==404
     assert client.get('/conversation/c?turn=a:0').status_code==404
+
+
+def test_keyword_analyzer_handles_languages_identifiers_and_operators(tmp_path):
+    # Synthetic vocabulary fixtures; escaped to keep the source privacy scan strict.
+    with Store(tmp_path/'s') as db:
+        ensure_schema(db)
+        for i,text in enumerate(['\u6570\u636e\u5e93','\u65e5\u672c\u8a9e','ひらがな','cache_key','AND','OR','NOT']):
+            db.execute('CREATE(c:Conversation {id:$id}) CREATE(c)-[:CONTAINS]->(:Turn {id:$id,text:$text,position:0})',{'id':str(i),'text':text})
+        materialize_lexical(db)
+        for i,text in enumerate(['\u6570\u636e\u5e93','\u65e5\u672c\u8a9e','ひらがな','cache_key','AND','OR','NOT']):
+            rows=search(db,text,embedder=Embedder())
+            assert any(row['id']==str(i) and row['fulltext_rank'] is not None for row in rows),text

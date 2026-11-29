@@ -20,8 +20,10 @@ def search(db, text, limit=10, embedder=None):
         raise ValueError('Search accepts up to 500 characters and 1–50 results')
     vector = [float(v) for v in next(iter((embedder or local_embedder()).embed([text])))]
     query = files('pa').joinpath('queries', 'hybrid_search.cypher').read_text()
-    # Literal tokens keep punctuation and Boolean words out of the parser.
-    keywords = ' OR '.join(f'"{word}"' for word in re.findall(r'[^\W_]+', text))
+    # Keep identifier underscores; let the index analyzer tokenize Unicode runs.
+    # Only reserved Boolean words need quoting (multi-token phrases are unsupported).
+    keywords = ' OR '.join(f'"{word}"' if word.upper() in {'AND', 'OR', 'NOT'} else word
+                             for word in re.findall(r'\w+', text))
     if not keywords:
         vector_channel, rest = query.split('  UNION ALL', 1)
         _, fusion = rest.split('}\n', 1)

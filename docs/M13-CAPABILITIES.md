@@ -29,8 +29,8 @@ ID, so an unchanged graph is stable; component merges can change IDs.
 Both hybrid indexes are scoped to the derived `SearchTurn` label (retained user
 turns with Conversation ownership), so assistant replies and orphan turns cannot
 consume candidate slots. Query text is submitted as a POST JSON body, avoiding
-raw prompt text in HTTP access-log URLs. Keyword input is tokenized and quoted
-as literal terms; punctuation-only input uses the vector channel. Local session
+raw prompt text in HTTP access-log URLs. Keyword input retains safe Unicode/identifier runs and quotes only
+reserved Boolean operators; punctuation-only input uses the vector channel. Local session
 follow-ups receive batched embeddings during sync, and migration backfills missing
 user vectors without replacing existing vectors or calling a provider. Search
 links open the exact user turn, including conversations without assigned tasks.
