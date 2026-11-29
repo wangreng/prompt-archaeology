@@ -18,3 +18,6 @@ store/
 
 .cypherlite.lock
 .cypherlite.writer
+!demo/store/.cypherlite.lock
+!demo/store/wal/.cypherlite.lock
+!demo/store/wal/*.log

@@ -34,3 +34,16 @@ def test_committed_graph_reopens_and_exercises_each_verdict():
         assert all(split.values())
         rows=run_query(db,'evolution','debug sql queries')
         assert len(rows)==7
+
+
+def test_git_tracked_demo_is_self_contained(tmp_path):
+    import subprocess
+    paths=subprocess.check_output(['git','ls-files','-z','demo/store'],cwd=ROOT).split(b'\0')
+    for raw in paths:
+        if raw:
+            relative=Path(raw.decode())
+            target=tmp_path/relative
+            target.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(ROOT/relative,target)
+    with Store(tmp_path/'demo/store',read_only=True) as db:
+        assert db.execute('MATCH(c:Conversation) RETURN count(c) AS n')[0]['n']==72
