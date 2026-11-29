@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.artideck/
+*.egg-info/
+.env*
+*.key
+*private*/
+claude-export/
+conversations.json
+!demo/conversations.json
+store/
+!demo/store/
+!demo/store/**
+*.log
