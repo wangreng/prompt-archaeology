@@ -9,7 +9,8 @@ with sync_playwright() as p:
     page.goto(base,wait_until='networkidle')
     expect(page.locator('#task-graph')).to_have_attribute('data-loaded','true')
     assert page.locator('h1').inner_text()=='Your AI chat history, as a graph you can query'
-    assert page.locator('.timeline-point span').all_text_contents()[:2]==['09:00','09:53']
+    assert page.locator('.timeline-point').all_inner_texts()[:2]==['2024-03-20\n09:00','2024-03-20\n09:53']
+    assert '2026-11-22' in page.locator('.timeline-point').last.inner_text()
     assert 'Strongest finding:' in page.locator('.taskheading').inner_text()
     assert 'More the graph can dig up' in page.locator('.revisit-panel').inner_text()
     assert 'Synthetic histories' in page.locator('.intro-note').inner_text()

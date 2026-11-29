@@ -185,3 +185,11 @@ and copied to docs/img/compare.png and docs/img/graph.png. README now leads with
 queryable-history pitch, strongest finding, other graph capabilities and then run
 instructions. Private statistics are aggregate only. No provider calls, credential
 access or private store changes were made.
+
+### M8 timeline fix
+
+The timeline now retains YYYY-MM-DD on every point and adds HH:MM on a second
+line for each point adjacent to another on the same date. The browser regression
+failed against M8's time-only labels, then passed after the template fix, including
+the unique-date case and visibility of the 2024–2026 span. All 52 tests and privacy
+scan pass. Retaken /tmp/m8-top.png (1440×1000) was inspected and copied to docs/img.
