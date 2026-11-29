@@ -38,9 +38,9 @@ with sync_playwright() as p:
     assert 'Unavailable' not in page.locator('#edge-properties').inner_text()
     selected=page.locator('.history-edge.is-selected');assert selected.count()==1
     page.locator('#graph-scope').select_option('all')
-    expect(page.locator('.conversation-node')).to_have_count(72)
-    assert page.locator('#community-legend span').count()>1
-    assert len(set(page.locator('.conversation-node').evaluate_all('(els)=>els.map(e=>e.dataset.community)')))>1
+    expect(page.locator('.community-summary')).to_have_count(9)
+    page.locator('.community-summary button').first.click()
+    expect(page.locator('.conversation-node')).to_have_count(8)
     page.locator('.edge-target').first.focus();page.keyboard.press('Enter')
     page.locator('#relationship-graph').scroll_into_view_if_needed()
     page.locator('#relationship-graph').screenshot(path='/tmp/m13-graph.png')

@@ -8,6 +8,20 @@ from .profile import load_profile, profile_view
 
 def create_app(store):
     app=Flask(__name__)
+    @app.template_filter('quantity')
+    def quantity(value, unit, signed=False):
+        if value is None: return 'Unavailable'
+        sign='+' if signed and value>=0 else ''
+        return f"{sign}{value:g} {unit}{'' if abs(value)==1 else 's'}"
+
+    @app.template_filter('duration')
+    def duration(minutes):
+        if minutes is None: return 'Unavailable'
+        if minutes < 1: return '<1 min'
+        if minutes < 60: return f'{int(minutes+0.5)} min'
+        unit, divisor=('hour',60) if minutes < 1440 else ('day',1440)
+        return quantity(int(minutes/divisor+0.5),unit)
+
     app.config['TRUSTED_HOSTS']=['localhost','127.0.0.1','[::1]']
     store=Path(store).expanduser().resolve()
     from .connectors.browser_extension import register
