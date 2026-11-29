@@ -328,5 +328,5 @@ fixture verifies that the topic wins. Video v2 final recording is held for M13.
 - Repeated tie/majority changes keep linear same-period revision chains. Current
   facts cite edited prompts while old facts retain originals. Relationship refresh
   clears stale compiled profile navigation. All three regressions are tested.
-- Review performance flags addressed: CLI/demo compile once, and citation lists
+- Review performance flags addressed: CLI/demo avoid a redundant final compile, and citation lists
   read summary fields rather than loading full saved transcripts.
