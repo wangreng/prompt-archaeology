@@ -4,6 +4,7 @@ CREATE FULLTEXT INDEX `turn_text` FOR (n:`Turn`) ON EACH [n.`text`] OPTIONS {ind
 CREATE VECTOR INDEX `user_turn_embeddings` FOR (n:`SearchTurn`) ON (n.`embedding`) OPTIONS {indexConfig: {`vector.default_search_expansion_factor`: 3.0,`vector.dimensions`: 384,`vector.hnsw.ef_construction`: 100,`vector.hnsw.m`: 16,`vector.quantization.type`: 'BINARY',`vector.similarity_function`: 'COSINE'}};
 CREATE FULLTEXT INDEX `user_turn_text` FOR (n:`SearchTurn`) ON EACH [n.`text`] OPTIONS {indexConfig: {`fulltext.analyzer`: 'standard-no-stop-words',`fulltext.eventually_consistent`: false}};
 CREATE CONSTRAINT `conversation_key` FOR (n:`Conversation`) REQUIRE (n.`id`) IS UNIQUE;
+CREATE CONSTRAINT `fact_key` FOR (n:`Fact`) REQUIRE (n.`id`) IS UNIQUE;
 CREATE CONSTRAINT `habit_key` FOR (n:`Habit`) REQUIRE (n.`name`) IS UNIQUE;
 CREATE CONSTRAINT `localagentfile_key` FOR (n:`LocalAgentFile`) REQUIRE (n.`id`) IS UNIQUE;
 CREATE CONSTRAINT `model_key` FOR (n:`Model`) REQUIRE (n.`id`) IS UNIQUE;
@@ -16,3 +17,4 @@ CREATE CONSTRAINT `taskintent_key` FOR (n:`TaskIntent`) REQUIRE (n.`id`) IS UNIQ
 CREATE CONSTRAINT `tool_key` FOR (n:`Tool`) REQUIRE (n.`id`) IS UNIQUE;
 CREATE CONSTRAINT `topic_key` FOR (n:`Topic`) REQUIRE (n.`id`) IS UNIQUE;
 CREATE CONSTRAINT `turn_key` FOR (n:`Turn`) REQUIRE (n.`id`) IS UNIQUE;
+CREATE CONSTRAINT `wiki_page_key` FOR (n:`WikiPage`) REQUIRE (n.`slug`) IS UNIQUE;

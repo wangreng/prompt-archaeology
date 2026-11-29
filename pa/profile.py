@@ -187,6 +187,8 @@ def build_profile(db, timezone='Asia/Shanghai', now=None):
     except Exception:
         db.rollback()
         raise
+    from .wiki import compile_wiki
+    compile_wiki(db)
     return p
 
 

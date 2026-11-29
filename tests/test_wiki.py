@@ -1,0 +1,74 @@
+from pa.store import Store
+from pa.wiki import compile_wiki, read_wiki
+
+
+def fixture(tmp_path):
+    path=tmp_path/'store'
+    with Store(path) as db:
+        for year,hour in [(2025,9),(2026,18)]:
+            for source,turns in [('alpha',1),('beta',9)]:
+                for i in range(3):
+                    db.execute('CREATE(c:Conversation) SET c += $p',{'p':{'id':f'{year}-{source}-{i}','created_at':f'{year}-03-0{i+1}T{hour:02}:00:00Z','source':source,'turns':turns,'corrections':0,'model':'old' if year==2025 else 'new','patterns':[],'prompt':'Synthetic prompt'}})
+    return path
+
+
+def test_compile_provenance_conflict_history_and_idempotence(tmp_path):
+    with Store(fixture(tmp_path)) as db:
+        result=compile_wiki(db)
+        assert result['facts']>0 and result['superseded']>0 and result['conflicts']>0
+        assert not db.execute('MATCH(f:Fact) OPTIONAL MATCH(f)-[:EVIDENCED_BY]->(c:Conversation) WITH f,count(DISTINCT c) AS n WHERE n<>f.evidence_count OR n=0 RETURN f.id')
+        assert not db.execute('MATCH(f:Fact) WHERE f.page="habits" AND f.evidence_count<3 RETURN f.id')
+        links=db.execute('MATCH(a:Fact)-[:SUPERSEDED_BY]->(b:Fact) WHERE a.metric="peak_hour" RETURN a.value AS old,b.value AS new')
+        assert {'old':'09:00','new':'18:00'} in links
+        conflicts=db.execute('MATCH(a:Fact)-[r:CONTRADICTS]->(b:Fact) RETURN a.period_start AS a,b.period_start AS b,r.reason AS reason')
+        assert conflicts and all(r['a']==r['b'] and r['reason'] for r in conflicts)
+        before=db.execute('MATCH(f:Fact) RETURN f.id AS id,f.statement AS statement ORDER BY id')
+        assert compile_wiki(db)==result
+        assert db.execute('MATCH(f:Fact) RETURN f.id AS id,f.statement AS statement ORDER BY id')==before
+        db.execute('CREATE(:Conversation {id:"extra",created_at:"2026-03-10T18:00:00Z",source:"alpha",turns:1,corrections:0,model:"new",prompt:"Extra synthetic"})')
+        compile_wiki(db)
+        assert all(r in db.execute('MATCH(f:Fact) RETURN f.id AS id,f.statement AS statement') for r in before)
+
+
+def test_wiki_reads_compiled_only_and_unknown_page(tmp_path):
+    with Store(fixture(tmp_path)) as db:
+        assert read_wiki(db)['facts']==[]
+        compile_wiki(db)
+        assert read_wiki(db,page='habits')['facts']
+        assert read_wiki(db,query='peak hour')['facts']
+        assert read_wiki(db,query='no such synthetic term')['facts']==[]
+        assert read_wiki(db,page='missing')['facts']==[]
+
+
+def test_compiled_http_profile_and_search_are_read_only(tmp_path):
+    from pa.profile import build_profile
+    from pa.web import create_app
+    from test_preview import snapshot
+    store=fixture(tmp_path)
+    with Store(store) as db:
+        build_profile(db,'UTC')
+        compile_wiki(db)
+        db.execute('MATCH(p:Profile) SET p.payload="invalid upstream snapshot"')
+    before=snapshot(tmp_path);client=create_app(store).test_client()
+    assert client.get('/').status_code==200
+    response=client.get('/wiki?page=habits')
+    assert response.status_code==200 and b'conflict' in response.data and b'2025' in response.data
+    assert b'/conversation/' in response.data
+    assert client.get('/api/wiki?q=peak%20hour').json['facts']
+    assert client.get('/wiki?page=missing').status_code==404
+    assert snapshot(tmp_path)==before
+
+
+def test_period_gate_ties_and_three_conversation_support(tmp_path):
+    with Store(tmp_path/'store') as db:
+        for month in (1,8):
+            for i in range(6):
+                db.execute('CREATE(:Conversation {id:$id,created_at:$date,turns:1,source:"synthetic",model:"recorded",patterns:[]})',{'id':f'{month}-{i}','date':f'2025-{month:02}-01T{9 if i<3 else 10:02}:00:00Z'})
+        compile_wiki(db)
+        assert db.execute('MATCH(f:Fact) WHERE f.metric="peak_hour" RETURN count(f) AS n')[0]['n']==0
+        assert {r['start'] for r in db.execute('MATCH(f:Fact) RETURN DISTINCT f.period_start AS start')}=={'2025-01-01','2025-07-01'}
+        assert all(r['n']==6 for r in db.execute('MATCH(f:Fact) WHERE f.page="habits" RETURN f.evidence_count AS n'))
+    with Store(tmp_path/'small') as db:
+        for i in range(2):db.execute('CREATE(:Conversation {id:$id,created_at:"2025-01-01T09:00:00Z",turns:1,patterns:["one-liner"]})',{'id':str(i)})
+        compile_wiki(db)
+        assert db.execute('MATCH(f:Fact) WHERE f.page="habits" RETURN count(f) AS n')[0]['n']==0

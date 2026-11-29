@@ -39,7 +39,11 @@ def main():
     from pa.store import Store
     from pa.profile import build_profile
     with Store(target) as db:
+        # Authored source contexts illustrate disagreement without changing turns/timing.
+        db.execute('MATCH(c:Conversation) SET c.source=CASE WHEN c.turns=1 THEN "synthetic-quick-chat" ELSE "synthetic-threaded-chat" END')
         build_profile(db)
+        from pa.wiki import compile_wiki
+        print(json.dumps(compile_wiki(db)))
 
 
 if __name__=='__main__': main()

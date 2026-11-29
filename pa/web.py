@@ -3,7 +3,8 @@ from importlib.resources import files
 from flask import Flask, abort, jsonify, render_template, request
 from .store import Store
 from .query import NAMES, query_text, run_query
-from .profile import load_profile, profile_view
+from .profile import profile_view
+from .wiki import compiled_profile, read_wiki
 
 
 def create_app(store):
@@ -37,7 +38,7 @@ def create_app(store):
     @app.get('/')
     def index():
         with Store(store,read_only=True) as db:
-            profile=profile_view(load_profile(db))
+            profile=profile_view(compiled_profile(db))
             tasks=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.label AS label,count(c) AS count,min(c.created_at) AS first,max(c.created_at) AS last ORDER BY count DESC,label')
             retries=run_query(db,'retries')
             revisits=run_query(db,'revisits')
@@ -68,6 +69,26 @@ def create_app(store):
             start_retry=retries[0] if retries else None,start_revisit=revisits[0] if revisits else None,
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
             queries={name:query_text(name) for name in NAMES})
+
+    @app.get('/api/wiki')
+    @app.get('/wiki')
+    def wiki():
+        page=request.args.get('page','profile');q=request.args.get('q','').strip()
+        if len(q)>500:abort(400)
+        with Store(store,read_only=True) as db:
+            data=read_wiki(db,page,q)
+        if data['pages'] and page not in {p['slug'] for p in data['pages']}:abort(404)
+        if request.path.startswith('/api/'):return jsonify(data)
+        # Pair conflicting facts visually; each observation is rendered once.
+        groups=[];used=set()
+        for fact in data['facts']:
+            if fact['id'] in used:continue
+            ids={fact['id']}
+            if fact['status']=='conflict':
+                ids.update(r['b'] if r['a']==fact['id'] else r['a'] for r in fact['links'] if r['kind']=='CONTRADICTS')
+            group=[f for f in data['facts'] if f['id'] in ids and f['id'] not in used]
+            used.update(f['id'] for f in group);groups.append(group)
+        return render_template('wiki.html',wiki=data,groups=groups,selected=page,q=q)
 
     @app.get('/conversation/<path:cid>')
     def conversation(cid):

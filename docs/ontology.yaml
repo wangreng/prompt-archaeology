@@ -1,6 +1,6 @@
 schema: https://neo4j.com/docs/ontology-graph-spec/1.1.0/schema.json
 id: prompt-archaeology
-version: '1'
+version: '2'
 description: Lexical provenance, resolved task taxonomy and evidence-backed descriptive
   habits. ISO dates are strings. Session also carries Conversation once a user prompt
   exists.
@@ -186,6 +186,52 @@ nodes:
         type: STRING
       embedding:
         type: LIST<FLOAT>
+  Fact:
+    label: Fact
+    description: Immutable compiled observation with distinct conversation evidence;
+      status records supersession or source disagreement.
+    properties:
+      id:
+        type: STRING
+      page:
+        type: STRING
+      statement:
+        type: STRING
+      value:
+        type: STRING
+      metric:
+        type: STRING
+      source:
+        type: STRING
+      timezone:
+        type: STRING
+      period_start:
+        type: STRING
+      period_end:
+        type: STRING
+      status:
+        type: STRING
+      evidence_count:
+        type: INTEGER
+    constraints:
+      fact_key:
+        type: UNIQUE
+        properties:
+        - id
+  WikiPage:
+    label: WikiPage
+    properties:
+      slug:
+        type: STRING
+      title:
+        type: STRING
+      payload:
+        type: STRING
+    constraints:
+      wiki_page_key:
+        type: UNIQUE
+        properties:
+        - slug
 relationships:
   CONTAINS:
     type: CONTAINS
@@ -313,3 +359,33 @@ relationships:
       node: Turn
     to:
       node: Tool
+  HAS_FACT:
+    type: HAS_FACT
+    from:
+      node: WikiPage
+    to:
+      node: Fact
+  FACT_EVIDENCE:
+    type: EVIDENCED_BY
+    from:
+      node: Fact
+    to:
+      node: Conversation
+  SUPERSEDED_BY:
+    type: SUPERSEDED_BY
+    from:
+      node: Fact
+    to:
+      node: Fact
+    properties:
+      at:
+        type: STRING
+  CONTRADICTS:
+    type: CONTRADICTS
+    from:
+      node: Fact
+    to:
+      node: Fact
+    properties:
+      reason:
+        type: STRING
