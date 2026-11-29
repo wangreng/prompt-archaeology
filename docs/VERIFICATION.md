@@ -222,3 +222,11 @@ to stdout. /tmp/m11-private-profile.png contains only its profile and is mode 06
 it is outside the repository and is excluded from all public media.
 No provider calls or credentials were used. Local review checked that Topic
 membership cannot affect verified history relationships or task selection.
+
+## C2 verification
+
+Mocked MCP tests cover inclusive paged deduplication, old-conversation revisions,
+failure checkpoint safety, saturated timestamp pages, token requirements and
+redirect/error-body suppression. The authorized live read-only test found five
+demo rows: first sync processed five; second sync fetched zero. No LLM key or
+provider was used. Live-test state and data remain outside the repository.

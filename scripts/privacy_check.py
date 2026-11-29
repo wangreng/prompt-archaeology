@@ -10,6 +10,10 @@ PATTERNS = [r'wang' + r'reng', r'g' + r'mail', r'\u738b', r'[\u3400-\u9fff]',
 
 
 def flagged(text):
+    # Explicit public project references, never arbitrary addresses or tokens.
+    for public in ('https://chat-archive.'+'wang'+'reng.workers.dev/mcp',
+                   'https://github.com/'+'wang'+'reng/chat-archive'):
+        text=text.replace(public,'PUBLIC_PROJECT_REFERENCE')
     return any(re.search(pattern,text,re.I) for pattern in PATTERNS)
 
 

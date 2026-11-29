@@ -286,6 +286,7 @@ copied. [MIT license](LICENSE).
 
 ## Connectors
 
+### Local agents
 `pa sync local-agents --store ~/.local/share/prompt-archaeology/store` imports
 local Claude Code (`~/.claude/projects/**/*.jsonl`), Codex CLI
 (`~/.codex/sessions/**/rollout-*.jsonl`), and Antigravity CLI
@@ -331,3 +332,31 @@ API-key/token/password patterns are redacted before graph writes and embeddings.
 Pattern-based redaction cannot recognize every possible secret: keep the store
 private and inspect it before sharing. This parser is original project code;
 no external parser code was adapted. Tests use synthetic fixtures only.
+
+### Chat Archive
+
+Set PA_CHAT_ARCHIVE_TOKEN explicitly, then stop any server using the destination
+store and run:
+
+    .venv/bin/pa sync chat-archive --store "$HOME/pa-private/archive-store"
+
+The stateless HTTPS MCP client pages conversation metadata and messages, then uses
+local offline ingestion. No LLM key or provider call is involved. Local FastEmbed
+weights may download on the first import. Coarse offline groups are not verified
+history comparisons; use your own provider for optional later enrichment.
+
+An owner-only checkpoint beside the store records completed revisions. It advances
+only after the complete import succeeds; interrupted imports can be retried.
+Because the archive filters creation time, each sync reconciles old metadata as
+well as the new watermark range, fetching bodies only for changed revisions.
+The server has no ID cursor: a full page sharing one timestamp cannot be paged
+safely, so sync stops without advancing its checkpoint rather than losing rows.
+The archive currently contains only five demo conversations. Its message schema
+does not preserve model IDs, so the connector leaves them unknown.
+
+## Credits
+
+The Chat Archive connector is an independently written client of the owner's
+[Chat Archive MCP protocol](https://github.com/wangreng/chat-archive).
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for reference and reuse details.
+

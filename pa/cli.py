@@ -15,7 +15,7 @@ def main():
         if name == 'serve':
             sub.add_argument('--port', type=int, default=8000)
     sub = commands.add_parser('sync')
-    sub.add_argument('connector', choices=('local-agents',))
+    sub.add_argument('connector', choices=('local-agents','chat-archive'))
     sub.add_argument('--store', default=str(__import__('pathlib').Path.home() / '.local/share/prompt-archaeology/store'))
     sub.add_argument('--watch', action='store_true')
     sub = commands.add_parser('ingest')
@@ -35,14 +35,23 @@ def main():
     sub.add_argument('--threshold', type=float, default=None)
     args = parser.parse_args()
     if args.command == 'sync':
-        from .local_agents import sync, watch
-        if args.watch:
+        if args.connector == 'chat-archive':
+            if args.watch:
+                parser.error('--watch is only available for local-agents')
+            from .connectors.chat_archive import sync, ArchiveError
             try:
-                watch(args.store, on_sync=lambda result: print(json.dumps(result), flush=True))
-            except KeyboardInterrupt:
-                pass
+                print(json.dumps(sync(args.store)))
+            except ArchiveError as error:
+                parser.error(str(error))
         else:
-            print(json.dumps(sync(args.store)))
+            from .local_agents import sync, watch
+            if args.watch:
+                try:
+                    watch(args.store, on_sync=lambda result: print(json.dumps(result), flush=True))
+                except KeyboardInterrupt:
+                    pass
+            else:
+                print(json.dumps(sync(args.store)))
         return
     if args.command == 'enrich':
         if not 1 <= args.workers <= 32:
