@@ -323,3 +323,33 @@ def test_invalidated_source_clears_unchanged_borrowers(tmp_path):
     sync(store,files=files,embedder=Embedder())
     with Store(store) as db:
         assert db.execute('MATCH(:Session)-[:ABOUT]->(:TaskIntent) RETURN count(*) AS n')[0]['n']==0
+
+
+def test_followup_vectors_are_local_and_reused(tmp_path):
+    class CountingEmbedder(Embedder):
+        def __init__(self):self.texts=[]
+        def embed(self,texts):
+            self.texts.extend(texts)
+            return super().embed(texts)
+    embedder=CountingEmbedder()
+    path=tmp_path/'log.jsonl';path.write_bytes((FIXTURES/'claude.jsonl').read_bytes())
+    store=tmp_path/'graph'
+    sync(store,files=[('claude-code',path)],embedder=embedder)
+    with Store(store) as db:
+        assert db.execute('MATCH(:Conversation)-[:CONTAINS]->(t:Turn) WHERE t.embedding IS NOT NULL RETURN count(t) AS n')[0]['n']==2
+    initial=list(embedder.texts)
+    with path.open('ab') as f:f.write(b'{"type":"user","message":{"role":"user","content":"Use server sent events"}}\n')
+    sync(store,files=[('claude-code',path)],embedder=embedder)
+    assert embedder.texts==initial+['Use server sent events']
+
+
+def test_migration_backfills_missing_user_vectors(tmp_path,monkeypatch):
+    import pa.search as retrieval
+    from pa.ontology import migrate
+    monkeypatch.setattr(retrieval,'local_embedder',lambda:Embedder())
+    store=tmp_path/'graph'
+    sync(store,files=[('claude-code',FIXTURES/'claude.jsonl')],embedder=Embedder())
+    with Store(store) as db:db.execute('MATCH(t:Turn) WHERE t.position=1 SET t.embedding=null')
+    migrate(store)
+    with Store(store) as db:
+        assert db.execute('MATCH(:Conversation)-[:CONTAINS]->(t:Turn) WHERE t.embedding IS NOT NULL RETURN count(t) AS n')[0]['n']==2

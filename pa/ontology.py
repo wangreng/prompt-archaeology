@@ -74,12 +74,29 @@ def materialize_lexical(db):
     return {'next_edges': len(pairs), 'communities': len(set(communities.values()))}
 
 
+def backfill_user_embeddings(db, embedder=None, session=None):
+    """Batch missing local-session user vectors, preserving existing vectors."""
+    rows = db.execute('MATCH(s:Session)-[:CONTAINS]->(t:Turn) WHERE ($session IS NULL OR s.id=$session) AND coalesce(t.role,"user")="user" AND t.embedding IS NULL RETURN DISTINCT t.id AS id,t.text AS text ORDER BY id', {'session': session})
+    if not rows:
+        return 0
+    if embedder is None:
+        from .search import local_embedder
+        embedder = local_embedder()
+    for offset in range(0, len(rows), 64):
+        batch = rows[offset:offset+64]
+        vectors = embedder.embed([row['text'][:8000] for row in batch])
+        updates = [{'id': row['id'], 'vector': [float(v) for v in vector]} for row, vector in zip(batch, vectors, strict=True)]
+        db.execute('UNWIND $rows AS row MATCH(t:Turn {id:row.id}) SET t.embedding=row.vector', {'rows': updates})
+    return len(rows)
+
+
 def migrate(store, ontology=None):
     """Idempotent local upgrade; preview loading is explicit and opt-in."""
     from .profile import build_profile, load_profile
     with Store(store) as db:
         ensure_schema(db)
         old = load_profile(db)
+        backfill_user_embeddings(db)
         from .ingest import rebuild_similarity
         rebuild_similarity(db)
         profile = build_profile(db, old['timezone'] if old else 'UTC')

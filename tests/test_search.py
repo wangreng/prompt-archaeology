@@ -86,3 +86,40 @@ def test_assistant_hits_cannot_displace_user_hits(tmp_path):
         materialize_lexical(db)
         result=search(db,'parser',embedder=Embedder())
         assert result[0]['turn_id']=='user'
+
+
+def test_search_treats_code_and_redaction_as_literal_text(tmp_path):
+    with Store(tmp_path/'s') as db:
+        seed(db)
+        for query in ['parser[0]', 'parser(x)', '"parser', 'token: string', 'AND OR NOT', '[]()"']:
+            rows=search(db,query,embedder=Embedder())
+            assert rows and rows[0]['vector_rank'] is not None
+
+
+def test_task_graph_keeps_all_chats(tmp_path):
+    from pa.web import create_app
+    path=tmp_path/'s'
+    with Store(path) as db:
+        seed(db)
+        db.execute('UNWIND range(1,205) AS i MATCH(t:TaskIntent {id:"task"}) CREATE(:Conversation {id:"extra-"+toString(i),created_at:"2026-02-01",community_id:"test"})-[:ABOUT]->(t)')
+    client=create_app(path).test_client()
+    graph=client.get('/api/graph?task=task').json
+    assert len([r for r in graph['rows'] if r['kind']=='conversation'])==206
+    assert graph['limit'] is None
+    assert len([r for r in client.get('/api/graph').json['rows'] if r['kind']=='conversation'])==200
+
+
+def test_conversation_view_opens_exact_user_turn_without_task(tmp_path):
+    from pa.web import create_app
+    path=tmp_path/'s'
+    with Store(path) as db:
+        seed(db)
+        db.execute('MATCH(c:Conversation {id:"c"}) CREATE(c)-[:CONTAINS]->(:Turn {id:"c:1",position:1,text:"Selected follow-up <script>"}) CREATE(c)-[:HAS_TURN]->(:Turn {id:"private",role:"assistant",text:"Assistant output"})')
+    client=create_app(path).test_client()
+    result=client.get('/conversation/c?turn=c:1')
+    assert result.status_code==200
+    assert b'Selected follow-up &lt;script&gt;' in result.data
+    assert b'Assistant output' not in result.data
+    assert b'id="matched-turn"' in result.data
+    assert client.get('/conversation/missing').status_code==404
+    assert client.get('/conversation/c?turn=a:0').status_code==404

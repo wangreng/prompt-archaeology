@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{conversation.title or 'Conversation'}} · Prompt Archaeology</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head>
+<body>
+<header><a class="brand" href="/">Prompt Archaeology<span class="brand-rule"> / </span><span class="brand-note">A conversation fieldbook</span></a><span class="local">Local graph · Relate</span></header>
+<main class="conversation-reading"><a href="/">← Search archive</a><section class="taskheading"><div><p class="eyebrow">Conversation · {{(conversation.created_at or 'Date unavailable')[:10]}}</p><h1>{{conversation.title or 'Untitled conversation'}}</h1><p>Your retained prompts, in order.</p>{% for task in tasks %}<a href="{{url_for('index',task=task.id)}}#relationship-graph">Explore {{task.label}} →</a>{% endfor %}</div></section>
+{% for turn in turns %}<article class="conversation {% if turn.id==matched %}is-selected{% endif %}" {% if turn.id==matched %}id="matched-turn"{% endif %}><h2>User turn {{loop.index}}{% if turn.id==matched %} · Search match{% endif %}</h2><div class="prompt-text">{{turn.text}}</div></article>{% endfor %}
+</main></body></html>

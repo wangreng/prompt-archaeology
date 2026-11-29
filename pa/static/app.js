@@ -52,9 +52,9 @@ searchForm?.addEventListener('submit', async event => {
     for (const row of data.rows) {
       const item = document.createElement('li');
       const heading = document.createElement('h3');
-      const link = document.createElement(row.tasks.length ? 'a' : 'span');
+      const link = document.createElement('a');
       link.textContent = row.title || 'Untitled conversation';
-      if (row.tasks.length) link.href = `/?task=${encodeURIComponent(row.tasks[0].id)}#relationship-graph`;
+      link.href = `/conversation/${encodeURIComponent(row.id)}?turn=${encodeURIComponent(row.turn_id)}#matched-turn`;
       heading.append(link);
       const meta = document.createElement('p');meta.className='search-meta';
       meta.textContent = `${(row.created_at || 'Date unavailable').slice(0,10)} · ${row.fulltext_rank && row.vector_rank ? 'Matched words and meaning' : row.fulltext_rank ? 'Matched words' : 'Matched meaning'} · ${row.neighbors.length} linked conversations`;
@@ -153,7 +153,7 @@ if (graphPanel) {
     });
     patterns.forEach(p=>{const {x,y}=patternPoints.get(p.id),g=make('g',{class:'pattern-node'});g.append(make('rect',{x:x-68,y:y-15,width:136,height:30,rx:3}),make('text',{x,y:y+4,'text-anchor':'middle'},p.label));svg.append(g);});
     eras.forEach(e=>{const {x,y}=eraPoints.get(e.id),g=make('g',{class:'era-node'});g.append(make('rect',{x:x-100,y:y-16,width:200,height:36,rx:3}),make('text',{x,y:y-1,'text-anchor':'middle'},e.label.replace('Claude ','')),make('text',{x,y:y+13,'text-anchor':'middle',class:'node-effort'},'inferred from date'));svg.append(g);});
-    status.textContent=`${conversations.length} conversations · ${historyCount} retry/revisit links · ${seen.size} similar-prompt connections. Communities describe connected prompts, not verified shared intent. Showing up to 200 recent conversations in this scope.`;
+    status.textContent=`${conversations.length} conversations · ${historyCount} retry/revisit links · ${seen.size} similar-prompt connections. Communities describe connected prompts, not verified shared intent. ${scope.value==='all'?'Showing up to 200 recent conversations.':'All conversations in this task.'}`;
     svg.dataset.loaded='true';
   };
   const load=async()=>{

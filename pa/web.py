@@ -54,15 +54,26 @@ def create_app(store):
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
             queries={name:query_text(name) for name in NAMES})
 
+    @app.get('/conversation/<path:cid>')
+    def conversation(cid):
+        matched=request.args.get('turn')
+        with Store(store,read_only=True) as db:
+            rows=db.execute('MATCH(c:Conversation {id:$id}) RETURN c.title AS title,c.created_at AS created_at',{'id':cid})
+            if not rows: abort(404)
+            turns=db.execute('MATCH(:Conversation {id:$id})-[:CONTAINS]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN t.id AS id,t.text AS text,t.position AS position ORDER BY position,t.id',{'id':cid})
+            if matched and not any(t['id']==matched for t in turns): abort(404)
+            tasks=db.execute('MATCH(:Conversation {id:$id})-[:ABOUT]->(t:TaskIntent) RETURN DISTINCT t.id AS id,t.label AS label',{'id':cid})
+        return render_template('conversation.html',conversation=rows[0],turns=turns,matched=matched,tasks=tasks)
+
     @app.get('/api/graph')
     def graph():
         task=request.args.get('task','')
         with Store(store,read_only=True) as db:
             if task and not db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.id AS id',{'id':task}): abort(404)
-            ids = db.execute('MATCH(c:Conversation) WHERE $task="" OR EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent {id:$task}) } RETURN c.id AS id ORDER BY c.created_at DESC,c.id LIMIT 200', {'task':task})
+            ids = db.execute('MATCH(c:Conversation) WHERE $task="" OR EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent {id:$task}) } RETURN c.id AS id ORDER BY c.created_at DESC,c.id' + ('' if task else ' LIMIT 200'), {'task':task})
             cypher=files('pa').joinpath('queries','graph.cypher').read_text()
             rows=db.execute(cypher,{'ids':[r['id'] for r in ids]})
-        return jsonify({'rows':rows,'cypher':cypher,'limit':200})
+        return jsonify({'rows':rows,'cypher':cypher,'limit':None if task else 200})
 
     @app.post('/api/search')
     def search_api():
