@@ -166,3 +166,8 @@ the checkout. It made no provider requests and read no credentials. Aggregate
 counts and five examples were printed to stdout only. The private loopback server
 responds HTTP 200 on port 8007. Missing last-activity timestamps use the labeled
 creation-time fallback; these gaps do not establish when the earlier chat ended.
+
+A fresh remote clone of milestone/m7 launched ./demo.sh on port 8008 with both
+credential variables unset and HF_HUB_OFFLINE=1. The full M7 headless browser flow
+passed against that checkout; all three screenshots were recaptured and inspected.
+The source/decoded-graph privacy scan and wheel/source distribution build pass.
