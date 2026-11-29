@@ -1,0 +1,3 @@
+{
+  "answer.py": "def answer():\n    return 42\n"
+}

@@ -1,0 +1,23 @@
+{
+  "id": "bench-02cfcc272cdc7c91",
+  "title": "Fix answer() so it returns the expected answer of 42.",
+  "instruction": "Fix answer() so it returns the expected answer of 42.",
+  "difficulty": "hard",
+  "category": "software-engineering",
+  "status": "candidate",
+  "repo": "synthetic-repo",
+  "base_commit": "5dd904bfa02da9fbadbff4354765b62c2eb5b8eb",
+  "final_commit": "146f06a8f252cc72eebe5f44a7c055490182300a",
+  "session": "synthetic-bench-session",
+  "project": "synthetic-bench-project",
+  "score": 69,
+  "reasons": [
+    "local git repository",
+    "identifiable before/after commits",
+    "bounded scope (at most 20 changed files)",
+    "high corrections followed by a recorded patch"
+  ],
+  "commands": [],
+  "hidden_requirements": [],
+  "models": []
+}

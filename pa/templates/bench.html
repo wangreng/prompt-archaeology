@@ -1,0 +1,6 @@
+<section class="revisit-panel" aria-labelledby="bench-title">
+<div class="section-heading"><div><p class="eyebrow">FROM YOUR OWN WORK</p><h2 id="bench-title">Personal bench</h2><p>So you can finally answer: did the model get better, or did you?</p></div><p class="mono">{{bench_tasks|length|quantity("candidate")}}</p></div>
+{% if bench_tasks %}{% set b = bench_tasks[0] %}
+<article><h3>{{b.title}}</h3><p>{{b.status|replace('-', ' ')}} · <a href="{{url_for('conversation',cid=b.session)}}">DERIVED_FROM · source session ↗</a></p><p>Review the task and verifier before comparing models.</p><pre><code>pa bench export {{b.id}} --store {{bench_store}} --out ~/pa-private/bench</code></pre></article>
+{% else %}<p>Turn a difficult local agent session into a reproducible task.</p><pre><code>pa bench mine --store {{bench_store}} --dry-run</code></pre>{% endif %}
+</section>

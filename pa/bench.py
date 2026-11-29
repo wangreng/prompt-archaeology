@@ -1,0 +1,166 @@
+"""Deterministic personal benchmark mining. Never calls a model or runs session commands."""
+from hashlib import sha256
+from pathlib import Path
+import json
+import re
+import subprocess
+
+from .local_agents import discover, redact
+from .store import Store
+
+
+def clean(text):
+    text = re.sub(r'<environment_context>[\s\S]*?</environment_context>', '', text or '')
+    text = re.sub(r'\x1b\[[0-9;]*m', '', text)
+    return redact(text).strip()
+
+
+def git(repo, *args):
+    result = subprocess.run(['git', '-C', str(repo), *args], capture_output=True, timeout=30)
+    if result.returncode:
+        raise ValueError('Git evidence unavailable')
+    return result.stdout
+
+
+def commit(repo, value):
+    if not re.fullmatch(r'[0-9a-f]{7,40}', value or ''):
+        return ''
+    try:
+        return git(repo, 'rev-parse', '--verify', value + '^{commit}').decode().strip()
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return ''
+
+
+def source_map(sources=None):
+    result = {}
+    for source, path in discover() if sources is None else sources:
+        path = Path(path).resolve()
+        identity = path.with_name('transcript.jsonl') if source == 'antigravity' and path.name == 'transcript_full.jsonl' else path
+        sid = 'local:' + sha256((source + ':' + str(identity)).encode()).hexdigest()
+        result[sid] = path
+    return result
+
+
+def trajectory(path):
+    """Extract bounded evidence in memory only; do not persist tool arguments/results."""
+    if not path:
+        return '', []
+    chunks, pending, passed = [], {}, []
+    def command(value):
+        if isinstance(value, str):
+            try: value = json.loads(value)
+            except ValueError: return None
+        if not isinstance(value, dict): return None
+        value = value.get('cmd') or value.get('command')
+        allowed = {'pytest': ['python3', '-m', 'pytest'], 'python -m pytest': ['python3', '-m', 'pytest'], 'python3 -m pytest': ['python3', '-m', 'pytest'], 'npm test': ['npm', 'test'], 'npm run test': ['npm', 'run', 'test']}
+        return allowed.get(value.strip()) if isinstance(value,str) else None
+    def result(identifier, output, failed=False):
+        if identifier not in pending: return
+        argv = pending.pop(identifier)
+        text = output if isinstance(output,str) else json.dumps(output)
+        success = re.search(r'(?:Process exited with code 0|exit_code[\"\s:]+0|[1-9][0-9]* passed|Tests:.*passed)', text)
+        if success and not failed and not re.search(r'\b(?:FAILED|[1-9][0-9]* failed)\b',text):
+            if argv not in passed: passed.append(argv)
+        elif argv in passed:
+            passed.remove(argv)
+    try:
+        with path.open() as handle:
+            for line in handle:
+                try: record = json.loads(line)
+                except ValueError: continue
+                chunks.append(json.dumps(record, ensure_ascii=False))
+                payload = record.get('payload', {})
+                if isinstance(payload,dict):
+                    if payload.get('type') == 'function_call':
+                        argv = command(payload.get('arguments'))
+                        if argv: pending[payload.get('call_id')] = argv
+                    elif payload.get('type') == 'function_call_output':
+                        result(payload.get('call_id'),payload.get('output',''))
+                message = record.get('message', {})
+                content = message.get('content',[]) if isinstance(message,dict) else []
+                for item in content if isinstance(content,list) else []:
+                    if not isinstance(item,dict): continue
+                    if item.get('type') == 'tool_use':
+                        argv=command(item.get('input'))
+                        if argv: pending[item.get('id')]=argv
+                    elif item.get('type') == 'tool_result':
+                        result(item.get('tool_use_id'),item.get('content',''),item.get('is_error',False))
+    except OSError:
+        return '', []
+    return '\n'.join(chunks), passed
+
+
+def mine(store, dry_run=False, sources=None):
+    paths = source_map(sources)
+    with Store(store, read_only=dry_run) as db:
+        sessions = db.execute('MATCH(s:Session)-[:IN_PROJECT]->(p:Project) RETURN s.id AS sid,s.prompt AS prompt,s.corrections AS corrections,s.base_commit AS base,s.final_commit AS final,p.id AS project,p.path AS repo')
+        retries = db.execute('MATCH(a:Session)-[:RETRIED_AS]->(b:Session) RETURN a.id AS a,b.id AS b')
+        models = db.execute('MATCH(s:Session)-[:USED_MODEL]->(m:Model) RETURN s.id AS sid,m.id AS model')
+        called = {r['sid'] for r in db.execute('MATCH(s:Session)-[:HAS_TURN]->(:Turn)-[:CALLED]->(:Tool) RETURN DISTINCT s.id AS sid')}
+        candidates = []
+        for s in sessions:
+            if not s['prompt']:
+                continue
+            raw, commands = trajectory(paths.get(s['sid']))
+            repo = str(Path(s['repo']).expanduser())
+            base, final = commit(repo, s['base']), commit(repo, s['final'])
+            reasons = []
+            try:
+                is_repo = git(repo, 'rev-parse', '--is-inside-work-tree').strip() == b'true'
+            except (ValueError, OSError, subprocess.TimeoutExpired):
+                is_repo = False
+            if is_repo:
+                reasons.append('local git repository')
+                # Only commits actually present in the trajectory, never current HEAD.
+                hashes = list(dict.fromkeys(re.findall(r'\b[0-9a-f]{7,40}\b', raw)))
+                resolved = list(dict.fromkeys(c for h in hashes if (c := commit(repo, h))))
+                if not base and len(resolved) >= 2:
+                    base, final = resolved[0], resolved[-1]
+            changed = []
+            if base and final and base != final:
+                try:
+                    git(repo, 'merge-base', '--is-ancestor', base, final)
+                    changed = git(repo, 'diff', '--name-only', base, final).decode().splitlines()
+                except ValueError:
+                    base = final = ''
+            bounded = bool(changed) and len(changed) <= 20
+            if changed: reasons.append('identifiable before/after commits')
+            if bounded: reasons.append('bounded scope (at most 20 changed files)')
+            if commands: reasons.append('test command with matched passing tool result')
+            if s['sid'] in called: reasons.append('tool calls in graph')
+            retry = any(r['b'] == s['sid'] for r in retries)
+            # A patch is recovery evidence, not proof that the original task succeeded.
+            if retry and changed: reasons.append('retry followed by a recorded patch (recovery candidate)')
+            if (s['corrections'] or 0) >= 3 and changed: reasons.append('high corrections followed by a recorded patch')
+            corrections = db.execute('MATCH(:Session {id:$id})-[:CONTAINS]->(t:Turn) WHERE t.is_correction=true RETURN t.text AS text ORDER BY t.position,t.id', {'id':s['sid']})
+            row = dict(id='bench-' + sha256(s['sid'].encode()).hexdigest()[:16], title=clean(s['prompt']).splitlines()[0][:100], instruction=clean(s['prompt']), difficulty='hard' if retry or (s['corrections'] or 0)>=3 else 'medium', category='software-engineering', status='candidate' if bounded else 'needs-evidence', repo=repo, base_commit=base, final_commit=final, session=s['sid'], project=s['project'], score=20*is_repo+25*bool(changed)+15*bounded+10*bool(commands)+25*(retry and bool(changed))+min(s['corrections'] or 0,5)*3, reasons=reasons, commands=commands, hidden_requirements=[clean(r['text']) for r in corrections], models=[m['model'] for m in models if m['sid']==s['sid']])
+            candidates.append(row)
+        candidates.sort(key=lambda r:(-r['score'],r['id']))
+        if not dry_run:
+            db.begin()
+            try:
+                for row in candidates:
+                    props = {k:row[k] for k in ('id','title','difficulty','category','status','repo','base_commit','score')}
+                    props['evidence'] = json.dumps(row,ensure_ascii=False)
+                    db.execute('MERGE(b:BenchTask {id:$id}) SET b += $props', {'id':row['id'],'props':props})
+                    db.execute('MATCH(b:BenchTask {id:$id}),(s:Session {id:$sid}),(p:Project {id:$pid}) MERGE(b)-[:DERIVED_FROM]->(s) MERGE(b)-[:IN_PROJECT]->(p)', {'id':row['id'],'sid':row['session'],'pid':row['project']})
+                    db.execute('MATCH(b:BenchTask {id:$id})-[r:BASELINE_MODEL]->() DELETE r', {'id':row['id']})
+                    for model in row['models']:
+                        db.execute('MATCH(b:BenchTask {id:$id}),(m:Model {id:$model}) MERGE(b)-[:BASELINE_MODEL]->(m)', {'id':row['id'],'model':model})
+                db.commit()
+            except Exception:
+                db.rollback(); raise
+        return candidates
+
+
+def export_task(store, task_id, out):
+    from .bench_export import emit
+    with Store(store, read_only=True) as db:
+        rows = db.execute('MATCH(b:BenchTask {id:$id}) RETURN b.evidence AS evidence', {'id':task_id})
+    if not rows:
+        raise ValueError('Unknown bench task; run pa bench mine first')
+    return emit(json.loads(rows[0]['evidence']), out)
+
+
+def cards(db):
+    return db.execute('MATCH(b:BenchTask)-[:DERIVED_FROM]->(s:Session) RETURN b.id AS id,b.title AS title,b.status AS status,b.score AS score,s.id AS session ORDER BY score DESC,id')
