@@ -3,6 +3,7 @@ from importlib.resources import files
 from flask import Flask, abort, jsonify, render_template, request
 from .store import Store
 from .query import NAMES, query_text, run_query
+from .profile import load_profile, profile_view
 
 
 def create_app(store):
@@ -20,6 +21,7 @@ def create_app(store):
     @app.get('/')
     def index():
         with Store(store,read_only=True) as db:
+            profile=profile_view(load_profile(db))
             tasks=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.label AS label,count(c) AS count,min(c.created_at) AS first,max(c.created_at) AS last ORDER BY count DESC,label')
             retries=run_query(db,'retries')
             revisits=run_query(db,'revisits')
@@ -45,7 +47,7 @@ def create_app(store):
             stale=db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN count(r) AS n')[0]['n']
         return render_template('index.html',tasks=tasks,task=task,recurring=recurring,unmatched=unmatched,
             conversations=conversations,by_id=by_id,primary=primary,secondary=secondary,retries=selected_retries,
-            counts=counts,stale=stale,total=sum(t['count'] for t in tasks),
+            profile=profile,counts=counts,stale=stale,total=sum(t['count'] for t in tasks),
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
             queries={name:query_text(name) for name in NAMES})
 

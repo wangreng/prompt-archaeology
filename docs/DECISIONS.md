@@ -140,3 +140,14 @@ overlaps are excluded. Retry membership does not imply lower friction or success
 Missing model IDs use inferred ModelEra nodes. Atomic refresh reuses persisted
 extraction output and makes no provider requests. Primary and secondary UI panels
 show actual stored adjacent pairs, with shared timeline/graph selection.
+
+## M11: descriptive local profile
+
+Profile snapshots use configurable IANA local time (default Asia/Shanghai), persisted
+intent embeddings and existing follow-up labels. Deterministic spherical k-means
+creates up to ten broad Topics; representative original intent text supplies labels.
+Missing vectors remain unclustered. Topics never relax verified history matching.
+Conversation ABOUT Topic coexists with ABOUT TaskIntent. Profile HAS_HABIT Habit
+stores four measures with evidence counts; the profile query traverses these nodes.
+Snapshots are invalidated by import, enrichment or history refresh, including
+partial imports. Rebuild explicitly with pa profile after writes.

@@ -277,6 +277,8 @@ def rebuild_edges(db, transaction=True):
     count=0
     if transaction: db.begin()
     try:
+        from .profile import invalidate_profile
+        invalidate_profile(db)
         for relation in ('EVOLVED_FROM','RETRIED_AS','REVISITED_AS'):
             db.execute(f'MATCH ()-[r:{relation}]->() DELETE r')
         db.execute('MATCH(t:Turn) SET t.is_correction=CASE WHEN t.followup_kind IS NULL THEN coalesce(t.is_correction,false) ELSE t.followup_kind="correction" END')
@@ -362,6 +364,8 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                         tasks.append(task)
                     db.begin()
                     try:
+                        from .profile import invalidate_profile
+                        invalidate_profile(db)
                         db.execute('MATCH (c:Conversation {id:$id})-[:CONTAINS]->(t:Turn) DETACH DELETE t', {'id':c['id']})
                         db.execute('MATCH (c:Conversation {id:$id}) DETACH DELETE c', {'id':c['id']})
                         props = {k:v for k,v in c.items() if k not in ('messages','task')}
