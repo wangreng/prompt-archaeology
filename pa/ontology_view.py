@@ -83,6 +83,16 @@ class Ontology:
         if type_id:trail.append({'label':self.types[type_id]['label'],'level':'entities','id':type_id})
         return trail
 
+    def entity_items(self,identifier):
+        kind=self.types[identifier];items=[]
+        for eid in kind['entities']:
+            entity=self.entities[eid]
+            if entity['kind']=='Fact':
+                evidence=entity['_sources'] & kind['_sources']
+                entity={**entity,'_sources':evidence,'count':len(evidence),'total_evidence_count':entity['count'],'evidence_ids':sorted(evidence)}
+            items.append(entity)
+        return sorted(items,key=lambda n:(n['kind']=='Fact',-n['count'],n['label'].casefold(),n['id']))
+
     def view(self,level,identifier='',q='',offset=0):
         trail=self.trail();links=[]
         if level=='domains':items=list(self.domains.values())
@@ -92,13 +102,7 @@ class Ontology:
         elif level=='types':
             self.topics[identifier];items=[n for n in self.types.values() if n['topic']==identifier];trail=self.trail(identifier)
         elif level=='entities':
-            kind=self.types[identifier];items=[]
-            for eid in kind['entities']:
-                entity=self.entities[eid]
-                if entity['kind']=='Fact':
-                    evidence=entity['_sources'] & kind['_sources']
-                    entity={**entity,'_sources':evidence,'count':len(evidence),'total_evidence_count':entity['count'],'evidence_ids':sorted(evidence)}
-                items.append(entity)
+            kind=self.types[identifier];items=self.entity_items(identifier)
             trail=self.trail(kind['topic'],identifier)
         elif level=='search':
             if not q.strip():items=[]
@@ -120,13 +124,16 @@ class Ontology:
             if focus['kind']=='Fact':
                 links.extend({'source':focus['id'],'target':present[cid],'label':'EVIDENCED_BY'} for cid in sorted(focus['_sources']&set(present)))
             # Show actual evidence/type associations even without retry edges.
-            seen_types=set()
-            for n in self.types.values():
+            merged={}
+            for n in sorted(self.types.values(),key=lambda n:n['id']):
                 identity=(n['kind'],n['source_id'])
-                if n['kind']=='Unassigned' or identity in seen_types:continue
+                if n['kind']=='Unassigned':continue
+                if identity not in merged:merged[identity]={**n,'_sources':set()}
+                merged[identity]['_sources'].update(n['_sources'])
+            for n in merged.values():
+                n['count']=len(n['_sources'])
                 if len(items)>=LIMIT:break
                 if not (n['_sources'] & focus['_sources']):continue
-                seen_types.add(identity)
                 items.append(n)
                 for cid in sorted(n['_sources'] & set(present)):
                     links.append({'source':n['id'] if n['kind']=='Habit' else present[cid],'target':present[cid] if n['kind']=='Habit' else n['id'],'label':'ABOUT' if n['kind']=='TaskIntent' else 'USES_PATTERN' if n['kind']=='Pattern' else 'EVIDENCED_BY'})
@@ -217,4 +224,7 @@ def build_ontology(db):
         owner=next((t for t in sorted(types.values(),key=lambda n:n['id']) if n['id'] in t['entities']),None)
         n['trail']=model.trail(owner['topic'],owner['id']) if owner else model.trail()
         n['evidence_ids']=sorted(n['_sources'])
+    for kind in sorted(types.values(),key=lambda n:n['id']):
+        for index,n in enumerate(model.entity_items(kind['id'])):
+            entities[n['id']].setdefault('location',{'level':'entities','id':kind['id'],'offset':index//LIMIT*LIMIT})
     return model

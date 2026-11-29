@@ -69,7 +69,7 @@ async function search(q,offset=0){
   for(const n of data.nodes){
    const b=document.createElement('button');b.className='ontology-result';b.textContent=n.label;
    const small=document.createElement('small');small.textContent=n.kind+' · '+n.count+' sources'+(n.date?' · '+n.date.slice(0,10):'');b.append(small);
-   b.addEventListener('click',async()=>{if(n.next_level)await navigate(n.next_level,n.id);else{const trail=n.trail.at(-1);const shown=await navigate(trail.level,trail.id);if(shown&&shown===current&&shown.dataset===$('#ontology-dataset').value)inspect(n);}});
+   b.addEventListener('click',async()=>{if(n.next_level)await navigate(n.next_level,n.id);else{const target=n.location||n.trail.at(-1);const shown=await navigate(target.level,target.id,target.offset||0);if(shown&&shown===current&&shown.dataset===$('#ontology-dataset').value){const leaf=shown.nodes.find(x=>x.id===n.id);if(leaf)inspect(leaf);}}});
    $('#ontology-results').append(b);
   }
   for(const [label,next,show] of [['Previous matches',data.offset-data.limit,data.offset>0],['Next matches',data.offset+data.limit,data.offset+data.limit<data.total]])if(show){
@@ -84,7 +84,7 @@ $('#ontology-search').addEventListener('input',()=>{
 });
 $('#ontology-dataset').addEventListener('change',()=>{++searchId;clearTimeout(timer);if(searchController)searchController.abort();$('#ontology-search').value='';$('#ontology-results').replaceChildren();$('#ontology-search-status').textContent='';navigate('domains');});
 $('#ontology-close').addEventListener('click',()=>{$('#ontology-inspector').hidden=true;svg.querySelectorAll('.is-selected').forEach(n=>n.classList.remove('is-selected'));});
-window.addEventListener('popstate',()=>{++searchId;clearTimeout(timer);if(searchController)searchController.abort();$('#ontology-search').value='';$('#ontology-results').replaceChildren();$('#ontology-search-status').textContent='';const p=new URLSearchParams(location.search);$('#ontology-dataset').value=p.get('dataset')||'store';navigate(p.get('level')||'domains',p.get('id')||'',Number(p.get('offset')||0),false);});
+window.addEventListener('popstate',()=>{++searchId;clearTimeout(timer);if(searchController)searchController.abort();$('#ontology-search').value='';$('#ontology-results').replaceChildren();$('#ontology-search-status').textContent='';const p=new URLSearchParams(location.search);$('#ontology-dataset').value=p.get('dataset')||'store';navigate(p.get('level')||(location.pathname.endsWith('/graph')?'graph':'domains'),p.get('id')||'',Number(p.get('offset')||0),false);});
 let resizeTimer,lastWidth=0;new ResizeObserver(()=>{const width=canvas.clientWidth;if(width===lastWidth)return;lastWidth=width;clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(current)render(current);},180);}).observe(canvas);
 navigate(params.get('level')||(shell.dataset.graph==='true'?'graph':'domains'),params.get('id')||shell.dataset.focus,Number(params.get('offset')||0),false);
 })();

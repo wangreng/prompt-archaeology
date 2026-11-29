@@ -5,6 +5,7 @@ from urllib.parse import urlencode, quote
 from flask import abort, jsonify, render_template, request, url_for
 from .store import Store
 from .ontology_view import build_ontology
+from .wiki import read_wiki, conflict_component
 
 
 def register(app,store):
@@ -49,9 +50,29 @@ def register(app,store):
                 if not page:
                     topic=next((c['id'] for c in n.get('trail',[]) if c['level']=='types'),None)
                     page='topic-'+topic if topic else None
-                n['wiki_url']=url_for('wiki',page=page)+'#fact-'+quote(n['source_id'],safe='') if n['kind']=='Fact' and page in wiki_pages and path==configured and 'wiki' in app.view_functions else url_for('wiki',page=page) if page in wiki_pages and path==configured and 'wiki' in app.view_functions else None
+                n['wiki_url']=None
+                if page in wiki_pages:
+                    n['wiki_url']=url_for('wiki',page=page) if path==configured else url_for('ontology_wiki',page=page,dataset=name)
+                    if n['kind']=='Fact':n['wiki_url']+='#fact-'+quote(n['source_id'],safe='')
         data['dataset']=name;data['grouping']='Deterministic topic centroids; labels from representative topics.'
         return jsonify(data)
+
+    @app.get('/ontology/wiki')
+    def ontology_wiki():
+        name,path=selected()
+        page=request.args.get('page','profile');q=request.args.get('q','').strip()
+        if len(q)>500:abort(400)
+        with Store(path,read_only=True) as db:data=read_wiki(db,page,q)
+        if data['pages'] and page not in {p['slug'] for p in data['pages']}:abort(404)
+        groups=[];used=set()
+        for fact in data['facts']:
+            if fact['id'] in used:continue
+            ids=conflict_component({fact['id']},data['links']) if fact['status']=='conflict' else {fact['id']}
+            group=[f for f in data['facts'] if f['id'] in ids and f['id'] not in used]
+            used.update(f['id'] for f in group);groups.append(group)
+        return render_template('wiki.html',wiki=data,groups=groups,selected=page,q=q,
+            wiki_endpoint='ontology_wiki',conversation_endpoint='ontology_conversation',
+            wiki_dataset=name,wiki_back=url_for('ontology',dataset=name))
 
     @app.get('/ontology/conversation/<path:cid>')
     def ontology_conversation(cid):

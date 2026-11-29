@@ -110,3 +110,34 @@ def test_graph_preserves_evidence_edge_direction(store):
     graph=model.view('graph',source['id'])
     habit=next(n for n in graph['nodes'] if n['kind']=='Habit')
     assert {'source':habit['id'],'target':source['id'],'label':'EVIDENCED_BY'} in graph['links']
+
+
+def test_demo_wiki_link_keeps_demo_dataset(store):
+    client=create_app(store).test_client()
+    facts=client.get('/api/ontology?dataset=demo&level=search&q=Fact').json['nodes']
+    assert facts and all(n['wiki_url'] for n in facts)
+    page=client.get(facts[0]['wiki_url'])
+    assert page.status_code==200 and b'dataset=demo' in page.data
+    assert b'API reliability' not in page.data
+
+
+def test_search_leaf_locates_its_actual_page(store):
+    with Store(store) as db:
+        for i in range(30):db.execute('MATCH(t:TaskIntent {id:"i0"}) CREATE(c:Conversation {id:$id,title:$id}) CREATE(c)-[:ABOUT]->(t)',{'id':f'extra-{i}'})
+        model=build_ontology(db)
+    found=model.view('search',q='extra-9')['nodes'][0]
+    location=found['location']
+    assert location['offset']==24
+    page=model.view(location['level'],location['id'],offset=location['offset'])
+    assert found['id'] in {n['id'] for n in page['nodes']}
+
+
+def test_shared_graph_type_unions_sources_across_topics(store):
+    with Store(store) as db:
+        db.execute('MATCH(c:Conversation {id:"c1"}),(p:Pattern {id:"constraints"}),(f:Fact {id:"f0"}) CREATE(c)-[:USES_PATTERN]->(p) CREATE(f)-[:EVIDENCED_BY]->(c)')
+        model=build_ontology(db)
+    fact=next(n for n in model.entities.values() if n['kind']=='Fact')
+    graph=model.view('graph',fact['id'])
+    pattern=next(n for n in graph['nodes'] if n['kind']=='Pattern')
+    sources={n['id'] for n in graph['nodes'] if n['kind'] in ('Conversation','Session')}
+    assert {e['source'] for e in graph['links'] if e['target']==pattern['id']}==sources
