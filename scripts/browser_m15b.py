@@ -41,6 +41,16 @@ with sync_playwright() as p:
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     page.locator('.wiki-conflict').first.scroll_into_view_if_needed()
     page.screenshot(path='/tmp/m15b-mobile.png')
+    page.goto(base+'/ontology/wiki?dataset=demo&page=habits',wait_until='networkidle')
+    assert 'dataset=demo' in page.get_by_role('link',name='Profile',exact=True).get_attribute('href')
+    old_id=page.locator('.wiki-older .wiki-observation').first.get_attribute('id')
+    page.goto(base+'/ontology/wiki?dataset=demo&page=habits#'+old_id,wait_until='networkidle')
+    expect(page.locator('#'+old_id)).to_be_visible()
+    page.locator('#'+old_id+' .wiki-evidence summary').click()
+    source=page.locator('#'+old_id+' .wiki-evidence a').first
+    assert '/ontology/conversation/' in source.get_attribute('href') and 'dataset=demo' in source.get_attribute('href')
+    source.click()
+    assert page.url.startswith(base+'/ontology/conversation/')
     assert not errors,errors
     browser.close()
     print('PASS: compiled pages/search, conflict pair, dated supersession, evidence links, mobile bounds')
