@@ -17,7 +17,8 @@ Clone this repository, enter its directory, then run:
 ./demo.sh
 ```
 
-Open **http://127.0.0.1:8000**. Requires Python 3.11+ and an internet connection for
+Open **http://127.0.0.1:8000**. Uses Python 3.12 with `uv` (pinned in `.python-version`), or Python 3.11–3.14
+with the `venv` fallback. Requires an internet connection for
 first-time package installation. The script uses `uv` if installed, otherwise
 Python's `venv` and `pip`. Subsequent launches reuse the environment. Linux x86-64
 is verified; other systems depend on the availability of a Relate 1.4.0 wheel.
