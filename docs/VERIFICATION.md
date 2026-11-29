@@ -171,3 +171,17 @@ A fresh remote clone of milestone/m7 launched ./demo.sh on port 8008 with both
 credential variables unset and HF_HUB_OFFLINE=1. The full M7 headless browser flow
 passed against that checkout; all three screenshots were recaptured and inspected.
 The source/decoded-graph privacy scan and wheel/source distribution build pass.
+
+## M8 verification
+
+Copy and timeline-label update only; graph/schema/query behavior and layout remain
+unchanged. 52 tests and the source/decoded-graph privacy scan pass. Headless Chrome
+on the synthetic demo verifies duplicate-date HH:MM labels, unique-date labels,
+retry controls, cross-time comparison, linked selection, all three queries,
+filtering and mobile overflow. No JavaScript errors or non-local browser requests.
+
+The 1440×1000 captures /tmp/m8-top.png and /tmp/m8-graph.png were visually inspected
+and copied to docs/img/compare.png and docs/img/graph.png. README now leads with the
+queryable-history pitch, strongest finding, other graph capabilities and then run
+instructions. Private statistics are aggregate only. No provider calls, credential
+access or private store changes were made.
