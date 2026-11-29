@@ -175,3 +175,18 @@ def test_refresh_invalidates_compiled_profile_snapshot(tmp_path):
         invalidate_profile(db)
         assert compiled_profile(db) is None
         assert read_wiki(db)['facts']
+
+
+def test_period_merge_links_retiring_halves(tmp_path):
+    from pa.profile import build_profile
+    with Store(tmp_path/'store') as db:
+        for i in range(12):
+            date='2025-01-01T09:00:00Z' if i<6 else ('2025-06-30T20:00:00Z' if i==6 else '2025-08-01T09:00:00Z')
+            db.execute('CREATE(:Conversation {id:$id,created_at:$date,turns:1})',{'id':str(i),'date':date})
+        build_profile(db,'UTC')
+        build_profile(db,'Asia/Shanghai')
+        halves=[r['id'] for r in db.execute('MATCH(f:Fact) WHERE f.active=true AND f.metric="conversation_count" RETURN f.id AS id')]
+        assert len(halves)==2
+        build_profile(db,'UTC')
+        for fid in halves:
+            assert db.execute('MATCH(:Fact {id:$id})-[:SUPERSEDED_BY]->(f:Fact) WHERE f.active=true AND f.period_end="2025-12-31" RETURN f.id',{'id':fid})

@@ -293,7 +293,7 @@ fixture verifies that the topic wins. Video v2 final recording is held for M13.
 
 ## M15 — compiled self-wiki
 
-- 167 Python tests pass; extension parser checks and public-tree/demo privacy scan
+- 168 Python tests pass; extension parser checks and public-tree/demo privacy scan
   pass. New tests prove distinct evidence counts, the three-conversation habit gate,
   ties and half-year thresholds, same-period source conflicts, supersession,
   append-preserved statements, deterministic reruns, and read-only HTTP behavior.
@@ -331,5 +331,5 @@ fixture verifies that the topic wins. Video v2 final recording is held for M13.
 - Review performance flags addressed: CLI/demo avoid a redundant final compile, and citation lists
   read summary fields rather than loading full saved transcripts.
 
-- Integrated M16 from main; combined 167-test suite, parser/privacy checks and
+- Integrated M16 from main; combined 168-test suite, parser/privacy checks and
   M15/M14/M13b browser acceptance pass with both wiki and benchmark UI present.
