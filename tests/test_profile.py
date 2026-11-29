@@ -22,7 +22,7 @@ def test_profile_timezone_denominators_and_idempotence(tmp_path):
         assert p['median_prompt_chars']==3 and p['one_shot_share']==.5
         assert p['retry_share']==.5 and p['followups']['correction']==1
         assert p['monthly'][0]['count']==1 and p['monthly'][1]['count']==1
-        assert len(p['monthly'])==36
+        assert len(p['monthly'])==2
         assert sorted(t['correction_rate'] for t in p['topics'])==[0,.5]
         assert sum(t['count'] for t in p['topics'])==2
         assert len(run_query(db,'profile'))==4
@@ -40,7 +40,7 @@ def test_profile_empty_invalid_timezone_and_missing_vectors(tmp_path):
         assert p['total']==0 and p['one_shot_share']==0 and p['topics']==[]
         db.execute('CREATE(c:Conversation {id:"x",created_at:"2025-01-01T00:00:00Z",turns:1,corrections:0,prompt:"x"})')
         p=build_profile(db,'UTC')
-        assert p['topics'][0]['label']=='Unclustered — no intent embedding'
+        assert p['topics'][0]['label']=='Unclustered'
         assert p['topics'][0]['count']==1
 
 def test_refresh_invalidates_snapshot_without_changing_history_rules(tmp_path):
@@ -58,4 +58,48 @@ def test_clusters_are_deterministic_and_labels_are_original_intents():
     first=cluster_intents(intents)
     assert first==cluster_intents(intents)
     assert len(first[1])==10 and len(first[0])==30
-    assert {t['label'] for t in first[1]} <= {i['label'] for i in intents}
+    assert {t['full_label'] for t in first[1]} <= {i['label'] for i in intents}
+
+
+def test_observed_month_range_partial_future_and_empty(tmp_path):
+    from datetime import datetime, timezone
+    from pa.profile import profile_view
+    with Store(tmp_path/'store') as db:
+        assert profile_view(build_profile(db,'UTC'))['monthly']==[]
+        for i,date in enumerate(['2026-09-01','2026-11-02','2026-12-01']):
+            db.execute('CREATE(c:Conversation {id:$id,created_at:$date,turns:1})',{'id':str(i),'date':date+'T00:00:00Z'})
+        p=build_profile(db,'UTC',now=datetime(2026,11,29,tzinfo=timezone.utc))
+        assert [m['month'] for m in p['monthly']]==['2026-09','2026-10','2026-11']
+        assert p['monthly'][-1]['partial']
+        view=profile_view(p)
+        assert len(view['partial_sparkline'].split())==2
+        assert len(view['sparkline'].split())==2
+
+
+def test_distinctive_short_topic_labels():
+    from pa.profile import cluster_intents
+    intents=[{'id':str(i),'label':label,'embedding':vector} for i,(label,vector) in enumerate([
+        ('analyze and discuss a custom ai system prompt design',[1.,0.]),
+        ('explain a custom ai system prompt behavior',[1.,0.]),
+        ('analyze and discuss travel itinerary options',[0.,1.]),
+        ('plan travel itinerary details',[0.,1.])])]
+    _,topics=cluster_intents(intents,target=2)
+    assert all(len(t['label'].split())<=4 for t in topics)
+    assert any('system prompt' in t['label'].lower() for t in topics)
+    assert any('travel itinerary' in t['label'].lower() for t in topics)
+    assert all(t['full_label'] in {i['label'] for i in intents} for t in topics)
+
+
+def test_break_rate_source_mix_and_models(tmp_path):
+    path=tmp_path/'store';seed(path)
+    with Store(path) as db:
+        db.execute('MATCH(c:Conversation {id:"0"}) SET c.turns=8,c.source="codex",c.model="gpt-test"')
+        p=build_profile(db,'UTC')
+        assert p['topics'][0]['broken_share']==1 and p['topics'][0]['broken_count']==1
+        assert p['sources']==[{'label':'Claude web','count':1},{'label':'Codex','count':1}]
+        assert p['models']==[{'label':'gpt-test','count':1}]
+
+
+def test_old_snapshot_requests_refresh():
+    from pa.profile import profile_view
+    assert profile_view({'total':1}) is None
