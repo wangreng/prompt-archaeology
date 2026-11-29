@@ -86,6 +86,7 @@ def load_profile(db):
 
 
 def invalidate_profile(db):
+    db.execute('MATCH(p:WikiPage {slug:"profile"}) SET p.payload=null')
     for label in ('Profile','Habit','Topic'):
         db.execute(f'MATCH(n:{label}) DETACH DELETE n')
 
@@ -187,6 +188,8 @@ def build_profile(db, timezone='Asia/Shanghai', now=None):
     except Exception:
         db.rollback()
         raise
+    from .wiki import compile_wiki
+    compile_wiki(db)
     return p
 
 

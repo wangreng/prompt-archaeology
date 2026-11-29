@@ -7,7 +7,7 @@ from .ingest import CredentialError
 def main():
     parser = argparse.ArgumentParser(prog='pa')
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ('status', 'serve', 'refresh', 'profile', 'pair', 'migrate'):
+    for name in ('status', 'serve', 'refresh', 'profile', 'pair', 'migrate', 'compile'):
         sub = commands.add_parser(name)
         sub.add_argument('--store', default='demo/store')
         if name == 'migrate':
@@ -138,6 +138,14 @@ def main():
             print(json.dumps(ingest(args.files,args.store,args.since,args.limit,args.offline,args.workers)))
         except CredentialError as error:
             parser.error(str(error))
+        return
+    if args.command == 'compile':
+        from .wiki import wiki_stats
+        from .profile import build_profile, load_profile
+        with Store(args.store) as db:
+            old=load_profile(db)
+            build_profile(db,old['timezone'] if old else 'UTC')
+            print(json.dumps(wiki_stats(db)))
         return
     if args.command == 'migrate':
         from .ontology import migrate

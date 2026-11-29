@@ -1,6 +1,6 @@
 schema: https://neo4j.com/docs/ontology-graph-spec/1.1.0/schema.json
 id: prompt-archaeology
-version: '1'
+version: '2'
 description: Lexical provenance, resolved task taxonomy and evidence-backed descriptive
   habits. ISO dates are strings. Session also carries Conversation once a user prompt
   exists.
@@ -186,6 +186,82 @@ nodes:
         type: STRING
       embedding:
         type: LIST<FLOAT>
+  Fact:
+    label: Fact
+    description: Immutable compiled observation with distinct conversation evidence;
+      status records supersession or source disagreement.
+    properties:
+      id:
+        type: STRING
+      content_id:
+        type: STRING
+      page:
+        type: STRING
+      statement:
+        type: STRING
+      value:
+        type: STRING
+      metric:
+        type: STRING
+      source:
+        type: STRING
+      timezone:
+        type: STRING
+      period_start:
+        type: STRING
+      period_end:
+        type: STRING
+      status:
+        type: STRING
+      evidence_count:
+        type: INTEGER
+      active:
+        type: BOOLEAN
+      generation:
+        type: INTEGER
+    constraints:
+      fact_key:
+        type: UNIQUE
+        properties:
+        - id
+  WikiPage:
+    label: WikiPage
+    properties:
+      slug:
+        type: STRING
+      title:
+        type: STRING
+      payload:
+        type: STRING
+      active_facts:
+        type: LIST<STRING>
+      generation:
+        type: INTEGER
+    constraints:
+      wiki_page_key:
+        type: UNIQUE
+        properties:
+        - slug
+  WikiEvidence:
+    label: WikiEvidence
+    description: Immutable conversation metadata and user-turn snapshot used by compiled
+      facts.
+    properties:
+      id:
+        type: STRING
+      cid:
+        type: STRING
+      payload:
+        type: STRING
+      title:
+        type: STRING
+      created_at:
+        type: STRING
+    constraints:
+      wiki_evidence_key:
+        type: UNIQUE
+        properties:
+        - id
   BenchTask:
     label: BenchTask
     properties:
@@ -209,18 +285,6 @@ nodes:
         properties:
         - id
 relationships:
-  DERIVED_FROM:
-    type: DERIVED_FROM
-    from:
-      node: BenchTask
-    to:
-      node: Session
-  BASELINE_MODEL:
-    type: BASELINE_MODEL
-    from:
-      node: BenchTask
-    to:
-      node: Model
   CONTAINS:
     type: CONTAINS
     from:
@@ -335,12 +399,6 @@ relationships:
       node: Session
     to:
       node: Turn
-  BENCH_IN_PROJECT:
-    type: IN_PROJECT
-    from:
-      node: BenchTask
-    to:
-      node: Project
   IN_PROJECT:
     type: IN_PROJECT
     from:
@@ -353,3 +411,57 @@ relationships:
       node: Turn
     to:
       node: Tool
+  HAS_FACT:
+    type: HAS_FACT
+    from:
+      node: WikiPage
+    to:
+      node: Fact
+  FACT_EVIDENCE:
+    type: EVIDENCED_BY
+    from:
+      node: Fact
+    to:
+      node: Conversation
+  SUPERSEDED_BY:
+    type: SUPERSEDED_BY
+    from:
+      node: Fact
+    to:
+      node: Fact
+    properties:
+      at:
+        type: STRING
+  CONTRADICTS:
+    type: CONTRADICTS
+    from:
+      node: Fact
+    to:
+      node: Fact
+    properties:
+      reason:
+        type: STRING
+  EVIDENCE_VERSION:
+    type: EVIDENCE_VERSION
+    from:
+      node: Fact
+    to:
+      node: WikiEvidence
+  DERIVED_FROM:
+    type: DERIVED_FROM
+    from:
+      node: BenchTask
+    to:
+      node: Session
+  BASELINE_MODEL:
+    type: BASELINE_MODEL
+    from:
+      node: BenchTask
+    to:
+      node: Model
+  BENCH_IN_PROJECT:
+    type: IN_PROJECT
+    from:
+      node: BenchTask
+    to:
+      node: Project

@@ -1,6 +1,8 @@
 # Prompt Archaeology
 
-**Know your chats, know yourself. Your AI chat history, as a graph you can query.**
+**Your self-wiki, compiled from your chats.**
+
+Know your chats, know yourself. Your AI chat history, as a graph you can query.
 
 Your history reveals your habits: what you return to, what you correct, and when
 you reopen a fresh chat after one breaks down. Relate keeps the evidence local.
@@ -195,6 +197,25 @@ uv run python scripts/privacy_check.py
 The demo uses disclosed authored labels; real verified enrichment is optional.
 No entire external application was copied; parsing adaptations are credited below.
 
+## Your compiled self-wiki
+
+Run `.venv/bin/pa compile --store DIR`, then open **Your wiki**. Migration and
+profile rebuilds compile it too. Pages cover Profile, Habits, Topics, Tools & models,
+and Projects. Each fact expands to its supporting conversations; habit facts need
+at least three. Changes keep older facts, and source disagreements stay conflicts.
+Wiki search reads only saved Fact/WikiPage nodes; archive hybrid recall stays available.
+[Compilation rules and limits](docs/WIKI.md) explain periods, provenance and refreshes.
+
+```cypher
+MATCH (:WikiPage {slug:"habits"})-[:HAS_FACT]->(f:Fact)-[:EVIDENCED_BY]->(c:Conversation)
+RETURN f.statement, f.status, collect(c.id) AS sources
+```
+
+```cypher
+MATCH (a:Fact)-[r:SUPERSEDED_BY|CONTRADICTS]->(b:Fact)
+RETURN a.statement, type(r), b.statement, r.at, r.reason
+```
+
 ## Credits and references
 
 [Nowledge Mem](https://mem.nowledge.co/) inspired preview-first sync and the
@@ -211,6 +232,11 @@ Parser references: [claude-chat-exporter](https://github.com/agarwalvishal/claud
 
 [Neo4j taxonomy / ontology / knowledge graph framing](https://neo4j.com/blog/knowledge-graph/taxonomy-vs-ontology-vs-knowledge-graph/)
 and [Ontology Graph Spec](https://neo4j.com/docs/ontology-graph-spec/) inform the schema.
+
+[Anthropic knowledge-wiki quickstart](https://github.com/anthropics/claude-quickstarts/tree/main/managed-agents/knowledge-wiki)
+inspired compile-once/read-only retrieval, fact provenance, retained conflicts and
+supersession. This implementation is deterministic Relate code; no agent service
+or source code from that example is used.
 
 ### Personal bench
 

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Your wiki · Prompt Archaeology</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head>
+<body><header><a class="brand" href="/">Prompt Archaeology<span class="brand-rule"> / </span><span class="brand-note">Your wiki</span></a><span class="local">Compiled locally · read only</span></header>
+<div class="workspace wiki-workspace"><aside aria-label="Wiki pages"><h2>Your wiki</h2><nav>{% for p in wiki.pages %}<a class="taskrow {{'selected' if p.slug==selected and not q else ''}}" href="{{url_for('wiki',page=p.slug)}}">{{p.title}}</a>{% endfor %}</nav><a class="wiki-back" href="/">← Conversation fieldbook</a></aside>
+<main><div class="intro"><div><h1>Your self-wiki, compiled from your chats.</h1><p class="eyebrow">Saved observations, with their sources and their disagreements.</p></div></div>
+<form class="wiki-search" action="{{url_for('wiki')}}"><label class="sr-only" for="wiki-query">Search compiled facts</label><input id="wiki-query" name="q" type="search" maxlength="500" value="{{q}}" placeholder="Search compiled facts"><button type="submit">Search wiki</button></form>
+<p class="trust-note">3+ chats per habit · local Relate · no API keys</p>
+<h2>{{'Search results' if q else (wiki.pages|selectattr('slug','equalto',selected)|map(attribute='title')|first|default('Your wiki'))}}</h2>
+<p class="profile-caption">Periods use the saved profile timezone. Conflicts compare source contexts; they do not diagnose you. Earlier observations remain visible.</p>
+{% for group in groups %}<section class="wiki-fact-group {{'wiki-conflict' if group|length>1 else ''}}" aria-label="{{'Conflicting observations' if group|length>1 else 'Compiled observation'}}">
+{% for f in group %}<article class="wiki-fact {{'wiki-superseded' if f.superseded else ''}}" id="fact-{{f.id}}">
+<div class="wiki-fact-meta"><span>{{f.period_start}} — {{f.period_end}}</span><span class="wiki-tag">{{f.status}}</span></div><h3>{{f.statement}}</h3><p class="profile-caption">{{f.source}} · {{f.timezone}}</p>
+{% for link in f.links %}{% if link.kind=='SUPERSEDED_BY' and link.a==f.id %}<p class="wiki-change">{{link.earlier if link.earlier[:4]==link.later[:4] else link.earlier[:4]}}: {{link.old}} → {{link.later if link.earlier[:4]==link.later[:4] else link.later[:4]}}: {{link.new}}</p>{% elif link.kind=='CONTRADICTS' %}<p class="wiki-reason">{{link.reason}}</p>{% endif %}{% endfor %}
+<details class="wiki-evidence"><summary>{{f.evidence_count}} {{'source conversation' if f.evidence_count==1 else 'source conversations'}}</summary><ul>{% for c in f.evidence %}<li><a href="{{url_for('conversation',cid=c.id,fact=c.fact)}}">{{(c.date or '')[:10]}} · {{c.title or 'Conversation'}}</a></li>{% endfor %}</ul></details>
+</article>{% endfor %}</section>{% else %}<p class="empty">{{'No compiled facts match this page or search.' if wiki.pages else 'No wiki compiled yet. Stop the server and run pa compile --store DIR.'}}</p>{% endfor %}
+<footer>Prompt Archaeology <span>Evidence stays attached. Changes stay visible.</span></footer></main></div></body></html>

@@ -41,3 +41,10 @@ All eight omit model IDs to exercise inferred ModelEra nodes. Other fixture mode
 labels remain synthetic. The graph has 4 retries, 59 revisits and no legacy edges.
 The default shows an actual adjacent retry, with a cross-era revisit below it.
 Answer quality is not scored.
+
+M15 compiles a self-wiki in the demo builder. Authored source labels separate
+`synthetic-quick-chat` (one user turn) from `synthetic-threaded-chat` (more turns)
+to illustrate source disagreement in 2026. These are constructed contexts, not
+real platform observations. Existing dates, prompts and 72 IDs remain unchanged.
+Recorded model and habit changes provide supersession examples. No new generator
+or provider is used.

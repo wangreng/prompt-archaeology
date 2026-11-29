@@ -1,29 +1,29 @@
 {
   "format_version": 6,
-  "next_node_id": 501,
-  "next_rel_id": 2303,
-  "checkpoint_lsn": 165,
-  "commit_ts": 168,
+  "next_node_id": 740,
+  "next_rel_id": 4476,
+  "checkpoint_lsn": 170,
+  "commit_ts": 174,
   "node_parts": [
     {
-      "path": "nodes/0-262144-31ab1f1edd60cdf992516be357e9d8dc.parquet",
+      "path": "nodes/0-262144-114866ced535d414a79c1c3f71dc05a7.parquet",
       "id_lo": 0,
       "id_hi": 262144,
-      "rows": 435,
-      "bytes": 3265148
+      "rows": 660,
+      "bytes": 3314552
     }
   ],
   "rel_parts": [
     {
-      "path": "relationships/0-262144-ff5963d12b72162506896469d0900d6f.parquet",
+      "path": "relationships/0-262144-dc9ab35b634e377fa0dd35446540312c.parquet",
       "id_lo": 0,
       "id_hi": 262144,
-      "rows": 1323,
-      "bytes": 20340
+      "rows": 3077,
+      "bytes": 36270
     }
   ],
-  "bytes_per_node": 7186.321582239074,
-  "bytes_per_rel": 15.237740467674445,
+  "bytes_per_node": 6082.542302569873,
+  "bytes_per_rel": 13.478095039105229,
   "codec": "parquet",
   "indexes": [
     {
@@ -35,6 +35,11 @@
       "name": "conversation_key",
       "label": "Conversation",
       "property": "id#RANGE#conversation_key"
+    },
+    {
+      "name": "fact_key",
+      "label": "Fact",
+      "property": "id#RANGE#fact_key"
     },
     {
       "name": "habit_key",
@@ -115,6 +120,16 @@
       "name": "user_turn_text",
       "label": "SearchTurn",
       "property": "text#FULLTEXT#user_turn_text"
+    },
+    {
+      "name": "wiki_evidence_key",
+      "label": "WikiEvidence",
+      "property": "id#RANGE#wiki_evidence_key"
+    },
+    {
+      "name": "wiki_page_key",
+      "label": "WikiPage",
+      "property": "slug#RANGE#wiki_page_key"
     }
   ],
   "constraints": [
@@ -122,6 +137,16 @@
       "name": "conversation_key",
       "relationship": false,
       "label": "Conversation",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "fact_key",
+      "relationship": false,
+      "label": "Fact",
       "properties": [
         "id"
       ],
@@ -247,6 +272,26 @@
       ],
       "kind": "unique",
       "property_type": null
+    },
+    {
+      "name": "wiki_evidence_key",
+      "relationship": false,
+      "label": "WikiEvidence",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "wiki_page_key",
+      "relationship": false,
+      "label": "WikiPage",
+      "properties": [
+        "slug"
+      ],
+      "kind": "unique",
+      "property_type": null
     }
   ],
   "theater": {
@@ -281,6 +326,17 @@
         "relationship": false,
         "labels": [
           "Conversation"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "fact_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Fact"
         ],
         "properties": [
           "id"
@@ -462,6 +518,28 @@
           "text"
         ],
         "with_properties": []
+      },
+      "wiki_evidence_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "WikiEvidence"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "wiki_page_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "WikiPage"
+        ],
+        "properties": [
+          "slug"
+        ],
+        "with_properties": []
       }
     },
     "index_options": {
@@ -497,6 +575,7 @@
         }
       },
       "conversation_key": {},
+      "fact_key": {},
       "habit_key": {},
       "localagentfile_key": {},
       "model_key": {},
@@ -600,7 +679,9 @@
             }
           }
         }
-      }
+      },
+      "wiki_evidence_key": {},
+      "wiki_page_key": {}
     },
     "graph_types": {},
     "current_graph_type": {
@@ -611,7 +692,7 @@
     },
     "derived_constraints": {}
   },
-  "ontology_path": "ontology/714f7a22daa2f4a3cad63bc6ef6fa086.json",
+  "ontology_path": "ontology/bf87c86fab25d111ba9f8c9b49000702.json",
   "query_engine": "in-memory",
   "write_engine": "local"
 }

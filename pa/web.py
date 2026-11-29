@@ -3,7 +3,8 @@ from importlib.resources import files
 from flask import Flask, abort, jsonify, render_template, request
 from .store import Store
 from .query import NAMES, query_text, run_query
-from .profile import load_profile, profile_view
+from .profile import profile_view
+from .wiki import compiled_profile, read_wiki, conflict_component
 
 
 def create_app(store):
@@ -39,7 +40,7 @@ def create_app(store):
         with Store(store,read_only=True) as db:
             from .bench import cards
             bench_tasks=cards(db)
-            profile=profile_view(load_profile(db))
+            profile=profile_view(compiled_profile(db))
             tasks=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.label AS label,count(c) AS count,min(c.created_at) AS first,max(c.created_at) AS last ORDER BY count DESC,label')
             retries=run_query(db,'retries')
             revisits=run_query(db,'revisits')
@@ -71,9 +72,37 @@ def create_app(store):
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
             queries={name:query_text(name) for name in NAMES})
 
+    @app.get('/api/wiki')
+    @app.get('/wiki')
+    def wiki():
+        page=request.args.get('page','profile');q=request.args.get('q','').strip()
+        if len(q)>500:abort(400)
+        with Store(store,read_only=True) as db:
+            data=read_wiki(db,page,q)
+        if data['pages'] and page not in {p['slug'] for p in data['pages']}:abort(404)
+        if request.path.startswith('/api/'):return jsonify(data)
+        # Pair conflicting facts visually; each observation is rendered once.
+        groups=[];used=set()
+        for fact in data['facts']:
+            if fact['id'] in used:continue
+            ids={fact['id']}
+            if fact['status']=='conflict':
+                ids=conflict_component(ids,data['links'])
+            group=[f for f in data['facts'] if f['id'] in ids and f['id'] not in used]
+            used.update(f['id'] for f in group);groups.append(group)
+        return render_template('wiki.html',wiki=data,groups=groups,selected=page,q=q)
+
     @app.get('/conversation/<path:cid>')
     def conversation(cid):
         matched=request.args.get('turn')
+        fact=request.args.get('fact')
+        if fact:
+            import json
+            with Store(store,read_only=True) as db:
+                saved=db.execute('MATCH(:Fact {id:$fact})-[:EVIDENCE_VERSION]->(e:WikiEvidence {cid:$cid}) RETURN e.payload AS payload',{'fact':fact,'cid':cid})
+            if not saved:abort(404)
+            evidence=json.loads(saved[0]['payload'])
+            return render_template('conversation.html',conversation=evidence['conversation'],turns=evidence['turns'],matched=None,tasks=[],snapshot=True)
         with Store(store,read_only=True) as db:
             rows=db.execute('MATCH(c:Conversation {id:$id}) RETURN c.title AS title,c.created_at AS created_at',{'id':cid})
             if not rows: abort(404)
