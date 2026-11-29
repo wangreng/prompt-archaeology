@@ -244,3 +244,14 @@ unknown non-Claude captures receiving Claude release-era labels.
 Privacy scan and diff checks pass. No authenticated live platform sessions were
 used; unofficial APIs remain a compatibility risk. Gemini deliberately fails
 instead of silently falling back to truncated visible DOM history.
+
+## C4 verification
+
+95 Python tests pass, including seven file-import tests: streaming reads before
+end-of-file, active ChatGPT branch/model ID, ambiguous branch and missing-time
+rejection, Gemini chronological grouping/deduplication, explicit HTML responses,
+missing responses, stable no-thread IDs, wrapper forms, multi-part ZIPs without
+extraction, offline graph ingestion and private temporary-file cleanup.
+Malformed normalization never reaches ingestion. Node extension parser checks,
+privacy scan and diff checks pass. No LLM calls or paid keys were used.
+Only synthetic exports were available; real ChatGPT/Gemini exports are untested.

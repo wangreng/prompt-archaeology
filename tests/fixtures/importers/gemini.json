@@ -1,0 +1,7 @@
+[
+  {"header":"Gemini Apps","title":"Prompted Second prompt","titleUrl":"https://gemini.google.com/app/thread-1","time":"2025-01-02T00:00:00Z","subtitles":[{"name":"Metadata is not a response"}]},
+  {"header":"Gemini Apps","title":"Prompted First prompt","titleUrl":"https://gemini.google.com/app/thread-1","time":"2025-01-01T00:00:00Z","safeHtmlItem":[{"html":"<p>Visible answer</p><script>hidden</script>"}]},
+  {"header":"Gemini Apps","title":"Prompted Second prompt","titleUrl":"https://gemini.google.com/app/thread-1","time":"2025-01-02T00:00:00Z","subtitles":[{"name":"Metadata is not a response"}]},
+  {"header":"Bard","title":"Asked Standalone prompt","time":"2024-01-01T00:00:00Z"},
+  {"header":"Search","title":"Not a Gemini conversation","time":"2025-01-01T00:00:00Z"}
+]

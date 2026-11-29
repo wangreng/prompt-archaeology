@@ -18,6 +18,10 @@ def main():
     sub.add_argument('connector', choices=('local-agents','chat-archive'))
     sub.add_argument('--store', default=str(__import__('pathlib').Path.home() / '.local/share/prompt-archaeology/store'))
     sub.add_argument('--watch', action='store_true')
+    sub = commands.add_parser('import')
+    sub.add_argument('platform', choices=('chatgpt','gemini'))
+    sub.add_argument('files', nargs='+')
+    sub.add_argument('--store', required=True)
     sub = commands.add_parser('ingest')
     sub.add_argument('files', nargs='+')
     sub.add_argument('--store', required=True)
@@ -34,6 +38,13 @@ def main():
     sub.add_argument('--workers', type=int, default=24)
     sub.add_argument('--threshold', type=float, default=None)
     args = parser.parse_args()
+    if args.command == 'import':
+        from .connectors.file_importers import import_files, ImportError
+        try:
+            print(json.dumps(import_files(args.platform,args.files,args.store)))
+        except (ImportError,OSError):
+            parser.error('File import failed: malformed, unsupported or unreadable export. Check the source format and timestamps.')
+        return
     if args.command == 'sync':
         if args.connector == 'chat-archive':
             if args.watch:
