@@ -12,6 +12,17 @@ class Store:
     def execute(self, query, params=None):
         return self.conn.execute(query, params or {}).data()
 
+    def begin(self):
+        self.conn.autocommit = False
+
+    def commit(self):
+        self.conn.commit()
+        self.conn.autocommit = True
+
+    def rollback(self):
+        self.conn.rollback()
+        self.conn.autocommit = True
+
     def vector_index(self, dimensions):
         self.execute("CREATE VECTOR INDEX turn_embeddings IF NOT EXISTS FOR (t:Turn) ON (t.embedding) OPTIONS {indexConfig: {`vector.dimensions`:$dims, `vector.similarity_function`:'cosine'}}", {'dims': dimensions})
 

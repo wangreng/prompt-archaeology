@@ -11,7 +11,22 @@ def main():
         sub.add_argument('--store', default='demo/store')
         if name == 'serve':
             sub.add_argument('--port', type=int, default=8000)
+    sub = commands.add_parser('ingest')
+    sub.add_argument('files', nargs='+')
+    sub.add_argument('--store', required=True)
+    sub.add_argument('--limit', type=int)
+    sub.add_argument('--since')
+    sub.add_argument('--offline', action='store_true')
+    sub.add_argument('--workers', type=int, default=12)
     args = parser.parse_args()
+    if args.command == 'ingest':
+        if args.limit is not None and args.limit < 1:
+            parser.error('--limit must be positive')
+        if not 1 <= args.workers <= 32:
+            parser.error('--workers must be between 1 and 32')
+        from .ingest import ingest
+        print(json.dumps(ingest(args.files,args.store,args.since,args.limit,args.offline,args.workers)))
+        return
     if args.command == 'status':
         with Store(args.store, read_only=True) as db:
             print(json.dumps(db.execute('MATCH (n) RETURN count(n) AS nodes')))

@@ -1,0 +1,109 @@
+import json
+from pa.ingest import normalize, read_conversations, classify_pair, patterns
+
+
+def fixture(id='c1', date='2024-01-01T00:00:00Z'):
+    return {'uuid': id, 'name': 'Draft release notes', 'created_at':date, 'chat_messages':[
+        {'uuid':'t1','sender':'human','content':[{'type':'text','text':'Summarize the release.'}]},
+        {'uuid':'a1','sender':'assistant','text':'A summary'},
+        {'uuid':'t2','sender':'human','text':'No, keep the breaking changes.'}]}
+
+
+def test_parse_content_and_unknown_model():
+    c=normalize(fixture())
+    assert c['prompt']=='Summarize the release.'
+    assert c['model']=='unknown'
+    assert c['turns']==2
+    assert c['corrections']==1
+    assert c['user_chars']==len('Summarize the release.No, keep the breaking changes.')
+
+
+def test_stream_filters_and_limit(tmp_path):
+    p=tmp_path/'export.json'
+    p.write_text(json.dumps([fixture(),fixture('c2','2025-01-01T00:00:00Z'),fixture('c3','2026-01-01T00:00:00Z')]))
+    assert [c['id'] for c in read_conversations([p],since='2025-01-01',limit=1)]==['c2']
+
+
+def test_attribution_needs_improvement_and_known_models():
+    old={'model':'sonnet-1','turns':5,'corrections':2,'patterns':['one-liner']}
+    new={'model':'sonnet-2','turns':2,'corrections':0,'patterns':['one-liner']}
+    assert classify_pair(old,new,.98)=='model got better'
+    assert classify_pair(old,{**new,'turns':7,'corrections':3},.98)=='inconclusive'
+    assert classify_pair(old,{**new,'model':'sonnet-1','patterns':['constraints-list']},.8)=='you got better'
+    assert classify_pair({**old,'model':'unknown'},{**new,'model':'unknown'},.99)=='inconclusive'
+    assert classify_pair(old,new,.7)=='inconclusive'
+
+
+def test_patterns():
+    assert 'constraints-list' in patterns('Write notes\n- Keep it short\n- Include risks')
+    assert 'role/persona' in patterns('Act as a technical editor')
+
+
+def test_cache_does_not_prepopulate_relate_directory(tmp_path):
+    from pa.ingest import Extractor
+    from pa.store import Store
+    target=tmp_path/'graph'
+    Extractor(target,offline=True)(normalize(fixture()))
+    with Store(target) as db:
+        assert db.execute('RETURN 1 AS n')[0]['n']==1
+
+
+class TinyEmbedder:
+    def embed(self, texts):
+        import numpy as np
+        for text in texts:
+            yield np.array([1.,0.] + [0.]*382)
+
+
+def test_ingestion_idempotence_and_evolution_order(tmp_path):
+    from pa.ingest import ingest
+    from pa.store import Store
+    path=tmp_path/'export.json'
+    early=fixture('early','2024-01-01T00:00:00Z')
+    late=fixture('late','2025-01-01T00:00:00Z')
+    early['model']='claude-old'
+    late['model']='claude-new'
+    late['chat_messages']=late['chat_messages'][:2]
+    path.write_text(json.dumps([late,early]))
+    store=tmp_path/'graph'
+    assert ingest([path],store,offline=True,embedder=TinyEmbedder())['processed']==2
+    result=ingest([path],store,offline=True,embedder=TinyEmbedder())
+    assert result=={'processed':0,'skipped':2,'evolution_edges':1}
+    with Store(store) as db:
+        row=db.execute('MATCH (a)-[r:EVOLVED_FROM]->(b) RETURN a.id AS newer,b.id AS older,r.days_apart AS days,r.verdict AS verdict')[0]
+        assert row=={'newer':'late','older':'early','days':366.,'verdict':'model got better'}
+        assert db.execute('MATCH (t:Turn) RETURN count(t) AS n')[0]['n']==3
+    # A changed source updates rather than duplicating a conversation and its turns.
+    late['chat_messages'].append({'sender':'human','text':'No, make it shorter.'})
+    path.write_text(json.dumps([late,early]))
+    assert ingest([path],store,offline=True,embedder=TinyEmbedder())['processed']==1
+    with Store(store) as db:
+        assert db.execute('MATCH (t:Turn) RETURN count(t) AS n')[0]['n']==4
+
+
+def test_failed_extraction_never_writes_a_partial_conversation(tmp_path, monkeypatch):
+    import pytest
+    from pa.ingest import ingest, Extractor
+    from pa.store import Store
+    p=tmp_path/'export.json'
+    p.write_text(json.dumps([fixture()]))
+    def fail(self,c):
+        raise RuntimeError('Provider unavailable')
+    monkeypatch.setattr(Extractor,'__call__',fail)
+    with pytest.raises(RuntimeError,match='Provider unavailable'):
+        ingest([p],tmp_path/'store',offline=True,embedder=TinyEmbedder())
+    with Store(tmp_path/'store') as db:
+        assert db.execute('MATCH (c:Conversation) RETURN count(c) AS n')[0]['n']==0
+
+
+def test_task_aliases_group_recurring_work_without_merging_domains():
+    from pa.ingest import canonical_task
+    assert canonical_task('fix postgres window query')==canonical_task('debug sql left join query')=='debug sql queries'
+    assert canonical_task('write regex for sql parsing')=='construct regular expressions'
+    assert canonical_task('refactor react modal component')==canonical_task('refactor react form state')
+    assert canonical_task('plan travel itinerary')!=canonical_task('draft engineering prd')
+
+
+def test_plural_requirement_alias():
+    from pa.ingest import canonical_task
+    assert canonical_task('write product requirements document')=='draft product specifications'
