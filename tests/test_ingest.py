@@ -219,3 +219,10 @@ def test_unverified_offline_groups_do_not_create_evolution_edges(tmp_path):
     ingest([p],tmp_path/'graph',offline=True,embedder=TinyEmbedder())
     with Store(tmp_path/'graph') as db:
         assert db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN count(r) AS n')[0]['n']==0
+
+
+def test_identical_prompt_cannot_signal_better_prompting():
+    from pa.ingest import classify_pair
+    old={'model':'same','turns':4,'corrections':2,'patterns':[],'prompt':'Same exact request.'}
+    new={**old,'turns':1,'corrections':0,'patterns':['one-liner']}
+    assert classify_pair(old,new,1)=='inconclusive'

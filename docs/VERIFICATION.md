@@ -1,7 +1,7 @@
 # Verification record
 
 Verified on 2026-11-29, Linux x86-64, Python 3.12.3, Relate 1.4.0, system Google
-Chrome in headed mode. Final local suite: **37 tests passed**. Source and decoded
+Chrome in headed mode. Final local suite: **38 tests passed**. Source and decoded
 demo-graph privacy scan passed. Wheel build includes all queries, templates and
 static assets. Desktop and mobile browser flows pass without JavaScript errors or
 non-local requests.
@@ -13,7 +13,7 @@ non-local requests.
 | M1 | Persisted nodes/edges/vector index reopened; exact vector query passed. One pytest test; demo CLI, HTTP curl, headed Chrome status-page capture inspected. PR #1 squash merged. |
 | M2 | 300-conversation trial, then full private import completed. 2,369 nonempty conversations and 19,581 user prompts; 42 empty conversations excluded. Reimport: 0 processed, 2,369 skipped. Five private examples saved outside the repository. Ten tests, demo CLI, HTTP curl, headed Chrome capture inspected. PR #2 squash merged. |
 | M3 | Three real Cypher queries exposed in CLI and page. Thirteen tests; task selection, filtering, every query control, desktop/mobile screenshots, and no horizontal page overflow verified in headed Chrome. PR #3 squash merged. |
-| M4 | Deterministic 72-conversation fixture and freshly built Relate store: 60 verified tasks, 12 evolution pairs. Thirty-seven tests, privacy scan, wheel resources, demo CLI and HTTP, and headed browser flow pass. Clean-clone/CI results are finalized below before merge. |
+| M4 | Deterministic 72-conversation fixture and freshly built Relate store: 60 verified tasks, 12 evolution pairs. Thirty-eight tests, privacy scan, wheel resources, demo CLI and HTTP, and headed browser flow pass. Clean-clone/CI results are finalized below before merge. |
 
 No private conversation text, summaries, names, exports, graph files, or keys are
 included in this report. Private reports remain outside the repository. Missing
@@ -72,7 +72,7 @@ provenance document.
 
 V2 tests additionally cover release boundaries, inferred verdict labels, exact
 multilingual follow-up coverage, complete-link clustering, isolated initial-task
-analysis, rejecting unchanged report examples, scoped disclosure, and invalidating stale
+analysis, rejecting unchanged report examples, scoped disclosure, identical-prompt pattern-label disagreement, and invalidating stale
 verification after interrupted reanalysis.
 
 Raw byte scans of compressed graph files produced meaningless Unicode matches, so
@@ -83,8 +83,14 @@ its parts. The included screenshots show only that synthetic graph.
 
 ## Clean checkout and CI
 
-Final clean-clone run and remote CI are pending at this intermediate commit; this
-section will be updated with their actual results before milestone completion.
+A fresh remote clone ran `./demo.sh --port 8001` with the API key unset, an
+invalid key-file path, and `HF_HUB_OFFLINE=1`. Package installation, page rendering,
+CLI/HTTP queries, and headed desktop/mobile browser flows passed. No model weights
+or provider calls were needed. GitHub Actions passed the V2 implementation commit;
+final PR checks must pass again before squash merge.
+
+The committed Relate lock sentinels and WAL header are required to reopen a fresh
+read-only store; a regression test reconstructs only git-tracked store files.
 
 ## Limits
 

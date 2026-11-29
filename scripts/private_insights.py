@@ -20,6 +20,8 @@ def choose_examples(rows,count=5):
         if td==cd==0:
             continue
         similarity=cosine(a['embedding'],b['embedding'])
+        if similarity < .92:
+            continue
         verdict=classify_pair(a,b,similarity)
         rank=(30 if verdict!='inconclusive' else 0)+4*min(abs(cd),5)+min(abs(td),15)+similarity
         if max(a['turns'],b['turns'])>40:
@@ -60,7 +62,7 @@ def main():
         lines=['# Private Prompt Archaeology insights — V2','',
             'Owner-only. Contains short real prompt excerpts; never commit or publish this file.','',
             '## Method and uncertainty','',
-            'Each example compares the earliest and latest conversation in a tight cluster with changed turns or corrections. '
+            'Each example compares changed endpoints in a tight cluster, additionally requiring initial-summary similarity of at least 0.92. '
             'Every pair in a cluster passes both an LLM concrete-intent match and the cluster-specific local English-intent similarity threshold reported below '
             '(Relate-style rebounded cosine; orthogonal = 0.5). Broad shared topics do not suffice. '
             'DeepSeek classifies every follow-up, including Chinese, as correction, refinement, or new-question. '

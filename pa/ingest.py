@@ -133,7 +133,8 @@ def classify_pair(old, new, similarity):
     # Only the initial prompt structure counts as a changed prompting strategy.
     before = set(old['patterns']) - {'correction-loop'}
     after = set(new['patterns']) - {'correction-loop'}
-    if old_model == new_model and before != after and new['corrections'] < old['corrections']:
+    identical = old.get('prompt') is not None and old['prompt'].strip() == new.get('prompt','').strip()
+    if old_model == new_model and not identical and before != after and new['corrections'] < old['corrections']:
         return 'you got better' + suffix
     return 'inconclusive'
 
@@ -228,7 +229,7 @@ def rebuild_similarity(db):
 
 
 def rebuild_edges(db, transaction=True):
-    rows = db.execute('MATCH (c:Conversation)-[about:ABOUT]->(t:TaskIntent) WHERE t.verified=true AND about.intent_verified=true RETURN c.id AS id,c.created_at AS created_at,c.model AS model,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,coalesce(c.semantic_embedding,c.embedding) AS embedding,c.model_era AS model_era,c.intent_embedding AS intent_embedding,t.id AS task,coalesce(t.verified,false) AS intent_verified ORDER BY c.created_at,c.id')
+    rows = db.execute('MATCH (c:Conversation)-[about:ABOUT]->(t:TaskIntent) WHERE t.verified=true AND about.intent_verified=true RETURN c.id AS id,c.prompt AS prompt,c.created_at AS created_at,c.model AS model,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,coalesce(c.semantic_embedding,c.embedding) AS embedding,c.model_era AS model_era,c.intent_embedding AS intent_embedding,t.id AS task,coalesce(t.verified,false) AS intent_verified ORDER BY c.created_at,c.id')
     groups = {}
     for row in rows:
         groups.setdefault(row['task'], []).append(row)

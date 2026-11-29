@@ -132,7 +132,7 @@ up to three initial-prompt neighbours above 0.80 from a four-result Conversation
 | Signal | Rule |
 | --- | --- |
 | Model got better | Known models (or inferred eras) different, prompt similarity ≥ 0.92, fewer user turns, no increase in corrections |
-| You got better | Same known model (or inferred era), changed initial prompt structure, fewer corrections |
+| You got better | Same known model (or inferred era), changed prompt text and structure, fewer corrections |
 | Inconclusive | Everything else, including unverified tasks and single-conversation tasks |
 
 These are **signals, not causal findings**. Task difficulty, user preferences,
