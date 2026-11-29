@@ -7,6 +7,38 @@ corrections you repeat, and when you reopen a fresh chat after one breaks down.
 Load a Claude export into a local [Relate](https://relatedb.ai) graph to inspect
 those patterns and how your back-and-forth changes.
 
+## Your profile comes first
+
+See when you chat, what you return to, where correction-heavy threads collect,
+and how you ask. The profile combines a local-time hour/weekday heatmap, monthly
+volume, topic mix, correction rates and four compact habit measures.
+
+![Synthetic profile of conversation habits](docs/img/compare.png)
+
+Build or refresh a profile from an already imported store, with its server stopped:
+
+```sh
+.venv/bin/pa profile --store "$HOME/pa-private/store" --timezone Asia/Shanghai
+.venv/bin/pa query profile --store "$HOME/pa-private/store"
+```
+
+Use any IANA timezone, such as UTC or America/New_York. Asia/Shanghai is the
+default. The command uses existing local intent embeddings and extraction labels;
+it needs no provider, key or model download. Serving reads the saved snapshot.
+Imports, enrichment and relationship refresh invalidate it; rerun `pa profile`
+afterward. The committed synthetic demo already includes its profile.
+
+Topics use deterministic spherical k-means (up to 10 groups), with the nearest
+original intent text as each label. Missing embeddings remain explicitly
+unclustered. These broad topics describe mix; they never create verified intent,
+retry or revisit links. Monthly topic and pattern counts are stored in the profile.
+
+Correction rate means corrections / all follow-up turns. One-shot share means
+chats with exactly one user turn / all chats; retry share means distinct retry
+destination chats / all chats. First-prompt length counts Unicode characters.
+The follow-up mix retains unknown labels, and rankings show sample sizes.
+These are descriptive habits, not personality diagnoses or quality scores.
+
 ## Strongest finding
 
 **You reopen a fresh chat when one breaks down. In some pairs, back-and-forth went down.**
@@ -16,8 +48,6 @@ a fresh conversation 25 minutes after last activity → 1 turn / 0 corrections**
 This is an authored synthetic example, not a benchmark or a promise that retrying
 will help. Controls include retries with more corrections or more turns; neither
 is labeled a reduction in back-and-forth.
-
-![Strongest synthetic finding: a fresh re-ask with less back-and-forth](docs/img/compare.png)
 
 One private history of **2,369 conversations → 49 retries, 129 revisits** illustrates
 the scope of the graph. These are aggregate counts only. Older extracted chats
@@ -180,12 +210,13 @@ where model IDs are absent. It needs no key, raw export, embedding download or
 provider request. It preserves verified intent membership and its similarity
 constraints. Repeated refreshes produce the same relationships.
 
-## Three multi-hop queries
+## Queries
 
 ```sh
 .venv/bin/pa query retries --store demo/store
 .venv/bin/pa query revisits --store demo/store
 .venv/bin/pa query corrections --store demo/store
+.venv/bin/pa query profile --store demo/store
 ```
 
 1. [retries](queries/retries.cypher): verified intent → earlier chat → retry →
@@ -195,7 +226,10 @@ constraints. Repeated refreshes produce the same relationships.
 3. [corrections](queries/corrections.cypher): correction Turn ← earlier chat →
    retry → shared intent; aggregates phrases and subsequent effort deltas.
 
-All accept `--task` with an ID or exact label; omit it for all tasks. Missing
+The [profile query](queries/profile.cypher) traverses Profile → HAS_HABIT → Habit
+and returns values with their evidence counts. It always covers the whole archive.
+
+The three history queries accept `--task` with an ID or exact label; omit it for all tasks. Missing
 verification flags exclude an edge. Only named queries are exposed by the
 loopback-bound local server, never arbitrary user Cypher.
 

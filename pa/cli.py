@@ -7,9 +7,11 @@ from .ingest import CredentialError
 def main():
     parser = argparse.ArgumentParser(prog='pa')
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ('status', 'serve', 'refresh'):
+    for name in ('status', 'serve', 'refresh', 'profile'):
         sub = commands.add_parser(name)
         sub.add_argument('--store', default='demo/store')
+        if name == 'profile':
+            sub.add_argument('--timezone', default='Asia/Shanghai')
         if name == 'serve':
             sub.add_argument('--port', type=int, default=8000)
     sub = commands.add_parser('ingest')
@@ -20,7 +22,7 @@ def main():
     sub.add_argument('--offline', action='store_true')
     sub.add_argument('--workers', type=int, default=12)
     sub = commands.add_parser('query')
-    sub.add_argument('name', choices=('retries','revisits','corrections'))
+    sub.add_argument('name', choices=('retries','revisits','corrections','profile'))
     sub.add_argument('--store', default='demo/store')
     sub.add_argument('--task', default='')
     sub = commands.add_parser('enrich')
@@ -52,6 +54,15 @@ def main():
             print(json.dumps(ingest(args.files,args.store,args.since,args.limit,args.offline,args.workers)))
         except CredentialError as error:
             parser.error(str(error))
+        return
+    if args.command == 'profile':
+        from .profile import build_profile
+        with Store(args.store) as db:
+            try:
+                result = build_profile(db,args.timezone)
+            except ValueError as error:
+                parser.error(str(error))
+            print(json.dumps(result,ensure_ascii=False,indent=2))
         return
     if args.command == 'refresh':
         from .ingest import rebuild_edges

@@ -204,3 +204,21 @@ not presented as answer quality or causation, and eras remain inferred.
 dates/times, controls, linked selection and queries. /tmp/m9-top.png was captured at
 1440×1000, visually inspected and copied to docs/img/compare.png.
 No provider calls or credential access were used.
+
+## M11 verification
+
+56 tests pass. Profile tests exercise local-time weekday rollover, UTC rebuilds,
+denominators, zero/empty data, missing vectors, deterministic clustering, graph
+membership preservation, idempotence and snapshot invalidation. Privacy scan passes.
+
+The synthetic profile has 72 chats and nine topics. Headless Chrome checks the
+168 heatmap cells, 36 monthly bins, four habit measures, profile query and existing
+retry/revisit interactions at desktop and mobile widths. /tmp/m11-demo-top.png
+was captured at 1440×1000, inspected and copied to docs/img/compare.png.
+
+The private store was backed up outside the checkout, profiled locally in
+Asia/Shanghai and served on loopback port 8007. Aggregate key numbers were printed
+to stdout. /tmp/m11-private-profile.png contains only its profile and is mode 0600;
+it is outside the repository and is excluded from all public media.
+No provider calls or credentials were used. Local review checked that Topic
+membership cannot affect verified history relationships or task selection.

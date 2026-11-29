@@ -36,6 +36,10 @@ def main():
     fixture=runpy.run_path(str(root/'gen.py'))
     ingest([root/'conversations.json'],target,offline=True)
     print(json.dumps(enrich(target,analyst=SyntheticAnalyst(fixture['DEMO_ANALYSIS']))))
+    from pa.store import Store
+    from pa.profile import build_profile
+    with Store(target) as db:
+        build_profile(db)
 
 
 if __name__=='__main__': main()

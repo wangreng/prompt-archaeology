@@ -1,0 +1,31 @@
+<section id="your-profile" class="profile-section" aria-labelledby="profile-title">
+<div class="section-heading"><div><p class="eyebrow">Your habits / Across the whole archive</p><h2 id="profile-title">Your profile</h2></div>{% if profile %}<span class="mono">{{profile.total}} chats · {{profile.timezone}}</span>{% endif %}</div>
+{% if profile %}
+<div class="profile-grid">
+<div><h3>When you chat</h3><p class="profile-caption">Conversation starts · local hour × weekday</p>
+<svg class="heatmap" viewBox="0 0 540 174" role="img" aria-label="Conversation starts by local hour and weekday">
+{% for day in profile.heatmap %}{% set dayloop=loop %}<text x="0" y="{{31+loop.index0*19}}">{{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][loop.index0]}}</text>
+{% for count in day %}<rect x="{{40+loop.index0*20}}" y="{{19+dayloop.index0*19}}" width="17" height="16" fill="#315e49" opacity="{{0.08+0.92*count/profile.peak_hour}}"><title>{{['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][dayloop.index0]}} {{loop.index0}}:00 · {{count}} chats</title></rect>{% endfor %}{% endfor %}
+{% for hour in [0,6,12,18,23] %}<text x="{{40+hour*20}}" y="12">{{'%02d'|format(hour)}}</text>{% endfor %}
+</svg></div>
+<div><h3>Your archive over time</h3><p class="profile-caption">Monthly conversation volume · {{profile.monthly[0].month}} — {{profile.monthly[-1].month}}</p>
+<svg class="volume-chart" viewBox="0 0 540 174" role="img" aria-label="Monthly conversation volume">
+<line x1="5" y1="140" x2="535" y2="140" stroke="#dce0d9"/>
+<polyline points="{{profile.sparkline}}" fill="none" stroke="#315e49" stroke-width="2"/>
+<text x="5" y="165">{{profile.monthly[0].month}}</text><text x="455" y="165">{{profile.monthly[-1].month}}</text><text x="5" y="15">Peak {{profile.peak_month}} chats / month</text>
+{% for m in profile.monthly %}<circle cx="{{5+loop.index0*530/([profile.monthly|length-1,1]|max)}}" cy="{{140-m.count*110/profile.peak_month}}" r="3" fill="#315e49"><title>{{m.month}} · {{m.count}} chats</title></circle>{% endfor %}
+</svg></div></div>
+<div class="topic-over-time"><h3>What you return to</h3><p class="profile-caption">Monthly topic share · local intent-embedding clusters; labels are representative intents</p>
+<div class="mix-bars" aria-label="Monthly topic mix">{% for m in profile.monthly %}<div class="mix-month" title="{{m.month}} · {{m.count}} chats">{% for t in profile.topics %}{% if m.topics.get(t.id,0) %}<span style="height:{{100*m.topics[t.id]/m.count}}%;background:{{t.color}}" title="{{m.month}} · {{t.label}} · {{m.topics[t.id]}} chats"></span>{% endif %}{% endfor %}</div>{% endfor %}</div>
+<div class="mix-years"><span>{{profile.monthly[0].month}}</span><span>{{profile.monthly[-1].month}}</span></div>
+<div class="topic-legend">{% for t in profile.topics %}<span title="{{t.label}} · {{t.count}} chats"><i style="background:{{t.color}}"></i>{{t.label}}</span>{% endfor %}</div></div>
+<div class="profile-grid profile-lower"><div><h3>Where chats break</h3><p class="profile-caption">Correction share of follow-ups · median user turns · sample size</p><ol class="break-topics">{% for t in profile.topics[:4] %}<li><span title="{{t.label}}">{{t.label}}</span><strong>{{'%.0f'|format(t.correction_rate*100)}}%</strong><span>{{'%g'|format(t.median_turns)}} turns · n={{t.count}}</span></li>{% endfor %}</ol></div>
+<div><h3>How you ask</h3><div class="habit-numbers">
+<div><strong>{{'%g'|format(profile.median_prompt_chars)}}</strong><span>median first-prompt characters</span></div>
+<div><strong>{{'%.0f'|format(profile.one_shot_share*100)}}%</strong><span>one-shot chats · 1 user turn</span></div>
+<div><strong>{{'%.1f'|format(profile.correction_share*100)}}%</strong><span>corrections among follow-ups</span></div>
+<div><strong>{{'%.1f'|format(profile.retry_share*100)}}%</strong><span>chats that are fresh retries</span></div>
+</div><p class="profile-caption">Follow-ups: {{profile.followups.correction}} correction · {{profile.followups.refinement}} refinement · {{profile.followups['new-question']}} new question · {{profile.followups.unknown}} unknown.</p></div></div>
+<p class="profile-note">Descriptive patterns, not a personality or quality score. Broad topics do not establish the same intent. {% if synthetic %}Authored synthetic profile.{% endif %}</p>
+{% else %}<p class="empty">No profile snapshot yet. Stop the server and run <code>pa profile --store DIR --timezone Asia/Shanghai</code>. This uses existing local extractions, without a provider or key.</p>{% endif %}
+</section>

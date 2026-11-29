@@ -188,6 +188,8 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
         # Invalidate old derived claims before any new semantic facts are exposed.
         db.begin()
         try:
+            from .profile import invalidate_profile
+            invalidate_profile(db)
             db.execute('MATCH(t:TaskIntent) SET t.verified=false')
             db.execute('MATCH()-[r:ABOUT]->() SET r.intent_verified=false')
             for relation in ('EVOLVED_FROM','RETRIED_AS','REVISITED_AS'):
