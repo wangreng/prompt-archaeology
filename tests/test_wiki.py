@@ -204,3 +204,21 @@ def test_tied_split_keeps_annual_predecessor(tmp_path):
         db.execute('CREATE(:Conversation {id:"winner",created_at:"2025-08-01T09:00:00Z",turns:1,model:"A"})')
         compile_wiki(db)
         assert db.execute('MATCH(:Fact {id:$id})-[:SUPERSEDED_BY]->(f:Fact) WHERE f.active=true AND f.period_start="2025-07-01" RETURN f.id',{'id':annual})
+
+
+def test_retired_halves_from_different_generations_both_link_to_year(tmp_path):
+    with Store(tmp_path/'store') as db:
+        for month in (1,8):
+            for i in range(6):
+                db.execute('CREATE(:Conversation {id:$id,created_at:$date,turns:1,model:"A"})',{'id':f'{month}-{i}','date':f'2025-{month:02}-01T09:00:00Z'})
+        compile_wiki(db)
+        db.execute('MATCH(c:Conversation) WHERE c.id STARTS WITH "1-" SET c.model="B"')
+        compile_wiki(db)
+        halves=[r['id'] for r in db.execute('MATCH(f:Fact) WHERE f.metric="dominant_model" AND f.source="all" AND f.active=true RETURN f.id AS id')]
+        db.execute('MATCH(c:Conversation) SET c.model=null')
+        compile_wiki(db)
+        db.execute('MATCH(c:Conversation {id:"1-0"}) DETACH DELETE c')
+        db.execute('MATCH(c:Conversation) SET c.model="A"')
+        compile_wiki(db)
+        for fid in halves:
+            assert db.execute('MATCH(:Fact {id:$id})-[:SUPERSEDED_BY]->(f:Fact) WHERE f.active=true AND f.period_start="2025-01-01" AND f.period_end="2025-12-31" RETURN f.id',{'id':fid})
