@@ -261,6 +261,8 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
         rebuild_similarity(db)
         db.begin()
         try:
+            from .local_agents import refresh_cached_intents
+            db.execute('MATCH(:Session)-[r:ABOUT]->(:TaskIntent) WHERE r.source="cached exact prompt" DELETE r')
             for record in records:
                 db.execute('MATCH(c:Conversation {id:$id})-[r:ABOUT]->() DELETE r',{'id':record['id']})
             db.execute('MATCH(t:TaskIntent) WHERE NOT ()-[:ABOUT]->(t) DETACH DELETE t')
@@ -270,6 +272,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
                 db.execute('CREATE(t:TaskIntent {id:$id,label:$label,embedding:$embedding,verified:true,similarity_threshold:$threshold})',{'id':tid,'label':anchor['intent'],'embedding':anchor['embedding'],'threshold':threshold})
                 for i in group:
                     db.execute('MATCH(c:Conversation {id:$cid}),(t:TaskIntent {id:$tid}) CREATE(c)-[:ABOUT {intent_verified:true}]->(t)',{'cid':records[i]['id'],'tid':tid})
+            refresh_cached_intents(db)
             edges=rebuild_edges(db,transaction=False)
             db.commit()
         except Exception:

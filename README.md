@@ -283,3 +283,51 @@ a provider key. FastEmbed / MiniLM generated local embeddings.
 code. The synthetic generator was created in parallel for this project. Third-party
 runtime libraries are declared in `pyproject.toml`; no external application was
 copied. [MIT license](LICENSE).
+
+## Connectors
+
+`pa sync local-agents --store ~/.local/share/prompt-archaeology/store` imports
+local Claude Code (`~/.claude/projects/**/*.jsonl`), Codex CLI
+(`~/.codex/sessions/**/rollout-*.jsonl`), and Antigravity CLI
+(`~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript*.jsonl`)
+logs. Add `--watch` for continuous updates. If the optional `watchdog` package is
+installed it uses filesystem events (inotify on Linux); otherwise it polls every
+two seconds. Polling also discovers newly created source directories.
+
+No LLM calls or credentials are used. FastEmbed embeds the first user prompt
+locally; its model may download on first use. Each source file becomes a session (Antigravity full/compact siblings share one
+identity, preferring the full transcript and preserving it if only the compact
+sibling remains). Sessions with user prompts become
+`Session:Conversation`, linked to `Project`, `Turn`, `Tool`, and actual `Model`
+IDs where available. `HAS_TURN` includes assistant/tool-call turns; `CONTAINS`
+contains user turns for compatibility with existing conversation metrics and
+profiles. Injected Codex context and Antigravity metadata wrappers are excluded
+from user prompts. Sync rebuilds the cached profile, preserving its timezone.
+Projects are linked only when explicitly logged; artifact URLs are not project
+evidence. Tool arguments, tool output, reasoning, and system text are not stored.
+Correction labels are an explicit lexical heuristic. Task intents are reused
+only from an unambiguous existing exact-prompt graph assignment, never generated
+or promoted to a verified relationship. Assistant-only appends preserve existing
+semantic analysis; changed user turns invalidate it until explicitly reanalyzed.
+
+Cross-source nearest-prior prompt matches at normalized cosine similarity ≥0.97
+produce heuristic `RETRIED_AS` (within 24 hours of previous activity) or
+`REVISITED_AS` edges. These carry `intent_verified=false` and remain separate from
+verified-intent query results; `pa refresh` preserves/rebuilds them. Matching does
+not establish that two tasks are identical or that a model improved.
+
+A private `<store>.local-agents.json` checkpoint beside the store records each
+file's hashed identity, byte offset, mtime, stat signature, and consumed-prefix
+SHA-256. Unchanged files are skipped without reading their contents. Only new
+complete lines are parsed. The prefix hash detects replacement/truncation;
+changed files replace their own session. Graph writes commit before atomic
+checkpoint writes, with replay-safe IDs, a transactionally stored graph checkpoint, and a process
+lock. The digest covers the exact bytes consumed, so concurrent rewrites are
+reconciled on the next scan. Source deletion does
+not delete imported history. Malformed complete lines are counted and skipped;
+incomplete trailing lines wait for the next sync.
+
+API-key/token/password patterns are redacted before graph writes and embeddings.
+Pattern-based redaction cannot recognize every possible secret: keep the store
+private and inspect it before sharing. This parser is original project code;
+no external parser code was adapted. Tests use synthetic fixtures only.
