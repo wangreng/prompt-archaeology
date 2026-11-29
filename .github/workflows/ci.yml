@@ -1,0 +1,31 @@
+name: Test and demo
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.9.13'
+      - run: uv sync --frozen --extra dev
+      - run: uv run pytest -q
+      - run: uv run python scripts/privacy_check.py
+      - name: Demo smoke test (no keys, no embedding model)
+        run: |
+          uv run pa status --store demo/store
+          uv run pa query attribution --store demo/store
+          uv run pa serve --store demo/store > /tmp/pa-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000 > /tmp/pa.html; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/api/query/attribution
+          python3 -c "from pathlib import Path; assert 'Initial prompt' in Path('/tmp/pa.html').read_text()"

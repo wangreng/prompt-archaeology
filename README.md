@@ -1,6 +1,207 @@
 # Prompt Archaeology
 
-When a recurring task gets easier, is the model improving, or are your prompts?
-A local Relate graph for exploring Claude conversation history.
+**When a recurring task gets easier, did the model improve—or did your prompts?**
 
-Implementation in progress. MIT licensed.
+Load a Claude export into a local [Relate](https://relatedb.ai) graph. Connect the
+same kind of work across time, inspect its earliest and latest prompts, and see
+simple, explainable signals about what changed.
+
+Everything is stored locally. Viewing the included synthetic demo needs **zero API
+keys**, no database service, and no embedding-model download.
+
+## Run the demo
+
+Clone this repository, enter its directory, then run:
+
+```sh
+./demo.sh
+```
+
+Open **http://127.0.0.1:8000**. Uses Python 3.12 with `uv` (pinned in `.python-version`), or Python 3.11–3.14
+with the `venv` fallback. Requires an internet connection for
+first-time package installation. The script uses `uv` if installed, otherwise
+Python's `venv` and `pip`. Subsequent launches reuse the environment. Linux x86-64
+is verified; other systems depend on the availability of a Relate 1.4.0 wheel.
+
+The committed `demo/store/` is a real persisted Relate database built from **72
+English synthetic conversations**, dated 2024–2026. Nine authored task families become 60 verified clusters and 12 adjacent comparisons.
+The fixtures span several synthetic Claude model labels. These are illustrative fixtures, not
+benchmarks or claims about actual model capabilities or release dates.
+
+Select a task in the left index. The page compares earliest and latest prompts,
+models, user-turn counts, detected corrections, patterns, and a verdict. The three
+expandable Cypher queries run against that same local graph. Their attribution
+split counts **adjacent pairs**, whereas the comparison shows **endpoints**; these
+are deliberately different views of the history.
+
+## Your own Claude export
+
+Export your Claude data and keep `conversations.json` **outside this checkout**.
+Do not place real data, private stores, extraction caches, or keys under `demo/`.
+Stop a server using the same store before importing.
+
+```sh
+# The demo launcher installed this CLI into .venv.
+export PA_LLM_BASE_URL=https://api.deepseek.com
+export PA_LLM_MODEL=deepseek-chat
+export PA_LLM_KEY_FILE="$HOME/secrets/deepseek.key"
+# Put only your provider key in that private file; restrict it to your user.
+chmod 600 "$PA_LLM_KEY_FILE"
+
+.venv/bin/pa ingest "$HOME/exports/conversations.json" \
+  --store "$HOME/pa-private/store" --limit 300
+
+# Continue through all supplied files; unchanged records and extractions are reused.
+.venv/bin/pa ingest "$HOME/exports/conversations.json" \
+  "$HOME/exports/another-conversations.json" --store "$HOME/pa-private/store"
+
+.venv/bin/pa serve --store "$HOME/pa-private/store"
+```
+
+`PA_LLM_API_KEY` is also accepted and takes precedence over the key file. Change
+`PA_LLM_BASE_URL` and `PA_LLM_MODEL` for another OpenAI-compatible Chat Completions
+provider supporting JSON mode. The default is **DeepSeek / deepseek-chat**; the
+fallback key-file location is `~/secrets/deepseek.key`. Keys are read at runtime,
+never stored in the graph or extraction cache.
+
+**What leaves your machine during ingestion:** baseline extraction sends the title,
+up to 6,000 initial-prompt characters and eight 400-character follow-ups. The verified
+analysis separately sends up to 8,000 initial-prompt characters and each follow-up
+(up to 1,200 characters), in small batches. Candidate matching sends extracted
+intents and short prompt excerpts. Your configured provider receives this text.
+Serving and querying never call a provider. `--offline` uses coarse title labels;
+it does not create verified evolution chains. Embeddings run locally with
+FastEmbed's `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions); weights
+download on first ingestion. Verified matching embeds English task intents to
+improve matching across languages.
+
+Online ingestion verifies records selected by its input files, limit, and date filter.
+Previously analyzed records can participate in intent matching; untouched offline
+records are not sent. Explicitly upgrade an entire existing store with:
+
+```sh
+.venv/bin/pa enrich --store "$HOME/pa-private/store" --workers 32
+```
+
+Options: `--limit N`, `--since 2025-01-01` (inclusive UTC creation date), and
+`--workers 1..32` (default 12). A limit applies across all input files, before
+unchanged-record skipping. Progress prints counts, never conversation text.
+For overlapping exports, the first occurrence of each conversation ID wins within
+a run; put the preferred/newer export first. Streaming uses `ijson` and bounded
+extraction batches. Cache files live in
+`<store>.pa-cache/`; retain them for cheap reruns. Cache directories are owner-only,
+and entries are published atomically with owner-only permissions. Provider/model changes trigger verified reanalysis;
+unchanged analysis uses private cached results. Failed requests stop the run with
+completed conversations preserved; rerun to resume and rebuild verified groups.
+
+Claude exports often omit model metadata. The original model remains **unknown**.
+We additionally infer a **release era** from creation date using public Claude
+release dates. This is availability context, not identification of the model used.
+Attribution based on it is explicitly suffixed **(inferred era)**. See
+[release sources and boundaries](docs/MODEL_ERAS.md).
+
+## The graph
+
+```mermaid
+flowchart LR
+    C[Conversation] -->|CONTAINS| U[Turn: user prompt + embedding]
+    C -->|USED_MODEL| M[Model]
+    C -->|ABOUT| T[TaskIntent]
+    C -->|USES_PATTERN| P[Pattern]
+    U -->|SIMILAR_TO: score| U2[Turn]
+    C -->|EVOLVED_FROM: newer to older| C2[Earlier conversation]
+```
+
+- **Conversation:** ID, title, UTC creation date, model, user turns, user characters,
+  initial prompt, summary, patterns, correction count, embedding, source fingerprint.
+- **Turn:** each nonempty user prompt, length, position, embedding, `is_correction`.
+- **TaskIntent:** a specific action, target, and deliverable. Every pair in a
+  verified cluster must pass both LLM intent matching and intent similarity ≥ 0.88.
+  Complete-link grouping prevents unrelated tasks joining through a shared neighbour.
+- **Pattern:** one-liner, constraints-list, few-shot, role/persona, correction-loop,
+  pasted-context. Verified initial patterns come from initial-prompt analysis only.
+- **EVOLVED_FROM:** adjacent conversations in the same verified task, ordered by timestamp
+  and ID; carries days apart, model change, turn delta, correction delta, prompt
+  similarity and verdict. Deltas are newer minus older.
+
+Relate cosine scores are rebounded to [0, 1]: orthogonal vectors score 0.5.
+The vector index uses exact top-k search, not approximate ANN. `SIMILAR_TO` stores
+up to three initial-prompt neighbours above 0.80 from a four-result Conversation-only search, excluding self.
+
+## How the verdict works
+
+| Signal | Rule |
+| --- | --- |
+| Model got better | Known models (or inferred eras) different, prompt similarity ≥ 0.92, fewer user turns, no increase in corrections |
+| You got better | Same known model (or inferred era), changed prompt text and structure, fewer corrections |
+| Inconclusive | Everything else, including unverified tasks and single-conversation tasks |
+
+These are **signals, not causal findings**. Task difficulty, user preferences,
+completion quality, and model settings are uncontrolled. Fewer turns do not prove
+better answers. Verified follow-ups are individually labeled by the LLM as correction, refinement,
+or new-question, including Chinese prompts. Initial-task analysis is isolated from
+follow-ups. Labels and translated summaries can still be wrong. Similarity is
+computed on initial summaries for attribution and on specific intents for clustering.
+Truncation and embedding recall can miss matches. Release eras cannot establish which
+model was selected. Inspect actual prompts before drawing conclusions.
+
+## Three queries
+
+The files under [`queries/`](queries/) are also shipped in the Python package.
+
+```sh
+.venv/bin/pa query evolution --store demo/store
+.venv/bin/pa query attribution --store demo/store
+.venv/bin/pa query patterns --store demo/store
+```
+
+1. [`evolution.cypher`](queries/evolution.cypher): chronological task chains,
+   model changes, effort deltas, and verdicts. `--task` accepts an ID or exact label;
+   omit it for all tasks.
+2. [`attribution.cypher`](queries/attribution.cypher): counts of model, prompting,
+   and inconclusive signals across adjacent pairs.
+3. [`patterns.cypher`](queries/patterns.cypher): prompt-pattern counts by month.
+
+Only these named queries are exposed by the local page; it does not execute
+arbitrary user-supplied Cypher. The server binds to loopback.
+
+## Development and reproducibility
+
+```sh
+uv sync --extra dev
+uv run pytest -q
+uv run python scripts/privacy_check.py
+python3 demo/gen.py
+```
+
+`demo/gen.py` is deterministic. See [`demo/README_GEN.md`](demo/README_GEN.md) for
+provenance and the explicitly documented synthetic calibration repeats. Rebuilding
+a graph uses `pa ingest demo/conversations.json --store /tmp/pa-demo --offline`
+for coarse title extraction, or omit `--offline` with a configured key for the
+same provider extraction mode used to build the committed store. Provider outputs
+can change; the committed graph is the exact runnable demo, while source JSON is
+byte-reproducible. Relate storage part names are not promised byte-deterministic.
+
+Tests exercise real Relate persistence, vector retrieval, ingestion transactions,
+rerun deduplication and updates, chronological edges, missing-model behavior,
+attribution boundaries, the three queries, HTML escaping, and HTTP routes.
+GitHub Actions runs tests, the privacy scan, and demo CLI/HTTP smoke checks.
+Headed Chrome desktop/mobile verification is recorded in
+[`docs/VERIFICATION.md`](docs/VERIFICATION.md).
+
+## Relate capabilities and AI tools
+
+Built for the Relate by Neo4j hackathon. Uses embedded, persisted Relate 1.4.0;
+parameterized Cypher; graph traversal and aggregation; explicit transactions;
+property indexes; vector properties, a vector index, and exact nearest-neighbour
+retrieval. No Neo4j server or cloud service is required.
+
+**AI tools:** Codex CLI implemented and verified the application.
+Antigravity/Gemini supplied the synthetic generator and fixture; its privacy and
+signal checks were repaired before publication. DeepSeek extracted task categories
+and summaries during local ingestion. FastEmbed / MiniLM generated local embeddings.
+
+**Reused-code disclosure:** started 2026-11-29 with no pre-existing application
+code. The synthetic generator was created in parallel for this project. Third-party
+runtime libraries are declared in `pyproject.toml`; no external application was
+copied. [MIT license](LICENSE).

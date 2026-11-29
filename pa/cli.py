@@ -22,7 +22,17 @@ def main():
     sub.add_argument('name', choices=('evolution','attribution','patterns'))
     sub.add_argument('--store', default='demo/store')
     sub.add_argument('--task', default='')
+    sub = commands.add_parser('enrich')
+    sub.add_argument('--store', required=True)
+    sub.add_argument('--workers', type=int, default=24)
+    sub.add_argument('--threshold', type=float, default=0.88)
     args = parser.parse_args()
+    if args.command == 'enrich':
+        if not 1 <= args.workers <= 32:
+            parser.error('--workers must be between 1 and 32')
+        from .enrich import enrich
+        print(json.dumps(enrich(args.store,args.workers,args.threshold)))
+        return
     if args.command == 'query':
         from .query import run_query
         with Store(args.store,read_only=True) as db:
