@@ -1,16 +1,44 @@
 # Prompt Archaeology
 
-**Where your AI chats break — and how you rescue them**
+**Turn your AI chat history into a graph you can query — and see what you dig up.**
 
-Load a Claude export into a local [Relate](https://relatedb.ai) graph. Follow a
-correction-heavy chat into a fresh retry, compare the back-and-forth, then inspect
-how the same intent reappears across time. Model-era improvement remains one signal.
+Your past conversations hold recurring questions, correction loops and fresh
+attempts. Load a Claude export into a local [Relate](https://relatedb.ai) graph
+and explore what connects them.
 
-Everything stays in a local store. Viewing the included synthetic demo needs
-**zero API keys**, no database service, and no embedding-model download.
+## Strongest finding
 
-![Synthetic chat before and after a retry](docs/img/compare.png)
-![Forward retry and revisit relationships](docs/img/graph.png)
+**When a chat breaks down, a fresh re-ask cuts the back-and-forth.**
+
+The demo makes this observed pattern concrete: **19 user turns / 6 corrections →
+a fresh conversation 25 minutes after last activity → 1 turn / 0 corrections**.
+This is an authored synthetic example, not a benchmark or a promise that retrying
+will help. Controls include retries with more corrections or more turns; neither
+is labeled a reduction in back-and-forth.
+
+![Strongest synthetic finding: a fresh re-ask with less back-and-forth](docs/img/compare.png)
+
+One private history of **2,369 conversations → 49 retries, 129 revisits** illustrates
+the scope of the graph. These are aggregate counts only. Older extracted chats
+use a labeled creation-time gap when last-activity timestamps are unavailable.
+
+“Broke” means at least 8 user turns or 3 corrections, not a verified failure.
+Lower back-and-forth measures effort, not answer quality or causation.
+
+## What else the graph can do
+
+- **Revisits:** follow the same question across time through REVISITED_AS.
+- **Model eras:** inspect date-based release context, always labeled inferred;
+  an era cannot identify the actual model or establish why effort changed.
+- **Three Cypher queries:** find chats that broke then were re-asked, intents
+  revisited across eras, and correction phrases that precede a retry.
+
+The timeline and graph share conversation selection. Solid green RETRIED_AS arrows
+and dashed brown REVISITED_AS arrows point forward in time. Similar prompts and
+patterns provide context. Select a task or retry to inspect its actual adjacent
+pair; the cross-time comparison sits below the graph on the same page.
+
+![Queryable conversations, retries, revisits and inferred eras](docs/img/graph.png)
 
 ## Run the demo
 
@@ -18,30 +46,15 @@ Everything stays in a local store. Viewing the included synthetic demo needs
 ./demo.sh
 ```
 
-Open **http://127.0.0.1:8000**. The launcher uses Python 3.12 with uv, or Python
-3.11–3.14 with its venv fallback. First-time package installation needs internet.
-Linux x86-64 is verified; other platforms depend on Relate 1.4.0 wheel availability.
+Open **http://127.0.0.1:8000**. Viewing the demo needs **zero API keys**, no database
+service and no embedding-model download. The launcher uses Python 3.12 with uv,
+or Python 3.11–3.14 with its venv fallback. First-time package installation needs
+internet. Linux x86-64 is verified; other platforms depend on Relate 1.4.0 wheels.
 
-The committed Relate store contains **72 English synthetic conversations** across
+The committed local store contains **72 English synthetic conversations** across
 nine verified intent groups: **4 RETRIED_AS** and **59 REVISITED_AS** relationships.
-These authored examples are not benchmarks or measured model performance.
-
-The single page opens the strongest retry: **19 user turns / 6 corrections → a
-fresh conversation 25 minutes after last activity → 1 turn / 0 corrections**.
-Controls include a retry with fewer turns but more corrections, and one with more
-of both. No reduction is claimed for either. Select another retry or task to inspect
-its actual adjacent pair. Single-conversation tasks are collapsed under Unmatched.
-
-The timeline and graph share conversation selection. Solid green arrows show
-retries, dashed brown arrows show revisits; both point forward in time. Similar
-prompts, patterns and inferred ModelEra nodes provide context. Below the graph,
-the same page compares a cross-era revisit. Three expandable Cypher queries inspect
-the stored relationships.
-
-“Broke” is an observable proxy (at least 8 user turns or 3 corrections), not a
-verified failure. “Rescue” describes an attempt. **Back-and-forth went down** measures
-effort, not answer quality or causation. Unknown model IDs remain unknown; date-based
-release eras are always labeled **inferred**.
+These authored histories are not measured model performance. Single-conversation
+tasks are collapsed under Unmatched.
 
 ## Your own Claude export
 

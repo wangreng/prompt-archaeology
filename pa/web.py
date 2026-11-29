@@ -1,3 +1,4 @@
+from collections import Counter
 from pathlib import Path
 from importlib.resources import files
 from flask import Flask, abort, jsonify, render_template, request
@@ -44,7 +45,7 @@ def create_app(store):
             counts={name:db.execute(f'MATCH()-[r:{name}]->() WHERE r.intent_verified=true AND r.schema_version=3 RETURN count(r) AS n')[0]['n'] for name in ('RETRIED_AS','REVISITED_AS')}
             stale=db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN count(r) AS n')[0]['n']
         return render_template('index.html',tasks=tasks,task=task,recurring=recurring,unmatched=unmatched,
-            conversations=conversations,by_id=by_id,primary=primary,secondary=secondary,retries=selected_retries,
+            conversations=conversations,date_counts=Counter(c["created_at"][:10] for c in conversations),by_id=by_id,primary=primary,secondary=secondary,retries=selected_retries,
             counts=counts,stale=stale,total=sum(t['count'] for t in tasks),
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
             queries={name:query_text(name) for name in NAMES})
