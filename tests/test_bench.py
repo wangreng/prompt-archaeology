@@ -127,3 +127,114 @@ def test_page_card_links_to_session(case):
     assert response.status_code==200
     assert b'Personal bench' in response.data and b'/conversation/s' in response.data
     assert client.get('/conversation/s').status_code==200
+
+
+def test_empty_clean_prompt_is_skipped(case):
+    store,_=case
+    with Store(store) as db:
+        db.execute('MATCH(s:Session) SET s.prompt="<environment_context>only context</environment_context>"')
+    assert mine(store,sources=[]) == []
+
+
+def test_mining_does_not_use_pasted_hashes(case,tmp_path):
+    from pa.bench import source_map
+    store,repo=case
+    log=tmp_path/'session.jsonl'
+    base=git(repo,'rev-parse','HEAD~1');final=git(repo,'rev-parse','HEAD')
+    log.write_text(json.dumps({'payload':{'type':'message','role':'user','content':f'Compare unrelated commits {base} and {final}'}})+'\n')
+    sources=[('codex',log)];sid=next(iter(source_map(sources)))
+    with Store(store) as db:
+        db.execute('MATCH(s:Session) SET s.id=$sid,s.base_commit=null,s.final_commit=null',{'sid':sid})
+    assert mine(store,sources=sources)[0]['status']=='needs-evidence'
+
+
+def test_nonzero_test_result_is_not_success(tmp_path):
+    from pa.bench import trajectory
+    log=tmp_path/'log.jsonl'
+    log.write_text('\n'.join(json.dumps(r) for r in [
+        {'payload':{'type':'function_call','call_id':'a','arguments':json.dumps({'cmd':'pytest'})}},
+        {'payload':{'type':'function_call_output','call_id':'a','output':'Process exited with code 1\n2 passed, 1 error'}}]))
+    assert trajectory(log)[1]==[]
+
+
+@pytest.mark.parametrize('name,text',[('.netrc','machine host login user password hidden'),('log.jsonl','{"type":"response_item","payload":{"role":"user","content":"private chat"}}\n'),('config.txt','https://user:password'+'@'+'host.invalid/private')])
+def test_sensitive_snapshots_refused(case,tmp_path,name,text):
+    store,repo=case
+    (repo/name).write_text(text);git(repo,'add',name);git(repo,'commit','-qm','sensitive fixture')
+    with Store(store) as db:
+        db.execute('MATCH(s:Session) SET s.final_commit=$commit',{'commit':git(repo,'rev-parse','HEAD')})
+    row=mine(store,sources=[])[0]
+    with pytest.raises(ValueError,match='secret|private'):
+        export_task(store,row['id'],tmp_path/'out')
+
+
+def test_mode_only_oracle(case,tmp_path):
+    store,repo=case
+    base=git(repo,'rev-parse','HEAD');(repo/'answer.txt').chmod(0o755)
+    git(repo,'add','answer.txt');git(repo,'commit','-qm','make executable')
+    with Store(store) as db:
+        db.execute('MATCH(s:Session) SET s.base_commit=$base,s.final_commit=$final',{'base':base,'final':git(repo,'rev-parse','HEAD')})
+    task=export_task(store,mine(store,sources=[])[0]['id'],tmp_path/'out')
+    assert subprocess.run(['python3',str(task/'validate.py')],capture_output=True).returncode==0
+
+
+def test_recorded_final_diff(case,tmp_path):
+    store,repo=case
+    base=git(repo,'rev-parse','HEAD~1')
+    patch=git(repo,'diff','HEAD~1','HEAD')+'\n'
+    with Store(store) as db:
+        db.execute('MATCH(s:Session) SET s.base_commit=$base,s.final_commit=null,s.final_diff=$patch',{'base':base,'patch':patch})
+    row=mine(store,sources=[])[0]
+    assert row['status']=='candidate'
+    task=export_task(store,row['id'],tmp_path/'out')
+    assert subprocess.run(['python3',str(task/'validate.py')],capture_output=True).returncode==0
+
+
+def test_export_ignored_diff_is_not_leaked(case,tmp_path):
+    store,repo=case
+    (repo/'.gitattributes').write_text('private.txt export-ignore\n')
+    (repo/'private.txt').write_text('personal transcript without credentials\n')
+    git(repo,'add','.gitattributes','private.txt');git(repo,'commit','-qm','excluded')
+    with Store(store) as db:
+        db.execute('MATCH(s:Session) SET s.final_commit=$final',{'final':git(repo,'rev-parse','HEAD')})
+    row=mine(store,sources=[])[0]
+    with pytest.raises(ValueError,match='export-ignore'):
+        export_task(store,row['id'],tmp_path/'out')
+
+
+def test_example_cannot_select_personal_task(case,tmp_path):
+    import runpy
+    store,repo=case
+    build=runpy.run_path(str(Path(__file__).resolve().parents[1]/'examples/bench/build.py'))['build']
+    with Store(store) as db:
+        db.execute('CREATE(a:Session {id:"old"}) WITH a MATCH(b:Session {id:"s"}) CREATE(a)-[:RETRIED_AS]->(b)')
+    task=build(tmp_path/'example',store)
+    assert json.loads((task/'review.json').read_text())['session']=='synthetic-bench-session'
+
+
+def test_crlf_oracle(case,tmp_path):
+    store,repo=case
+    (repo/'answer.txt').write_bytes(b'42\r\n')
+    git(repo,'commit','-qam','crlf')
+    with Store(store) as db:
+        db.execute('MATCH(s:Session) SET s.final_commit=$final',{'final':git(repo,'rev-parse','HEAD')})
+    task=export_task(store,mine(store,sources=[])[0]['id'],tmp_path/'out')
+    assert subprocess.run(['python3',str(task/'validate.py')],capture_output=True).returncode==0
+
+
+def test_matched_checkpoints_ignore_unrelated_prose():
+    from pa.bench import checkpoints
+    records=[{'payload':{'type':'function_call','call_id':'a','arguments':json.dumps({'cmd':'git rev-parse HEAD'})}},
+             {'payload':{'type':'function_call_output','call_id':'a','output':'Process exited with code 0\n'+'a'*40+'\n'}},
+             {'payload':{'type':'message','content':'b'*40}},
+             {'payload':{'type':'function_call','call_id':'c','arguments':json.dumps({'cmd':'git commit -am fix'})}},
+             {'payload':{'type':'function_call_output','call_id':'c','output':'[main ccccccc] fix\n'}}]
+    assert checkpoints('\n'.join(json.dumps(r) for r in records))[0]==['a'*40,'ccccccc']
+
+
+def test_one_candidate_per_session_with_multiple_projects(case):
+    store,repo=case
+    with Store(store) as db:
+        db.execute('MATCH(s:Session) CREATE(p:Project {id:"second",path:$repo}) CREATE(s)-[:IN_PROJECT]->(p)',{'repo':str(repo)})
+    rows=mine(store,sources=[])
+    assert len(rows)==1

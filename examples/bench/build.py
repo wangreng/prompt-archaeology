@@ -25,7 +25,7 @@ def build(out, store=None):
         store=Path(store) if store else root/'store'
         with Store(store) as db:
             db.execute('MERGE(s:Session:Conversation {id:"synthetic-bench-session"}) SET s.source="codex",s.prompt="Fix answer() so it returns the expected answer of 42.",s.title="Fix the answer function",s.created_at="2025-01-01",s.corrections=3,s.base_commit=$base,s.final_commit=$final MERGE(p:Project {id:"synthetic-bench-project"}) SET p.path=$repo MERGE(s)-[:IN_PROJECT]->(p) MERGE(t:Turn {id:"synthetic-bench-ask"}) SET t.role="user",t.position=0,t.text=s.prompt MERGE(s)-[:CONTAINS]->(t)',{'base':base,'final':final,'repo':str(repo)})
-        row=mine(store,sources=[])[0]
+        row=next(row for row in mine(store,sources=[]) if row['session']=='synthetic-bench-session')
         task=export_task(store,row['id'],out)
         # Public provenance is synthetic; the temporary checkout path is not useful.
         review=json.loads((task/'review.json').read_text());review['repo']='synthetic-repo'

@@ -6,6 +6,9 @@ import os
 import shutil
 import tarfile
 import tempfile
+import re
+import subprocess
+import base64
 
 from .bench import git, redact
 
@@ -25,10 +28,32 @@ def snapshot(repo, rev):
                 text = data.decode('utf-8')
             except UnicodeDecodeError:
                 raise ValueError('Binary content requires manual privacy review') from None
-            if redact(text) != text or any(part in ('.env', '.ssh', '.aws') for part in path.parts):
+            sensitive = any(part in ('.env','.ssh','.aws','.netrc','.npmrc','.pypirc','.claude','.codex') or part.startswith('.env.') for part in path.parts)
+            private_log = bool(re.search(r'"(?:type|role)"\s*:\s*"(?:response_item|session_meta|user|assistant|tool_use|tool_result)"',text))
+            if redact(text) != text or sensitive or private_log or re.search(r'https?://[^/\s:@]+:[^/\s@]+@',text):
                 raise ValueError('Potential secret in repository; export refused')
             files[str(path)] = (data, member.mode)
+    tracked=set(git(repo,'ls-tree','-r','--name-only','-z',rev).decode().strip('\0').split('\0'))-{''}
+    if tracked != set(files):
+        raise ValueError('Unscreened export-ignore or submodule content; private export refused')
     return files
+
+
+def patched_snapshot(repo, base, patch):
+    """Apply a recorded diff in a disposable index; never touch the source repo."""
+    before=snapshot(repo,base)
+    if redact(patch)!=patch: raise ValueError('Potential secret in patch')
+    with tempfile.TemporaryDirectory() as directory:
+        root=Path(directory)
+        for name,(data,mode) in before.items():
+            path=root/name;path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(data);path.chmod(mode & 0o777)
+        git(root,'init','-q');git(root,'add','--all')
+        result=subprocess.run(['git','-C',str(root),'apply','--index','-'],input=patch.encode(),capture_output=True)
+        if result.returncode: raise ValueError('Recorded final diff cannot apply to base')
+        tree=git(root,'write-tree').decode().strip()
+        after=snapshot(root,tree)
+    return before,after
 
 
 VALIDATOR = '''#!/usr/bin/env python3
@@ -63,11 +88,18 @@ def emit(row, out):
         if row['status'] == 'needs-evidence':
             write('README.md', 'Needs evidence: no bounded, identifiable before/after commit pair.\nNo runnable benchmark was fabricated.\n')
         else:
-            before = snapshot(row['repo'],row['base_commit'])
-            after = snapshot(row['repo'],row['final_commit'])
+            if row.get('final_diff'):
+                before,after=patched_snapshot(row['repo'],row['base_commit'],row['final_diff'])
+                patch=row['final_diff']
+            else:
+                before=snapshot(row['repo'],row['base_commit'])
+                after=snapshot(row['repo'],row['final_commit'])
+                names=git(row['repo'],'diff','--name-only','-z',row['base_commit'],row['final_commit']).decode().strip('\0').split('\0')
+                if any(name not in before and name not in after for name in names):
+                    raise ValueError('Unscreened export-ignore file in final diff; private export refused')
+                patch=git(row['repo'],'diff','--binary',row['base_commit'],row['final_commit']).decode()
             changed = {p: after.get(p) for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
             if not changed or len(changed)>20: raise ValueError('No bounded final diff')
-            patch = git(row['repo'],'diff','--binary',row['base_commit'],row['final_commit']).decode()
             if redact(patch)!=patch: raise ValueError('Potential secret in patch')
             for name,(data,mode) in before.items():
                 path=temporary/'environment/repo'/name
@@ -77,7 +109,10 @@ def emit(row, out):
             write('task.yaml',json.dumps(metadata,indent=2)+'\n')  # JSON is valid YAML.
             write('instruction.md',row['instruction']+'\n')
             write('task.toml', 'schema_version = "1.4"\n[task]\nname = "personal/'+row['id']+'"\n[metadata]\ncategory = "software-engineering"\ndifficulty = '+json.dumps(row['difficulty'])+'\n[agent]\ntimeout_sec = 900\n[verifier]\ntimeout_sec = 180\n')
-            docker = 'FROM python:3.12.8-slim-bookworm\nRUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*\nWORKDIR /app\nCOPY repo/ /app/\n'
+            docker = 'FROM python:3.12.8-slim-bookworm\nRUN apt-get update && apt-get install -y --no-install-recommends git tmux asciinema && rm -rf /var/lib/apt/lists/*\nRUN pip install --no-cache-dir pytest==8.3.4\nWORKDIR /app\nCOPY repo/ /app/\n'
+            if any(command and command[0]=='npm' for command in row['commands']):
+                docker='FROM node:22.14.0-bookworm-slim AS node\n'+docker.replace('WORKDIR /app', 'COPY --from=node /usr/local/bin/node /usr/local/bin/node\nCOPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules\nRUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm\nWORKDIR /app')
+            write('.dockerignore','**\n!Dockerfile\n!environment/\n!environment/repo/\n!environment/repo/**\n')
             write('environment/Dockerfile', '# Snapshot pinned to '+row['base_commit']+'\n'+docker)
             write('Dockerfile', '# Legacy Terminal-Bench build context\n'+docker.replace('COPY repo/', 'COPY environment/repo/'))
             write('docker-compose.yaml', 'services:\n  client:\n    build: .\n    image: ${T_BENCH_TASK_DOCKER_CLIENT_IMAGE_NAME}\n    container_name: ${T_BENCH_TASK_DOCKER_CLIENT_CONTAINER_NAME}\n    command: ["sh", "-c", "sleep infinity"]\n    environment:\n      - TEST_DIR=${T_BENCH_TEST_DIR}\n    volumes:\n      - ${T_BENCH_TASK_LOGS_PATH}:${T_BENCH_CONTAINER_LOGS_PATH}\n      - ${T_BENCH_TASK_AGENT_LOGS_PATH}:${T_BENCH_CONTAINER_AGENT_LOGS_PATH}\n')
@@ -85,11 +120,11 @@ def emit(row, out):
             write('solution/solve.sh','#!/bin/sh\nset -eu\ncd "${PA_BENCH_ROOT:-/app}"\ngit apply -- "$(dirname "$0")/final.patch"\n')
             # Legacy harness copies/runs solution.sh alone, so embed the patch there.
             write('solution.sh', '#!/bin/sh\nset -eu\ncd "${PA_BENCH_ROOT:-/app}"\ngit apply - <<\'PA_FINAL_PATCH\'\n'+patch+'PA_FINAL_PATCH\n')
-            expected = {p: None if value is None else value[0].decode() for p,value in changed.items()}
+            expected = {p: None if value is None else {'data':base64.b64encode(value[0]).decode(),'mode':value[1]&0o777} for p,value in changed.items()}
             write('tests/commands.json',json.dumps(row['commands'])+'\n')
             write('tests/expected.json',json.dumps(expected,indent=2)+'\n')
             write('tests/hidden_requirements.json',json.dumps(row['hidden_requirements'],ensure_ascii=False,indent=2)+'\n')
-            write('tests/test_outputs.py', '''import json, os, subprocess
+            write('tests/test_outputs.py', '''import json, os, subprocess, base64, stat
 from pathlib import Path
 
 def test_final_outcome():
@@ -101,7 +136,8 @@ def test_final_outcome():
         if content is None:
             assert not path.exists(), name
         else:
-            assert path.is_file() and path.read_text() == content, name
+            assert path.is_file() and path.read_bytes() == base64.b64decode(content['data']), name
+            assert stat.S_IMODE(path.stat().st_mode) == content['mode'], name
 
 def test_recorded_commands():
     root = Path(os.environ.get('PA_BENCH_ROOT', '/app'))

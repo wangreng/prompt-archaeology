@@ -64,10 +64,14 @@ def main():
             else:
                 if bool(args.id) == args.all:
                     parser.error('Specify exactly one task id or --all')
-                with Store(args.store, read_only=True) as db:
-                    ids = [r['id'] for r in cards(db)] if args.all else [args.id]
-                for task_id in ids:
-                    print(export_task(args.store,task_id,args.out))
+                if args.all:
+                    from .bench_export import emit
+                    with Store(args.store,read_only=True) as db:
+                        rows=db.execute('MATCH(b:BenchTask) RETURN b.evidence AS evidence ORDER BY b.id')
+                    for row in rows:
+                        print(emit(json.loads(row['evidence']),args.out))
+                else:
+                    print(export_task(args.store,args.id,args.out))
         except (ValueError, OSError) as error:
             parser.error(str(error))
         return

@@ -8,12 +8,13 @@
   "repo": "synthetic-repo",
   "base_commit": "5dd904bfa02da9fbadbff4354765b62c2eb5b8eb",
   "final_commit": "146f06a8f252cc72eebe5f44a7c055490182300a",
+  "final_diff": "",
   "session": "synthetic-bench-session",
   "project": "synthetic-bench-project",
   "score": 69,
   "reasons": [
     "local git repository",
-    "identifiable before/after commits",
+    "identifiable base and final diff",
     "bounded scope (at most 20 changed files)",
     "high corrections followed by a recorded patch"
   ],

@@ -1,3 +1,6 @@
 {
-  "answer.py": "def answer():\n    return 42\n"
+  "answer.py": {
+    "data": "ZGVmIGFuc3dlcigpOgogICAgcmV0dXJuIDQyCg==",
+    "mode": 436
+  }
 }

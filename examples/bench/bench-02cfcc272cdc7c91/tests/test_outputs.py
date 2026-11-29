@@ -1,4 +1,4 @@
-import json, os, subprocess
+import json, os, subprocess, base64, stat
 from pathlib import Path
 
 def test_final_outcome():
@@ -10,7 +10,8 @@ def test_final_outcome():
         if content is None:
             assert not path.exists(), name
         else:
-            assert path.is_file() and path.read_text() == content, name
+            assert path.is_file() and path.read_bytes() == base64.b64decode(content['data']), name
+            assert stat.S_IMODE(path.stat().st_mode) == content['mode'], name
 
 def test_recorded_commands():
     root = Path(os.environ.get('PA_BENCH_ROOT', '/app'))
