@@ -102,3 +102,22 @@ No causal quality claim is made. LLM classification and English intent embedding
 known accuracy/recall limits. Offline extraction cannot create verified evolution edges.
 Only Linux x86-64 was exercised; the fallback installer and other OS/CPU combinations
 are not independently verified. No real-data screenshots were captured or published.
+
+## M5 verification
+
+M1–M4 results above record those milestones. M5 replaces the demo with nine coherent
+chains of eight conversations. Current suite: **44 tests passed**. Privacy scan of
+source and decoded graph properties passed. Endpoint stories: three model signals,
+three prompting signals, two inconclusive and one restart. Adjacent totals: 21 model,
+nine prompting, 32 inconclusive and one restart; intermediate flat structure is not
+promoted to an improvement.
+
+Regression checks cover read-only legacy edges without flags, explicit .95 threshold
+reuse on unchanged and incremental online imports, restart precedence and 24-hour
+boundaries, selected-task graph isolation, strongest default selection and collapsed
+singletons. Headless system Chrome at 1440x1000 exercises all nine chains, all four
+verdicts, graph node selection and Cypher inspection, three query controls, filtering,
+and mobile overflow. Captures: `/tmp/m5-default.png` and `/tmp/m5-graph.png`.
+
+The graph and labels are synthetic; no private data was accessed or changed for M5.
+Synthetic annotations are explicitly disclosed in the page and fixture provenance.

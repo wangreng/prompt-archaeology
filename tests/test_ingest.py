@@ -226,3 +226,14 @@ def test_identical_prompt_cannot_signal_better_prompting():
     old={'model':'same','turns':4,'corrections':2,'patterns':[],'prompt':'Same exact request.'}
     new={**old,'turns':1,'corrections':0,'patterns':['one-liner']}
     assert classify_pair(old,new,1)=='inconclusive'
+
+
+def test_restart_precedes_improvement_and_has_time_boundaries():
+    from pa.ingest import classify_pair
+    a={'model':'old','turns':8,'corrections':3,'patterns':['one-liner'],'prompt':'Repeat request','created_at':'2025-06-01T10:00:00Z'}
+    b={**a,'model':'new','turns':1,'corrections':0,'created_at':'2025-06-02T10:00:00Z'}
+    assert classify_pair(a,b,1)=='restarted chat'
+    assert classify_pair(a,{**b,'created_at':'2025-06-02T10:00:01Z'},1)=='model got better'
+    assert classify_pair({**a,'turns':3,'corrections':0},b,1)=='inconclusive'
+    assert classify_pair(a,{**b,'created_at':'2025-05-31T10:00:00Z'},1)=='inconclusive'
+    assert classify_pair({**a,'model':'unknown'},{**b,'model':'unknown'},1)=='restarted chat'

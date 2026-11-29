@@ -123,6 +123,17 @@ def model_context(old,new):
 
 
 def classify_pair(old, new, similarity):
+    old_date=old.get('created_at',old.get('date'))
+    new_date=new.get('created_at',new.get('date'))
+    if old_date and new_date:
+        hours=(parse_date(new_date)-parse_date(old_date)).total_seconds()/3600
+        if hours<0:
+            return 'inconclusive'
+        if hours<=24:
+            if (old['turns']>=8 or old['corrections']>=3) and new['turns']<=old['turns']/2:
+                return 'restarted chat'
+            if old.get('prompt') and old['prompt'].strip()==new.get('prompt','').strip():
+                return 'inconclusive'
     old_model,new_model,inferred = model_context(old,new)
     if old_model is None:
         return 'inconclusive'

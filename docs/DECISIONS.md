@@ -91,3 +91,28 @@ Privacy verification scans decoded graph properties instead of interpreting rand
 compressed bytes as Unicode. Raw substring inspection of the lockfile flagged only
 the framework's package archive names; credential matching requires a token boundary.
 Screenshots are captured solely from the verified synthetic graph.
+
+## M5: coherent histories and visible relationships
+
+Keep the production .88 pairwise threshold and complete-link clustering. Instead of
+merging different deliverables by topic, repeat each concrete synthetic task eight
+times. Use disclosed synthetic-author annotations for this controlled fixture;
+production imports continue to use LLM judgments. The demo builder uses the same
+embedding and graph pipeline and cannot overwrite an existing directory.
+
+Persist the chosen threshold in an AnalysisSettings node. An omitted threshold
+means reuse that setting (or .88 for a new store), including automatic ingestion
+rebuilds. Read-only evolution/attribution queries explicitly require verified edges
+and tasks, so legacy missing flags cannot inflate results.
+
+A fresh chat within 24 hours after at least eight turns or three corrections is a
+restart when it uses no more than half as many turns. This conservative effort-drop
+condition avoids labeling every successive busy conversation as a restart. Restart
+has priority over improvement, without requiring model metadata. Identical requests
+within 24 hours never imply model/prompt improvement even below that threshold.
+
+Rank endpoint contrasts by meaningful verdict and changed corrections/turns; keep
+singletons accessible under collapsed Unmatched. The selected-task SVG uses a
+parameterized UNION query over real graph nodes and relationships. Pattern links and
+similarity links cannot cross the selected task boundary. Positions show ordered
+history, not proportional elapsed time; labels expose dates, counts and models.

@@ -25,7 +25,7 @@ def main():
     sub = commands.add_parser('enrich')
     sub.add_argument('--store', required=True)
     sub.add_argument('--workers', type=int, default=24)
-    sub.add_argument('--threshold', type=float, default=0.88)
+    sub.add_argument('--threshold', type=float, default=None)
     args = parser.parse_args()
     if args.command == 'enrich':
         if not 1 <= args.workers <= 32:

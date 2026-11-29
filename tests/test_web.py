@@ -80,3 +80,54 @@ def test_inferred_explanation_and_unverified_elapsed_time(tmp_path):
     html=client.get('/').data
     assert b'366 days apart' in html
     assert b'needs LLM intent verification' in html
+
+
+def test_legacy_unverified_edges_are_excluded_read_only(tmp_path):
+    store=make_store(tmp_path)
+    with Store(store) as db:
+        db.execute('MATCH()-[e:EVOLVED_FROM]->() REMOVE e.intent_verified')
+    with Store(store,read_only=True) as db:
+        assert run_query(db,'evolution')==[]
+        assert run_query(db,'attribution')==[]
+    assert create_app(store).test_client().get('/api/query/attribution').json['rows']==[]
+
+
+def test_relationship_graph_reads_selected_task_and_filters_legacy_edges(tmp_path):
+    store=make_store(tmp_path)
+    with Store(store) as db:
+        task=db.execute('MATCH(t:TaskIntent) RETURN t.id AS id')[0]['id']
+    client=create_app(store).test_client()
+    response=client.get('/api/graph?task='+task)
+    assert response.status_code==200
+    rows=response.json['rows']
+    assert len([r for r in rows if r['kind']=='conversation'])==2
+    assert len([r for r in rows if r['kind']=='evolution'])==1
+    assert any(r['kind']=='similarity' for r in rows)
+    assert any(r['kind']=='pattern' for r in rows)
+    assert any(r['kind']=='uses_pattern' for r in rows)
+    assert client.get('/api/graph?task=absent').status_code==404
+    with Store(store) as db:
+        db.execute('MATCH()-[e:EVOLVED_FROM]->() REMOVE e.intent_verified')
+    assert not any(r['kind']=='evolution' for r in client.get('/api/graph?task='+task).json['rows'])
+
+
+def test_default_prefers_changed_verified_chain_and_collapses_singletons(tmp_path):
+    store=make_store(tmp_path)
+    with Store(store) as db:
+        db.execute('CREATE(t:TaskIntent {id:"unmatched",label:"A lone task"})')
+        db.execute('CREATE(c:Conversation {id:"lone",prompt:"Unrelated",created_at:"2026-01-01",model:"unknown",turns:1,corrections:0,patterns:[],embedding:[1.0,0.0]})')
+        db.execute('MATCH(c:Conversation {id:"lone"}),(t:TaskIntent {id:"unmatched"}) CREATE(c)-[:ABOUT]->(t)')
+    client=create_app(store).test_client()
+    html=client.get('/').data
+    assert b'Model got better' in html
+    assert b'<details class="unmatched" >' in html
+    assert b'A lone task' in html
+    assert b'Unrelated' not in html
+    selected=client.get('/?task=unmatched')
+    assert b'<details class="unmatched" open>' in selected.data
+    assert b'Unrelated' in selected.data
+    with Store(store) as db:
+        task=db.execute('MATCH(t:TaskIntent) WHERE t.id<>"unmatched" RETURN t.id AS id')[0]['id']
+        db.execute('MATCH(c:Conversation {id:"first"}),(o:Conversation {id:"lone"}) CREATE(c)-[:EVOLVED_FROM {intent_verified:true}]->(o)')
+    graph=client.get('/api/graph?task='+task).json['rows']
+    assert not any(r['id']=='lone' or r['target']=='lone' for r in graph)
