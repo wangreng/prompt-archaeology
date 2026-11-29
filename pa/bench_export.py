@@ -120,7 +120,7 @@ def emit(row, out):
             write('solution/solve.sh','#!/bin/sh\nset -eu\ncd "${PA_BENCH_ROOT:-/app}"\ngit apply -- "$(dirname "$0")/final.patch"\n')
             # Legacy harness copies/runs solution.sh alone, so embed the patch there.
             write('solution.sh', '#!/bin/sh\nset -eu\ncd "${PA_BENCH_ROOT:-/app}"\ngit apply - <<\'PA_FINAL_PATCH\'\n'+patch+'PA_FINAL_PATCH\n')
-            expected = {p: None if value is None else {'data':base64.b64encode(value[0]).decode(),'mode':value[1]&0o777} for p,value in changed.items()}
+            expected = {p: None if value is None else {'data':base64.b64encode(value[0]).decode(),'executable':bool(value[1]&0o111)} for p,value in changed.items()}
             write('tests/commands.json',json.dumps(row['commands'])+'\n')
             write('tests/expected.json',json.dumps(expected,indent=2)+'\n')
             write('tests/hidden_requirements.json',json.dumps(row['hidden_requirements'],ensure_ascii=False,indent=2)+'\n')
@@ -137,7 +137,7 @@ def test_final_outcome():
             assert not path.exists(), name
         else:
             assert path.is_file() and path.read_bytes() == base64.b64decode(content['data']), name
-            assert stat.S_IMODE(path.stat().st_mode) == content['mode'], name
+            assert bool(path.stat().st_mode & 0o111) == content['executable'], name
 
 def test_recorded_commands():
     root = Path(os.environ.get('PA_BENCH_ROOT', '/app'))

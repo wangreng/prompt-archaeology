@@ -11,7 +11,7 @@ def test_final_outcome():
             assert not path.exists(), name
         else:
             assert path.is_file() and path.read_bytes() == base64.b64decode(content['data']), name
-            assert stat.S_IMODE(path.stat().st_mode) == content['mode'], name
+            assert bool(path.stat().st_mode & 0o111) == content['executable'], name
 
 def test_recorded_commands():
     root = Path(os.environ.get('PA_BENCH_ROOT', '/app'))

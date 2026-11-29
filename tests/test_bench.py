@@ -238,3 +238,12 @@ def test_one_candidate_per_session_with_multiple_projects(case):
         db.execute('MATCH(s:Session) CREATE(p:Project {id:"second",path:$repo}) CREATE(s)-[:IN_PROJECT]->(p)',{'repo':str(repo)})
     rows=mine(store,sources=[])
     assert len(rows)==1
+
+
+@pytest.mark.parametrize('mask',[0o022,0o002])
+def test_oracle_independent_of_host_umask(case,tmp_path,mask):
+    import os
+    store,_=case
+    task=export_task(store,mine(store,sources=[])[0]['id'],tmp_path/'out')
+    result=subprocess.run(['python3',str(task/'validate.py')],capture_output=True,preexec_fn=lambda:os.umask(mask))
+    assert result.returncode==0,result.stdout+result.stderr
