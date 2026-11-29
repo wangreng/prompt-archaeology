@@ -190,3 +190,17 @@ def test_period_merge_links_retiring_halves(tmp_path):
         build_profile(db,'UTC')
         for fid in halves:
             assert db.execute('MATCH(:Fact {id:$id})-[:SUPERSEDED_BY]->(f:Fact) WHERE f.active=true AND f.period_end="2025-12-31" RETURN f.id',{'id':fid})
+
+
+def test_tied_split_keeps_annual_predecessor(tmp_path):
+    with Store(tmp_path/'store') as db:
+        for month,count in [(1,5),(8,6)]:
+            for i in range(count):
+                db.execute('CREATE(:Conversation {id:$id,created_at:$date,turns:1,model:$model})',{'id':f'{month}-{i}','date':f'2025-{month:02}-01T09:00:00Z','model':'A' if i<3 else 'B'})
+        compile_wiki(db)
+        annual=db.execute('MATCH(f:Fact) WHERE f.metric="dominant_model" AND f.source="all" RETURN f.id AS id')[0]['id']
+        db.execute('CREATE(:Conversation {id:"tie",created_at:"2025-01-01T09:00:00Z",turns:1,model:"B"})')
+        compile_wiki(db)
+        db.execute('CREATE(:Conversation {id:"winner",created_at:"2025-08-01T09:00:00Z",turns:1,model:"A"})')
+        compile_wiki(db)
+        assert db.execute('MATCH(:Fact {id:$id})-[:SUPERSEDED_BY]->(f:Fact) WHERE f.active=true AND f.period_start="2025-07-01" RETURN f.id',{'id':annual})

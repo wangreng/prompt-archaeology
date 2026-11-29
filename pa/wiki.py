@@ -118,6 +118,10 @@ def compile_wiki(db):
         predecessors=[f for fid,f in old_by_id.items() if fid in active and fid not in facts and all(f[k]==new[k] for k in ('page','metric','source')) and f['period_start']<=new['period_end'] and f['period_end']>=new['period_start']]
         if not predecessors:
             predecessors=[latest[slot(new)]] if slot(new) in latest else []
+        if not predecessors:
+            overlapping=[f for f in latest.values() if all(f[k]==new[k] for k in ('page','metric','source')) and f['period_start']<=new['period_end'] and f['period_end']>=new['period_start']]
+            newest=max((f.get('generation',0) for f in overlapping),default=-1)
+            predecessors=[f for f in overlapping if f.get('generation',0)==newest]
         for old_fact in predecessors:
             if old_fact.get('generation',0)<new['generation']:
                 supersedes.add((old_fact['id'],new['id'],new['period_start']))
