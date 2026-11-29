@@ -9,3 +9,101 @@ https://github.com/wangreng/chat-archive
 No implementation code was copied from that repository; no third-party license
 is asserted for it. The protocol reference supplies the list/get tool names,
 inclusive creation-time filters and message pagination contract.
+
+## AI-Exporter
+
+https://github.com/sisodiabhumca/AI-Exporter
+
+Reference revision: a1f1090c47da9f3ed938bcef1e8729796afc5a4d
+
+Adapted same-origin API, active-branch and response parsing patterns in
+extension/capture.js and extension/parsers.js. Modified for local pairing,
+strict timestamp validation, UTF-8 RPC frames and normalized ingestion.
+
+MIT License
+
+Copyright (c) 2025 Gaurav Sisodia
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+## claude-chat-exporter
+
+https://github.com/agarwalvishal/claude-chat-exporter
+
+Reference revision: 3cc9afc762bfefe38dfcf66724ae5735fb84c6c2
+
+Adapted same-origin API, active-branch and response parsing patterns in
+extension/capture.js and extension/parsers.js. Modified for local pairing,
+strict timestamp validation, UTF-8 RPC frames and normalized ingestion.
+
+MIT License
+
+Copyright (c) 2024 Vishal Agarwal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+## chatgpt-exporter
+
+https://github.com/pionxzh/chatgpt-exporter
+
+Reference revision: 0cf6b876619f38a05e5e0fa6d1cb4ed05b35827d
+
+Adapted same-origin API, active-branch and response parsing patterns in
+extension/capture.js and extension/parsers.js. Modified for local pairing,
+strict timestamp validation, UTF-8 RPC frames and normalized ingestion.
+
+MIT License
+
+Copyright (c) 2022-Present Pionxzh
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
