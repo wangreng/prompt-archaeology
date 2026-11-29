@@ -354,9 +354,50 @@ safely, so sync stops without advancing its checkpoint rather than losing rows.
 The archive currently contains only five demo conversations. Its message schema
 does not preserve model IDs, so the connector leaves them unknown.
 
+### Browser extension
+
+Load the extension/ directory unpacked at chrome://extensions with Developer mode
+enabled. Create a local pairing token for the receiving store:
+
+    .venv/bin/pa pair --store "$HOME/pa-private/browser-store"
+    .venv/bin/pa serve --store "$HOME/pa-private/browser-store" --port 8000
+
+Paste the printed token into the extension popup's pairing field. It is a local
+installation secret, separate from platform credentials. It lives in an
+owner-only file beside the store and in extension-local storage; remove the
+pair-token file and pair again to rotate it.
+
+Open a signed-in chat on claude.ai, chatgpt.com or gemini.google.com. DOM mutations
+and URL changes trigger a debounced capture after streaming stops. The extension
+fetches same-origin internal APIs in that tab and sends normalized messages to the
+paired loopback receiver. “Sync open chats now” retries supported open tabs.
+Popup rows show last sync, imported revision count and actionable errors.
+
+Platform cookies/session tokens remain transient in the signed-in tab and are
+never sent to the local app or stored by the extension. The receiver requires
+the pairing token, a loopback peer and a valid extension origin; it rejects
+ordinary website origins. It imports offline, deduplicates platform + ID +
+updated_at, rejects stale revisions and advances state only after success.
+ChatGPT uses the active branch and preserves model_slug; unknown non-Claude
+models do not receive Claude release eras.
+
+Internal APIs are unofficial and may change. Parser fixtures and an unpacked
+headless Chromium flow are tested; authenticated live platform sessions are not.
+Gemini requires source timestamps and a complete RPC response. It fails visibly
+instead of silently substituting potentially truncated DOM history; use the file
+fallback for historical backfill. Only textual messages are captured; attachment
+binaries, hidden reasoning and tool outputs are excluded. Initial local embedding
+weights may download. No LLM provider is used by capture or local ingestion.
+
 ## Credits
 
 The Chat Archive connector is an independently written client of the owner's
 [Chat Archive MCP protocol](https://github.com/wangreng/chat-archive).
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for reference and reuse details.
 
+
+Browser API and parsing adaptations credit MIT projects
+[claude-chat-exporter](https://github.com/agarwalvishal/claude-chat-exporter),
+[chatgpt-exporter](https://github.com/pionxzh/chatgpt-exporter), and
+[AI-Exporter](https://github.com/sisodiabhumca/AI-Exporter). Their copyright
+notices, full licenses and source revisions are in THIRD_PARTY_NOTICES.md.

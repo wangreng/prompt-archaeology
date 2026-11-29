@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const p=require('../extension/parsers.js');
+const fixture=name=>JSON.parse(fs.readFileSync('tests/fixtures/extension/'+name+'.json'));
+const g=p.chatgpt(fixture('chatgpt'),'g1');
+assert.equal(g.conversation.model,'gpt-test');assert.equal(g.conversation.chat_messages.length,2);
+assert(!JSON.stringify(g).includes('Discarded'));
+const c=p.claude(fixture('claude'),'c1');assert.equal(c.conversation.chat_messages[0].text,'Synthetic question');
+assert.equal(c.conversation.model,'claude-test');
+const gem=p.gemini(fixture('gemini'),'c_g1','Synthetic Gemini');assert.equal(gem.id,'g1');assert.equal(gem.conversation.chat_messages[1].text,'Synthetic answer');
+const inner=JSON.stringify(fixture('gemini'));const frame=JSON.stringify([['wrb.fr','hNvQHb',inner]]);
+assert.deepEqual(p.rpc(")]}'\n\n"+Buffer.byteLength(frame)+'\n'+frame+'\n','hNvQHb'),fixture('gemini'));
+const cycle=fixture('chatgpt');cycle.mapping.u.parent='a2';assert.throws(()=>p.chatgpt(cycle,'g1'),/Cyclic/);
+assert.throws(()=>p.gemini([['x',null,['question'],[],null]],'g1'),/timestamp/);
+console.log('PASS: three parsers, active branch/model_slug, Gemini framing and missing timestamps.');

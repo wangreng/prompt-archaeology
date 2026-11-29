@@ -10,6 +10,8 @@ def create_app(store):
     app=Flask(__name__)
     app.config['TRUSTED_HOSTS']=['localhost','127.0.0.1','[::1]']
     store=Path(store).expanduser().resolve()
+    from .connectors.browser_extension import register
+    register(app,store)
 
     @app.after_request
     def privacy_headers(response):

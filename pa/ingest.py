@@ -107,7 +107,7 @@ def normalize(raw):
     correction_count = sum(t['is_correction'] for t in turns)
     tags = sorted(set(patterns(turns[0]['text']) + (['correction-loop'] if correction_count else [])))
     cid = raw.get('uuid') or sha256(json.dumps(raw, sort_keys=True, default=str).encode()).hexdigest()
-    return {'id':str(cid), 'title':raw.get('name') or 'Untitled conversation', 'created_at':created.isoformat(),
+    return {'id':str(cid), 'platform':raw.get('platform') or 'claude', 'title':raw.get('name') or 'Untitled conversation', 'created_at':created.isoformat(),
             'last_activity_at':last_activity.isoformat(),'activity_source':activity_source,
             'model':str(model), 'turns':len(turns), 'user_chars':sum(t['length'] for t in turns),
             'corrections':correction_count, 'patterns':tags, 'prompt':turns[0]['text'], 'messages':turns}
@@ -270,7 +270,7 @@ def rebuild_similarity(db):
 def rebuild_edges(db, transaction=True):
     """Keyless, atomic migration of cached analysis into forward retry/revisit links."""
     from .enrich import infer_era
-    rows = db.execute('MATCH (c:Conversation)-[about:ABOUT]->(t:TaskIntent) WHERE t.verified=true AND about.intent_verified=true RETURN c.id AS id,c.prompt AS prompt,c.created_at AS created_at,c.last_activity_at AS last_activity_at,c.model AS model,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,coalesce(c.semantic_embedding,c.embedding) AS embedding,c.model_era AS model_era,c.intent_embedding AS intent_embedding,t.id AS task ORDER BY c.created_at,c.id')
+    rows = db.execute('MATCH (c:Conversation)-[about:ABOUT]->(t:TaskIntent) WHERE t.verified=true AND about.intent_verified=true RETURN c.id AS id,c.prompt AS prompt,c.created_at AS created_at,c.last_activity_at AS last_activity_at,c.model AS model,c.platform AS platform,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,coalesce(c.semantic_embedding,c.embedding) AS embedding,c.model_era AS model_era,c.intent_embedding AS intent_embedding,t.id AS task ORDER BY c.created_at,c.id')
     groups = {}
     for row in rows:
         groups.setdefault(row['task'], []).append(row)
@@ -282,9 +282,9 @@ def rebuild_edges(db, transaction=True):
         for relation in ('EVOLVED_FROM','RETRIED_AS','REVISITED_AS'):
             db.execute(f'MATCH ()-[r:{relation}]->() DELETE r')
         db.execute('MATCH(t:Turn) SET t.is_correction=CASE WHEN t.followup_kind IS NULL THEN coalesce(t.is_correction,false) ELSE t.followup_kind="correction" END')
-        all_chats=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.created_at AS date,c.model AS model')
+        all_chats=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.created_at AS date,c.model AS model,c.platform AS platform')
         for c in all_chats:
-            era=infer_era(c['date'])
+            era=infer_era(c['date'],c.get('platform') or 'claude')
             db.execute('MATCH(c:Conversation {id:$id}) SET c.model_era=$era,c.model_inferred=$inferred',{'id':c['id'],'era':era['label'],'inferred':c['model']=='unknown'})
             db.execute('MATCH(c:Conversation {id:$id})-[r:DURING_ERA]->() DELETE r',{'id':c['id']})
             if c['model']=='unknown':
@@ -305,7 +305,7 @@ def rebuild_edges(db, transaction=True):
                        'gap_basis':'last activity' if old.get('last_activity_at') else 'creation time fallback',
                        'similarity_basis':'initial task summary','friction_signal':signal}
                 if relation=='REVISITED_AS':
-                    props.update(inferred_era_from=infer_era(old['created_at'])['label'],inferred_era_to=infer_era(new['created_at'])['label'],eras_inferred=True)
+                    props.update(inferred_era_from=infer_era(old['created_at'],old.get('platform') or 'claude')['label'],inferred_era_to=infer_era(new['created_at'],new.get('platform') or 'claude')['label'],eras_inferred=True)
                     hypothesis=classify_pair(old,new,score)
                     props['model_signal']='model-era improvement signal (inferred)' if hypothesis.startswith('model got better') and 'inferred' in hypothesis else 'model-change improvement signal' if hypothesis=='model got better' else 'no isolated model signal'
                 db.execute(f'MATCH(a:Conversation {{id:$old}}),(b:Conversation {{id:$new}}) CREATE(a)-[r:{relation}]->(b) SET r += $props',{'old':old['id'],'new':new['id'],'props':props})

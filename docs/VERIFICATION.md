@@ -230,3 +230,17 @@ failure checkpoint safety, saturated timestamp pages, token requirements and
 redirect/error-body suppression. The authorized live read-only test found five
 demo rows: first sync processed five; second sync fetched zero. No LLM key or
 provider was used. Live-test state and data remain outside the repository.
+
+## C3 verification
+
+88 Python tests pass, plus Node parser tests for all three synthetic platform
+fixtures, active-branch selection, model_slug, Gemini frames and missing times.
+The unpacked MV3 extension passed headless Chromium with a routed synthetic
+ChatGPT page and the real loopback Flask receiver: session auth remained in-tab,
+one revision imported, replay deduplicated and popup status updated.
+Receiver tests cover token authentication, remote-peer/origin denial, stale
+updates, invalid payloads and retry after failed ingestion. A regression prevents
+unknown non-Claude captures receiving Claude release-era labels.
+Privacy scan and diff checks pass. No authenticated live platform sessions were
+used; unofficial APIs remain a compatibility risk. Gemini deliberately fails
+instead of silently falling back to truncated visible DOM history.

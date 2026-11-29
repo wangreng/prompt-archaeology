@@ -7,7 +7,7 @@ from .ingest import CredentialError
 def main():
     parser = argparse.ArgumentParser(prog='pa')
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ('status', 'serve', 'refresh', 'profile'):
+    for name in ('status', 'serve', 'refresh', 'profile', 'pair'):
         sub = commands.add_parser(name)
         sub.add_argument('--store', default='demo/store')
         if name == 'profile':
@@ -77,6 +77,10 @@ def main():
             print(json.dumps(ingest(args.files,args.store,args.since,args.limit,args.offline,args.workers)))
         except CredentialError as error:
             parser.error(str(error))
+        return
+    if args.command == 'pair':
+        from .connectors.browser_extension import pairing_token
+        print(pairing_token(args.store))
         return
     if args.command == 'profile':
         from .profile import build_profile

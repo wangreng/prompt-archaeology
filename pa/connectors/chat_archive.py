@@ -69,7 +69,7 @@ def _conversation(client,row):
     platform=conversation['platform']
     source_id=conversation['id']
     cid=source_id if source_id.startswith(platform+':') else platform+':'+source_id
-    return {'uuid':cid,'name':conversation.get('title') or 'Untitled conversation',
+    return {'uuid':cid,'platform':platform,'name':conversation.get('title') or 'Untitled conversation',
             'created_at':conversation['created_at'],'updated_at':conversation.get('updated_at') or conversation['created_at'],
             'model':conversation.get('model') or 'unknown',
             'chat_messages':[{'sender':'human' if m['role'] in ('user','human') else m['role'],
