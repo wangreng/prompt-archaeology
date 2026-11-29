@@ -18,6 +18,21 @@
       if(!position)throw new Error('Layout capacity exceeded');
       placed.push({...item,...position,r});
     }
+    // Fill horizontal room by spreading centers, never shrinking circles or
+    // collision gaps. A single column stays centered at its readable node size.
+    let spread=Infinity;
+    for(let i=0;i<placed.length;i++)for(let j=i+1;j<placed.length;j++){
+      const a=placed[i],b=placed[j],distance=Math.abs(a.x-b.x);
+      if(distance>0)spread=Math.min(spread,(width-48-a.r-b.r)/distance);
+    }
+    if(!Number.isFinite(spread))spread=1;
+    spread=Math.max(1,spread);
+    for(const n of placed)n.x*=spread;
+    if(placed.length){
+      const left=Math.min(...placed.map(n=>n.x-n.r)),right=Math.max(...placed.map(n=>n.x+n.r));
+      const shiftX=(width-left-right)/2;
+      for(const n of placed)n.x+=shiftX;
+    }
     const natural=placed.length?Math.max(...placed.map(p=>p.y+p.r))+24:320;
     const height=Math.max(520,natural),shift=(height-natural)/2;
     return {width,height,nodes:placed.map(n=>({...n,y:n.y+shift}))};
