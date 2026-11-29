@@ -293,3 +293,33 @@ def test_exact_prompt_cache_preserves_independent_verification(tmp_path):
     sync(store,files=files,embedder=Embedder())
     with Store(store) as db:
         assert db.execute('MATCH(:Session)-[r:ABOUT]->(:TaskIntent) WHERE r.intent_verified=true RETURN count(*) AS n')[0]['n']==2
+
+def test_checkpoint_metadata_upgrade_preserves_analysis(tmp_path):
+    from pa.enrich import enrich
+    store=tmp_path/'graph';files=[('claude-code',FIXTURES/'claude.jsonl')]
+    sync(store,files=files,embedder=Embedder())
+    enrich(store,embedder=Embedder(),analyst=CachedAnalyst())
+    state=json.loads(state_path(store).read_text())
+    for entry in state['files'].values():
+        entry['parser_version']=4;entry.pop('variant',None)
+    state_path(store).write_text(json.dumps(state))
+    with Store(store) as db:db.execute('MATCH(f:LocalAgentFile) SET f.variant=null')
+    sync(store,files=files,embedder=Embedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(s:Session) RETURN s.summary AS s')[0]['s']=='A cached semantic summary.'
+        assert db.execute('MATCH(:Session)-[r:ABOUT]->(:TaskIntent) RETURN r.intent_verified AS v')==[{'v':True}]
+
+
+def test_invalidated_source_clears_unchanged_borrowers(tmp_path):
+    from pa.enrich import enrich
+    store=tmp_path/'graph';path=tmp_path/'codex.jsonl';path.write_bytes((FIXTURES/'codex.jsonl').read_bytes())
+    sync(store,files=[('codex',path)],embedder=Embedder())
+    enrich(store,embedder=Embedder(),analyst=CachedAnalyst())
+    files=[('codex',path),('antigravity',FIXTURES/'antigravity.jsonl')]
+    sync(store,files=files,embedder=Embedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(:Session)-[:ABOUT]->(:TaskIntent) RETURN count(*) AS n')[0]['n']==2
+    with path.open('ab') as f:f.write(b'{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Add more details"}]}}\n')
+    sync(store,files=files,embedder=Embedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(:Session)-[:ABOUT]->(:TaskIntent) RETURN count(*) AS n')[0]['n']==0

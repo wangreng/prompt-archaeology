@@ -268,14 +268,17 @@ def sync(store, files=None, home=None, embedder=None):
                 if variant == 'compact' and (previous.get('variant') == 'full' or marker and marker[0]['variant'] == 'full'):
                     continue  # Losing a full source must not downgrade the archived session.
                 consistent = bool(marker and marker[0]['offset'] == previous.get('offset') and marker[0]['hash'] == previous.get('hash'))
-                if consistent and previous.get('signature') == signature and previous.get('parser_version') == PARSER_VERSION:
+                if consistent and previous.get('signature') == signature and previous.get('parser_version') in (4, PARSER_VERSION):
+                    previous.update(parser_version=PARSER_VERSION, variant=variant)
+                    if marker[0]['variant'] != variant:
+                        db.execute('MATCH(f:LocalAgentFile {id:$id}) SET f.variant=$variant', {'id': key, 'variant': variant})
                     continue
                 with path.open('rb') as handle:
                     stat = os.fstat(handle.fileno())
                     signature = [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
                     offset = previous.get('offset', 0)
                     digest = _digest(handle, offset)
-                    reset = previous.get('parser_version') != PARSER_VERSION or stat.st_size < offset or digest.hexdigest() != previous.get('hash') or not consistent
+                    reset = previous.get('parser_version') not in (4, PARSER_VERSION) or stat.st_size < offset or digest.hexdigest() != previous.get('hash') or not consistent
                     if reset:
                         offset = 0
                         digest = sha256()
@@ -326,6 +329,7 @@ def sync(store, files=None, home=None, embedder=None):
             if result['files']:
                 db.begin()
                 try:
+                    refresh_cached_intents(db)
                     result['history_edges'] = rebuild_local_edges(db)
                     db.commit()
                 except Exception:
