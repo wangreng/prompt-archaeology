@@ -68,3 +68,45 @@ def test_empty_archive_and_unassigned_source(tmp_path):
         model=build_ontology(db)
         assert model.view('domains')['nodes'][0]['label']=='Unclustered'
         assert model.view('search',q='Unassigned local')['nodes'][0]['kind']=='Session'
+
+
+def test_fact_leaf_uses_versioned_evidence_and_wiki(store):
+    import json
+    with Store(store) as db:
+        payload=json.dumps({'conversation':{'title':'Historical title','created_at':'2024-01-01'},'turns':[{'id':'old','text':'Retained old evidence','position':0}]})
+        db.execute('MATCH(f:Fact {id:"f0"}) CREATE(e:WikiEvidence {id:"version",cid:"c0",payload:$payload}) CREATE(f)-[:EVIDENCE_VERSION]->(e)',{'payload':payload})
+    client=create_app(store).test_client()
+    fact=next(n for n in client.get('/api/ontology?level=search&q=Evidence').json['nodes'] if n['kind']=='Fact')
+    assert 'fact=f0' in fact['conversation_url']
+    page=client.get(fact['conversation_url'])
+    assert b'Retained old evidence' in page.data and b'Historical title' in page.data
+    assert fact['wiki_url']=='/wiki?page=habits#fact-f0'
+
+
+def test_pagination_covers_all_entities(store):
+    with Store(store) as db:
+        for i in range(30):
+            db.execute('MATCH(t:TaskIntent {id:"i0"}) CREATE(c:Conversation {id:$id,title:$id}) CREATE(c)-[:ABOUT]->(t)',{'id':f'extra-{i}'})
+        model=build_ontology(db)
+    kind=next(n for n in model.view('types','t0')['nodes'] if n['kind']=='TaskIntent')
+    first=model.view('entities',kind['id']);second=model.view('entities',kind['id'],offset=24)
+    assert first['total']==32 and len(first['nodes'])==24 and len(second['nodes'])==8
+    assert not ({n['id'] for n in first['nodes']}&{n['id'] for n in second['nodes']})
+
+
+def test_fact_counts_stay_within_selected_type_evidence(store):
+    with Store(store) as db:
+        db.execute('MATCH(f:Fact {id:"f0"}),(c:Conversation {id:"c1"}) CREATE(f)-[:EVIDENCED_BY]->(c)')
+        model=build_ontology(db)
+    kind=next(n for n in model.view('types','t0')['nodes'] if n['kind']=='TaskIntent')
+    fact=next(n for n in model.view('entities',kind['id'])['nodes'] if n['kind']=='Fact')
+    assert fact['count']==1 and fact['total_evidence_count']==2
+    assert fact['evidence_ids']==['c0']
+
+
+def test_graph_preserves_evidence_edge_direction(store):
+    with Store(store,read_only=True) as db:model=build_ontology(db)
+    source=next(n for n in model.entities.values() if n.get('source_id')=='c0')
+    graph=model.view('graph',source['id'])
+    habit=next(n for n in graph['nodes'] if n['kind']=='Habit')
+    assert {'source':habit['id'],'target':source['id'],'label':'EVIDENCED_BY'} in graph['links']

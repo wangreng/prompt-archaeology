@@ -1,5 +1,6 @@
 """Allowlisted dataset routes for ontology exploration; no graph writes."""
 from pathlib import Path
+import json
 from urllib.parse import urlencode, quote
 from flask import abort, jsonify, render_template, request, url_for
 from .store import Store
@@ -36,11 +37,12 @@ def register(app,store):
             try:data=model.view(level,identifier,q,offset)
             except KeyError:abort(404)
             except ValueError:abort(400)
+            versions={(r['fact'],r['cid']) for r in db.execute('MATCH(f:Fact)-[:EVIDENCE_VERSION]->(e:WikiEvidence) RETURN f.id AS fact,e.cid AS cid')}
             wiki_pages={r['slug'] for r in db.execute('MATCH(p:WikiPage) RETURN p.slug AS slug')}
         for n in data['nodes']:
             if n.get('leaf'):
                 cid=n['source_id'] if n['kind']!='Fact' else next(iter(n.get('evidence_ids',[])),None)
-                n['conversation_url']=url_for('ontology_conversation',cid=cid,dataset=name) if cid else None
+                n['conversation_url']=url_for('ontology_conversation',cid=cid,dataset=name,**({'fact':n['source_id']} if n['kind']=='Fact' and (n['source_id'],cid) in versions else {})) if cid else None
                 n['graph_url']='/ontology/graph?'+urlencode({'dataset':name,'id':n['id']})
                 # M15 hook: only link to an existing wiki route/page for this dataset.
                 page=n.get('page')
@@ -55,6 +57,12 @@ def register(app,store):
     def ontology_conversation(cid):
         name,path=selected()
         with Store(path,read_only=True) as db:
+            fact=request.args.get('fact')
+            if fact:
+                saved=db.execute('MATCH(:Fact {id:$fact})-[:EVIDENCE_VERSION]->(e:WikiEvidence {cid:$cid}) RETURN e.payload AS payload',{'fact':fact,'cid':cid})
+                if not saved:abort(404)
+                evidence=json.loads(saved[0]['payload'])
+                return render_template('ontology_conversation.html',conversation=evidence['conversation'],turns=evidence['turns'],dataset=name,snapshot=True)
             rows=db.execute('MATCH(c {id:$id}) WHERE c:Conversation OR c:Session RETURN c.title AS title,c.created_at AS created_at',{'id':cid})
             if not rows:abort(404)
             turns=db.execute('MATCH(c {id:$id})-[:CONTAINS|HAS_TURN]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN DISTINCT t.id AS id,t.text AS text,coalesce(t.position,t.byte_offset) AS position ORDER BY position,id',{'id':cid})

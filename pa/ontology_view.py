@@ -92,7 +92,14 @@ class Ontology:
         elif level=='types':
             self.topics[identifier];items=[n for n in self.types.values() if n['topic']==identifier];trail=self.trail(identifier)
         elif level=='entities':
-            kind=self.types[identifier];items=[self.entities[e] for e in kind['entities']];trail=self.trail(kind['topic'],identifier)
+            kind=self.types[identifier];items=[]
+            for eid in kind['entities']:
+                entity=self.entities[eid]
+                if entity['kind']=='Fact':
+                    evidence=entity['_sources'] & kind['_sources']
+                    entity={**entity,'_sources':evidence,'count':len(evidence),'total_evidence_count':entity['count'],'evidence_ids':sorted(evidence)}
+                items.append(entity)
+            trail=self.trail(kind['topic'],identifier)
         elif level=='search':
             if not q.strip():items=[]
             else:
@@ -106,18 +113,25 @@ class Ontology:
             related=[e for e in self.edges if e['source'] in ids or e['target'] in ids]
             ids.update(e[k] for e in related for k in ('source','target'))
             selected=[n for n in self.entities.values() if n['kind']!='Fact' and n['source_id'] in ids]
-            items=sorted(selected,key=lambda n:(n['id']!=identifier,n['id']))[:LIMIT]
-            present={n['source_id']:n['id'] for n in items}
+            items=sorted(selected,key=lambda n:(n['id']!=identifier,n['id']))[:LIMIT-(focus['kind']=='Fact')]
+            if focus['kind']=='Fact':items.insert(0,focus)
+            present={n['source_id']:n['id'] for n in items if n['kind']!='Fact'}
             links=[{**e,'source':present[e['source']],'target':present[e['target']]} for e in related if e['source'] in present and e['target'] in present]
+            if focus['kind']=='Fact':
+                links.extend({'source':focus['id'],'target':present[cid],'label':'EVIDENCED_BY'} for cid in sorted(focus['_sources']&set(present)))
             # Show actual evidence/type associations even without retry edges.
+            seen_types=set()
             for n in self.types.values():
+                identity=(n['kind'],n['source_id'])
+                if n['kind']=='Unassigned' or identity in seen_types:continue
                 if len(items)>=LIMIT:break
                 if not (n['_sources'] & focus['_sources']):continue
+                seen_types.add(identity)
                 items.append(n)
                 for cid in sorted(n['_sources'] & set(present)):
-                    links.append({'source':present[cid],'target':n['id'],'label':'ABOUT' if n['kind']=='TaskIntent' else 'USES_PATTERN' if n['kind']=='Pattern' else 'EVIDENCED_BY'})
+                    links.append({'source':n['id'] if n['kind']=='Habit' else present[cid],'target':present[cid] if n['kind']=='Habit' else n['id'],'label':'ABOUT' if n['kind']=='TaskIntent' else 'USES_PATTERN' if n['kind']=='Pattern' else 'EVIDENCED_BY'})
         else:raise ValueError('Unknown ontology level')
-        items=sorted(items,key=lambda n:(-n['count'],n['label'].casefold(),n['id']))
+        items=sorted(items,key=lambda n:(level=='entities' and n['kind']=='Fact',-n['count'],n['label'].casefold(),n['id']))
         total=len(items);items=items[offset:offset+LIMIT]
         if level in ('domains','subdomains','types'):
             for i,a in enumerate(items):
@@ -159,13 +173,15 @@ def build_ontology(db):
         eid='source-'+token(sid)
         entities[eid]=node(eid,str(s['label'])[:180],'Session' if 'Session' in s['labels'] else 'Conversation',[sid],source_id=sid,date=s['date'],source=s['source'],leaf=True)
     source_entity={n['source_id']:n['id'] for n in entities.values()}
-    facts={r['id']:r for r in db.execute('MATCH(f:Fact) RETURN f.id AS id,f.statement AS label,f.page AS page,f.status AS status')}
+    facts={r['id']:r for r in db.execute('MATCH(f:Fact) RETURN f.id AS id,f.statement AS label,f.page AS page,f.status AS status,f.period_start AS date')}
     fact_sources=defaultdict(set)
     for r in db.execute('MATCH(f:Fact)-[:EVIDENCED_BY]->(c) RETURN f.id AS fact,c.id AS source'):
         if r['source'] in sources:fact_sources[r['fact']].add(r['source'])
+    for r in db.execute('MATCH(f:Fact)-[:EVIDENCE_VERSION]->(e:WikiEvidence) RETURN f.id AS fact,e.cid AS source'):
+        if r['source']:fact_sources[r['fact']].add(r['source'])
     for fid,f in facts.items():
         eid='fact-'+token(fid)
-        entities[eid]=node(eid,f['label'],'Fact',fact_sources[fid],source_id=fid,page=f['page'],status=f['status'],leaf=True)
+        entities[eid]=node(eid,f['label'],'Fact',fact_sources[fid],source_id=fid,page=f['page'],status=f['status'],date=f['date'],leaf=True)
     patterns=defaultdict(set);habits=defaultdict(set)
     for r in db.execute('MATCH(c)-[:USES_PATTERN]->(p:Pattern) RETURN c.id AS source,p.id AS id'):
         if r['source'] in sources:patterns[r['id']].add(r['source'])
