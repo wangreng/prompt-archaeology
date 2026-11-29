@@ -132,3 +132,17 @@ Fresh remote clone verification uses `./demo.sh --port 8002`, with the API key u
 a nonexistent key-file path and embedding downloads disabled. The launcher installs
 successfully and serves the complete demo without provider access. Headless flows
 and screenshots are recaptured from that checkout after final implementation changes.
+
+## M6 verification
+
+54 tests pass with provider HTTP blocked and ambient credential variables cleared.
+The credential regressions cover no implicit file lookup, explicit-file selection,
+environment-key precedence, offline no-read behavior, and missing-key CLI failure
+before input or store creation. No LLM requests were made for this milestone, and
+no revoked credential file was read.
+
+A fresh remote clone launched with `./demo.sh --port 8006`, both credential variables
+unset, and embedding downloads disabled. CLI/HTTP checks and the full headless
+browser flow passed. Missing-key ingestion exits 2 with an offline suggestion and
+creates no store. The privacy scan passes. Both README screenshots in `docs/img/`
+are 1440x1000 captures of the synthetic demo and were visually inspected.

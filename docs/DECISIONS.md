@@ -118,3 +118,15 @@ singletons accessible under collapsed Unmatched. The selected-task SVG uses a
 parameterized UNION query over real graph nodes and relationships. Pattern links and
 similarity links cannot cross the selected task boundary. Positions show ordered
 history, not proportional elapsed time; labels expose dates, counts and models.
+
+## M6: explicit credentials and public documentation
+
+Remove automatic credential discovery. Online analysis accepts only a nonblank
+`PA_LLM_API_KEY`, or a readable file explicitly selected with `PA_LLM_KEY_FILE`.
+The environment key takes precedence. Missing credentials fail before reading
+exports, initializing the store, or loading embeddings, with an offline suggestion.
+Offline mode never inspects credential files. Provider URL/model remain configurable.
+
+M6 makes no LLM calls and does not access any previously configured credential file.
+Tests block provider HTTP and use synthetic values. README screenshots come from
+the existing public demo; model-era inference is disclosed beside the four verdicts.
