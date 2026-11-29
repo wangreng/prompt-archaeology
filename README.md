@@ -296,7 +296,8 @@ two seconds. Polling also discovers newly created source directories.
 
 No LLM calls or credentials are used. FastEmbed embeds the first user prompt
 locally; its model may download on first use. Each source file becomes a session (Antigravity full/compact siblings share one
-identity, preferring the full transcript). Sessions with user prompts become
+identity, preferring the full transcript and preserving it if only the compact
+sibling remains). Sessions with user prompts become
 `Session:Conversation`, linked to `Project`, `Turn`, `Tool`, and actual `Model`
 IDs where available. `HAS_TURN` includes assistant/tool-call turns; `CONTAINS`
 contains user turns for compatibility with existing conversation metrics and
@@ -306,7 +307,8 @@ Projects are linked only when explicitly logged; artifact URLs are not project
 evidence. Tool arguments, tool output, reasoning, and system text are not stored.
 Correction labels are an explicit lexical heuristic. Task intents are reused
 only from an unambiguous existing exact-prompt graph assignment, never generated
-or promoted to a verified relationship.
+or promoted to a verified relationship. Assistant-only appends preserve existing
+semantic analysis; changed user turns invalidate it until explicitly reanalyzed.
 
 Cross-source nearest-prior prompt matches at normalized cosine similarity ≥0.97
 produce heuristic `RETRIED_AS` (within 24 hours of previous activity) or

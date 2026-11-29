@@ -15,7 +15,7 @@ from .ingest import CORRECTION, EMBED_MODEL, parse_date, patterns
 from .privacy import write_private
 from .store import Store
 
-PARSER_VERSION = 4
+PARSER_VERSION = 5
 
 SOURCES = {
     'claude-code': ('.claude/projects', '**/*.jsonl'),
@@ -168,6 +168,16 @@ def _finish_session(db, sid, embedder):
     turns = db.execute('MATCH(s:Session {id:$id})-[:CONTAINS]->(t:Turn) RETURN t.id AS id,t.text AS text ORDER BY t.byte_offset', {'id': sid})
     if not turns:
         return
+    fingerprint = sha256(json.dumps(turns, sort_keys=True).encode()).hexdigest()
+    existing = db.execute('MATCH(s:Session {id:$id}) RETURN s.prompt AS prompt,s.embedding AS embedding,s.fingerprint AS fingerprint', {'id': sid})[0]
+    if existing['fingerprint'] == fingerprint:
+        refresh_cached_intents(db, sid)
+        return
+    # Changed user input invalidates semantic claims; assistant-only appends do not.
+    db.execute('MATCH(s:Session {id:$id}) SET s.analysis_fingerprint=null,s.analysis_version=null,s.semantic_embedding=null,s.intent_embedding=null,s.intent=null,s.refinements=null,s.new_questions=null', {'id': sid})
+    db.execute('MATCH(s:Session {id:$id})-[r:ABOUT]->(:TaskIntent) DELETE r', {'id': sid})
+    db.execute('MATCH(s:Session {id:$id})-[r:RETRIED_AS|REVISITED_AS]-() DELETE r', {'id': sid})
+    db.execute('MATCH(s:Session {id:$id})-[r:USES_PATTERN]->() DELETE r', {'id': sid})
     corrections = 0
     for i, turn in enumerate(turns):
         correction = bool(i and CORRECTION.search(turn['text'].strip()))
@@ -175,19 +185,28 @@ def _finish_session(db, sid, embedder):
         db.execute('MATCH(t:Turn {id:$id}) SET t.position=$position,t.is_correction=$correction,t.followup_kind=$kind,t.label_source="local heuristic"', {'id': turn['id'], 'position': i, 'correction': correction, 'kind': 'initial' if i == 0 else 'correction' if correction else 'unclassified'})
     db.execute('MATCH(s:Session {id:$id}) SET s:Conversation', {'id': sid})
     prompt = turns[0]['text']
-    existing = db.execute('MATCH(s:Session {id:$id}) RETURN s.prompt AS prompt,s.embedding AS embedding', {'id': sid})[0]
     vector = existing['embedding'] if existing['prompt'] == prompt and existing['embedding'] else list(next(iter(embedder.embed([prompt[:8000]]))))
     vector = [float(v) for v in vector]
     props = {'prompt': prompt, 'title': prompt[:120], 'summary': prompt[:240], 'turns': len(turns), 'user_chars': sum(len(t['text']) for t in turns), 'corrections': corrections, 'patterns': sorted(set(patterns(prompt) + (['correction-loop'] if corrections else []))), 'embedding': vector, 'activity_source': 'local log timestamps', 'label_source': 'local heuristic'}
-    db.execute('MATCH(s:Session {id:$id}) SET s += $props,s.model=coalesce(s.model,"unknown"),s.started_at=s.created_at,s.fingerprint=$fingerprint', {'id': sid, 'props': props, 'fingerprint': sha256(json.dumps(turns, sort_keys=True).encode()).hexdigest()})
+    db.execute('MATCH(s:Session {id:$id}) SET s += $props,s.model=coalesce(s.model,"unknown"),s.started_at=s.created_at,s.fingerprint=$fingerprint', {'id': sid, 'props': props, 'fingerprint': fingerprint})
     db.execute('MATCH(t:Turn {id:$id}) SET t.embedding=$vector', {'id': turns[0]['id'], 'vector': vector})
-    # Reuse only already-cached exact-prompt intent assignments; never extract.
-    cached = db.execute('MATCH(s:Session {id:$id}),(c:Conversation)-[:ABOUT]->(t:TaskIntent) WHERE c.prompt=s.prompt AND c.id<>s.id RETURN DISTINCT t.id AS id', {'id': sid})
-    db.execute('MATCH(s:Session {id:$id})-[r:ABOUT]->(:TaskIntent) WHERE r.source="cached exact prompt" DELETE r', {'id': sid})
-    if len(cached) == 1:
-        db.execute('MATCH(s:Session {id:$id}),(t:TaskIntent {id:$task}) MERGE(s)-[r:ABOUT]->(t) SET r.intent_verified=false,r.source="cached exact prompt"', {'id': sid, 'task': cached[0]['id']})
+    refresh_cached_intents(db, sid)
     for tag in props['patterns']:
         db.execute('MATCH(s:Session {id:$id}) MERGE(p:Pattern {id:$tag}) MERGE(s)-[:USES_PATTERN]->(p)', {'id': sid, 'tag': tag})
+
+
+def refresh_cached_intents(db, sid=None):
+    """Reassociate unambiguous caches without replacing independent analysis."""
+    sessions = [{'id': sid}] if sid else db.execute('MATCH(s:Session:Conversation) RETURN s.id AS id')
+    for session in sessions:
+        sid = session['id']
+        db.execute('MATCH(s:Session {id:$id})-[r:ABOUT]->(:TaskIntent) WHERE r.source="cached exact prompt" DELETE r', {'id': sid})
+        independent = db.execute('MATCH(s:Session {id:$id})-[r:ABOUT]->(:TaskIntent) RETURN count(r) AS n', {'id': sid})[0]['n']
+        if independent:
+            continue
+        cached = db.execute('MATCH(s:Session {id:$id}),(c:Conversation)-[a:ABOUT]->(t:TaskIntent) WHERE c.prompt=s.prompt AND c.id<>s.id AND coalesce(a.source,"")<>"cached exact prompt" RETURN DISTINCT t.id AS id', {'id': sid})
+        if len(cached) == 1:
+            db.execute('MATCH(s:Session {id:$id}),(t:TaskIntent {id:$task}) CREATE(s)-[:ABOUT {intent_verified:false,source:"cached exact prompt"}]->(t)', {'id': sid, 'task': cached[0]['id']})
 
 
 def rebuild_local_edges(db):
@@ -244,7 +263,10 @@ def sync(store, files=None, home=None, embedder=None):
                 previous = state['files'].get(key, {})
                 stat = path.stat()
                 signature = [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
-                marker = db.execute('MATCH(f:LocalAgentFile {id:$id}) RETURN f.offset AS offset,f.hash AS hash', {'id': key})
+                marker = db.execute('MATCH(f:LocalAgentFile {id:$id}) RETURN f.offset AS offset,f.hash AS hash,f.variant AS variant', {'id': key})
+                variant = 'full' if identity != path else 'compact' if source == 'antigravity' and path.name == 'transcript.jsonl' else 'single'
+                if variant == 'compact' and (previous.get('variant') == 'full' or marker and marker[0]['variant'] == 'full'):
+                    continue  # Losing a full source must not downgrade the archived session.
                 consistent = bool(marker and marker[0]['offset'] == previous.get('offset') and marker[0]['hash'] == previous.get('hash'))
                 if consistent and previous.get('signature') == signature and previous.get('parser_version') == PARSER_VERSION:
                     continue
@@ -293,14 +315,14 @@ def sync(store, files=None, home=None, embedder=None):
                             db.execute('MATCH(s:Session {id:$id}) SET s.created_at=coalesce(s.created_at,$fallback),s.last_activity_at=coalesce(s.last_activity_at,$fallback)', {'id': sid, 'fallback': datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()})
                             db.execute('MATCH(s:Session {id:$id}) SET s.started_at=s.created_at', {'id': sid})
                             _finish_session(db, sid, embedder)
-                            db.execute('MERGE(f:LocalAgentFile {id:$id}) SET f.offset=$offset,f.hash=$hash', {'id': key, 'offset': offset, 'hash': digest.hexdigest()})
+                            db.execute('MERGE(f:LocalAgentFile {id:$id}) SET f.offset=$offset,f.hash=$hash,f.variant=$variant', {'id': key, 'offset': offset, 'hash': digest.hexdigest(), 'variant': variant})
                             db.commit()
                         except Exception:
                             db.rollback()
                             raise
                         result['files'] += 1
                         result['records'] += len(records)
-                    state['files'][key] = {'parser_version': PARSER_VERSION, 'offset': offset, 'mtime_ns': stat.st_mtime_ns, 'signature': signature, 'hash': digest.hexdigest()}
+                    state['files'][key] = {'parser_version': PARSER_VERSION, 'variant': variant, 'offset': offset, 'mtime_ns': stat.st_mtime_ns, 'signature': signature, 'hash': digest.hexdigest()}
             if result['files']:
                 db.begin()
                 try:

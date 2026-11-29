@@ -227,3 +227,69 @@ def test_sync_rebuilds_profile_and_preserves_timezone(tmp_path):
     with Store(store) as db:
         profile=load_profile(db)
         assert profile['total']==2 and profile['timezone']=='Asia/Shanghai'
+
+def test_full_transcript_deletion_preserves_archive(tmp_path):
+    root=tmp_path/'.gemini/antigravity-cli/brain/session/.system_generated/logs';root.mkdir(parents=True)
+    compact=root/'transcript.jsonl';full=root/'transcript_full.jsonl'
+    compact.write_bytes((FIXTURES/'antigravity.jsonl').read_bytes())
+    full.write_bytes(compact.read_bytes()+b'{"type":"USER_INPUT","content":"More detail"}\n')
+    store=tmp_path/'graph'
+    sync(store,home=tmp_path,embedder=Embedder())
+    full.unlink()
+    sync(store,home=tmp_path,embedder=Embedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(s:Session) RETURN s.turns AS n')[0]['n']==2
+
+
+class CachedAnalyst:
+    base='test';model='test'
+    def analyze(self,c):
+        return {**c,'analysis':{'intent':'debug parser','summary':'A cached semantic summary.','patterns':['one-liner']},'turn_labels':['refinement']*(len(c['messages'])-1)}
+    def match(self,batch):
+        return [pair for pair,_,_ in batch]
+
+
+def test_assistant_append_preserves_enrichment_then_user_invalidates(tmp_path):
+    from pa.enrich import enrich
+    path=tmp_path/'log.jsonl';path.write_bytes((FIXTURES/'claude.jsonl').read_bytes())
+    store=tmp_path/'graph'
+    sync(store,files=[('claude-code',path)],embedder=Embedder())
+    enrich(store,embedder=Embedder(),analyst=CachedAnalyst())
+    with path.open('ab') as f:f.write(b'{"type":"assistant","message":{"role":"assistant","content":"Here is the answer"}}\n')
+    sync(store,files=[('claude-code',path)],embedder=Embedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(s:Session) RETURN s.summary AS s,s.corrections AS c')[0]=={'s':'A cached semantic summary.','c':0}
+        assert db.execute('MATCH(:Session)-[r:ABOUT]->(:TaskIntent) RETURN r.intent_verified AS v')==[{'v':True}]
+        assert db.execute('MATCH(t:Turn) WHERE t.position=1 RETURN t.followup_kind AS k')[0]['k']=='refinement'
+    assert enrich(store,embedder=Embedder(),analyst=CachedAnalyst())['processed']==0
+    with path.open('ab') as f:f.write(b'{"type":"user","message":{"role":"user","content":"More detail please"}}\n')
+    sync(store,files=[('claude-code',path)],embedder=Embedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(s:Session) RETURN s.analysis_fingerprint AS f,s.analysis_version AS v')[0]=={'f':None,'v':None}
+        assert db.execute('MATCH(:Session)-[r:ABOUT]->(:TaskIntent) WHERE r.intent_verified=true RETURN count(*) AS n')[0]['n']==0
+
+
+def test_cached_membership_does_not_duplicate_rebuilt_intents(tmp_path):
+    from pa.enrich import enrich
+    store=tmp_path/'graph'
+    with Store(store) as db:
+        db.execute('CREATE(c:Conversation {id:"export",prompt:"Debug this parser",title:"Debug",fingerprint:"v1",created_at:"2026-01-01T00:00:00Z",model:"unknown",turns:1,corrections:0,patterns:[],embedding:$v}) CREATE(c)-[:CONTAINS]->(:Turn {id:"export:0",position:0,text:"Debug this parser"})',{'v':[1.]+[0.]*383})
+    enrich(store,embedder=Embedder(),analyst=CachedAnalyst())
+    sync(store,files=[('codex',FIXTURES/'codex.jsonl')],embedder=Embedder())
+    enrich(store,embedder=Embedder(),analyst=CachedAnalyst(),selected_ids={'export'})
+    with Store(store) as db:
+        assert db.execute('MATCH(t:TaskIntent) RETURN count(t) AS n')[0]['n']==1
+        assert db.execute('MATCH(:Conversation {id:"export"})-[:ABOUT]->(:TaskIntent) RETURN count(*) AS n')[0]['n']==1
+        assert db.execute('MATCH(:Session)-[r:ABOUT]->(:TaskIntent) RETURN r.intent_verified AS v')==[{'v':False}]
+
+def test_exact_prompt_cache_preserves_independent_verification(tmp_path):
+    from pa.enrich import enrich
+    path=tmp_path/'log.jsonl';path.write_bytes((FIXTURES/'codex.jsonl').read_bytes())
+    store=tmp_path/'graph'
+    files=[('codex',path),('antigravity',FIXTURES/'antigravity.jsonl')]
+    sync(store,files=files,embedder=Embedder())
+    enrich(store,embedder=Embedder(),analyst=CachedAnalyst())
+    with path.open('ab') as f:f.write(b'{"type":"response_item","payload":{"type":"function_call","name":"read_file"}}\n')
+    sync(store,files=files,embedder=Embedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(:Session)-[r:ABOUT]->(:TaskIntent) WHERE r.intent_verified=true RETURN count(*) AS n')[0]['n']==2
