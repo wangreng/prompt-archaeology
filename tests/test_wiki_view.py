@@ -56,3 +56,17 @@ def test_displayed_phrase_search_and_mixed_timezone_history(tmp_path):
     habits=client.get('/wiki?page=habits').text
     assert 'H1' in habits or '2025' in habits
     assert '2025 (UTC)' in habits and '2025 (Asia/Shanghai)' in habits
+
+
+def test_backfill_history_prioritizes_direct_predecessor():
+    first=fact('first',period='2026-01-01');first.update(active=False,superseded=True,generation=1)
+    previous=fact('previous',period='2025-01-01');previous.update(active=False,superseded=True,generation=2)
+    current=fact('current',period='2024-01-01');current['generation']=3
+    data={'facts':[first,previous,current],'links':[{'kind':'SUPERSEDED_BY','a':'first','b':'previous'},{'kind':'SUPERSEDED_BY','a':'previous','b':'current'}]}
+    assert present_wiki(data)[0]['history'][0]['id']=='previous'
+
+
+def test_filtered_old_timezone_keeps_context_label():
+    old=fact('old');old['timezone']='UTC'
+    row=present_wiki({'facts':[old],'links':[],'mixed_timezones':True})[0]
+    assert row['lead']['period_label']=='H2 2026 (UTC)'

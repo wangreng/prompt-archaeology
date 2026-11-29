@@ -21,7 +21,7 @@ def prose(f):
 
 def present_wiki(data):
     buckets=defaultdict(list)
-    mixed_timezones=len({f.get('timezone') for f in data['facts']})>1
+    mixed_timezones=data.get('mixed_timezones',len({f.get('timezone') for f in data['facts']})>1)
     for raw in data['facts']:
         f=dict(raw);f['period_label']=period_label(f)
         f['prose']=prose(f)
@@ -47,5 +47,8 @@ def present_wiki(data):
         lead=next((f for f in overall if f.get('active',True) and not f.get('superseded',False)),overall[0] if overall else None)
         # Source-only search results remain readable without inventing an aggregate.
         if lead is None and quiet:lead=quiet.pop(0)
-        rows.append({'lead':lead,'history':[f for f in overall if f is not lead],'sources':quiet,'conflicts':conflicts})
+        history=[f for f in overall if f is not lead]
+        predecessors={e['a'] for e in data['links'] if lead and e['kind']=='SUPERSEDED_BY' and e['b']==lead['id']}
+        history.sort(key=lambda f:(f['id'] in predecessors,f.get('generation',0) if f['id'] in predecessors else 0,f['period_start']),reverse=True)
+        rows.append({'lead':lead,'history':history,'sources':quiet,'conflicts':conflicts})
     return rows

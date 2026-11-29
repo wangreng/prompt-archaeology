@@ -9,7 +9,7 @@ sidebar groups. The wiki has its own stylesheet; M17 navigation is preserved aft
 
 Validation on the local synthetic demo, 2026-11-29:
 
-- 187 Python tests pass. Five presentation tests cover conflict/source grouping,
+- 189 Python tests pass. Seven presentation tests cover conflict/source grouping,
   source-only search, replacement annual observations, and multi-year ranges.
   The latter two regressions were reproduced failing before their fixes.
 - Existing compiler and read-only HTTP tests pass. No graph compilation, provider
@@ -33,4 +33,8 @@ for both behaviors was reproduced failing and now passes.
 Integrated M17 after it merged: preserve dataset-aware sidebar/search/evidence
 URLs and return navigation. Browser checks confirm an ontology fragment link
 reveals collapsed historical evidence and opens the correct demo conversation.
-Combined suite: 187 Python tests and ontology layout checks pass.
+Combined suite: 189 Python tests and ontology layout checks pass.
+
+Backfilled date ranges use the direct SUPERSEDED_BY predecessor for inline
+history. Timezone diversity is captured before search filtering, so old-only
+results retain their original labels. Both regressions were RED→GREEN.
