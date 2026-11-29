@@ -72,7 +72,7 @@ def test_analysis_subdivides_when_model_omits_labels(tmp_path,monkeypatch):
     analyst=Analyst(tmp_path/'store')
     calls=[]
     def request(kind,payload,system,validate,max_tokens=1600):
-        count=payload['followup_count'];calls.append(count)
+        count=payload.get('followup_count',0);calls.append(count)
         if count>1: raise AnalysisError('schema')
         result={'intent':'revise notes','summary':'Revise the notes.','patterns':[], 'labels':['refinement']*count}
         validate(result)
@@ -81,4 +81,60 @@ def test_analysis_subdivides_when_model_omits_labels(tmp_path,monkeypatch):
     c={'title':'Notes','prompt':'Revise notes.','messages':[{'position':i,'text':'More detail.'} for i in range(4)]}
     result=analyst.analyze(c)
     assert result['turn_labels']==['refinement']*3
-    assert calls==[3,1,2,1,1]
+    assert calls==[0,3,1,2,1,1]
+
+
+def test_initial_intent_cannot_be_rewritten_by_followup_analysis(tmp_path,monkeypatch):
+    from pa.enrich import Analyst
+    monkeypatch.setenv('PA_LLM_API_KEY','test-key')
+    analyst=Analyst(tmp_path/'store')
+    def request(kind,payload,system,validate,max_tokens=1600):
+        initial=kind=='initial-intent'
+        result={'intent':'original task' if initial else 'different later task','summary':'Original task.' if initial else 'Later question.',
+                'patterns':[],'labels':[] if initial else ['new-question']}
+        validate(result)
+        return result
+    monkeypatch.setattr(analyst,'request',request)
+    result=analyst.analyze({'title':'Ignored summary title','prompt':'Original request','messages':[{'position':0,'text':'Original request'},{'position':1,'text':'Another question'}]})
+    assert result['analysis']['intent']=='original task'
+    assert result['turn_labels']==['new-question']
+
+
+def test_failed_reanalysis_invalidates_previous_claims(tmp_path):
+    from test_web import make_store
+    from test_ingest import TinyAnalyst,TinyEmbedder
+    from pa.enrich import enrich
+    from pa.store import Store
+    store=make_store(tmp_path)
+    class Failing(TinyAnalyst):
+        model='changed-provider'
+        def match(self,batch):
+            raise RuntimeError('interrupted verification')
+    with pytest.raises(RuntimeError,match='interrupted'):
+        enrich(store,analyst=Failing(),embedder=TinyEmbedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(t:TaskIntent) WHERE t.verified=true RETURN count(t) AS n')[0]['n']==0
+        assert db.execute('MATCH()-[e:EVOLVED_FROM]->() RETURN count(e) AS n')[0]['n']==0
+    assert enrich(store,analyst=TinyAnalyst(),embedder=TinyEmbedder())['evolution_edges']==1
+
+
+def test_scoped_enrichment_does_not_send_other_offline_records(tmp_path):
+    import json
+    from test_ingest import fixture,TinyAnalyst,TinyEmbedder
+    from pa.ingest import ingest
+    from pa.enrich import enrich
+    from pa.store import Store
+    p=tmp_path/'input.json';p.write_text(json.dumps([fixture('private'),fixture('selected')]))
+    store=tmp_path/'graph'
+    ingest([p],store,offline=True,embedder=TinyEmbedder())
+    class Recording(TinyAnalyst):
+        def analyze(self,c):
+            assert c['id']=='selected'
+            return super().analyze(c)
+        def match(self,batch):
+            assert not batch
+            return []
+    assert enrich(store,analyst=Recording(),embedder=TinyEmbedder(),selected_ids={'selected'})['processed']==1
+    with Store(store) as db:
+        assert db.execute('MATCH(c:Conversation {id:"private"}) RETURN c.analysis_version AS version')[0]['version'] is None
+        assert db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN count(c) AS n')[0]['n']==2

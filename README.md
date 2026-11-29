@@ -23,8 +23,8 @@ Python's `venv` and `pip`. Subsequent launches reuse the environment. Linux x86-
 is verified; other systems depend on the availability of a Relate 1.4.0 wheel.
 
 The committed `demo/store/` is a real persisted Relate database built from **72
-English synthetic conversations**, dated 2024–2026. Nine recurring task families
-span several synthetic Claude model labels. These are illustrative fixtures, not
+English synthetic conversations**, dated 2024–2026. Nine authored task families become 60 verified clusters and 12 adjacent comparisons.
+The fixtures span several synthetic Claude model labels. These are illustrative fixtures, not
 benchmarks or claims about actual model capabilities or release dates.
 
 Select a task in the left index. The page compares earliest and latest prompts,
@@ -63,14 +63,24 @@ provider supporting JSON mode. The default is **DeepSeek / deepseek-chat**; the
 fallback key-file location is `~/secrets/deepseek.key`. Keys are read at runtime,
 never stored in the graph or extraction cache.
 
-**What leaves your machine during ingestion:** the conversation title, the first
-6,000 characters of the initial prompt, and up to eight follow-ups of 400
-characters each go to your selected extraction provider. No provider is called
-when serving or querying. `--offline` disables provider calls and uses normalized
-titles as coarse task labels; its summaries are excerpts, with lower-quality
-clustering. Embeddings run locally with FastEmbed's
-`sentence-transformers/all-MiniLM-L6-v2` (384 dimensions); its weights download
-on the first ingestion, with no key required.
+**What leaves your machine during ingestion:** baseline extraction sends the title,
+up to 6,000 initial-prompt characters and eight 400-character follow-ups. The verified
+analysis separately sends up to 8,000 initial-prompt characters and each follow-up
+(up to 1,200 characters), in small batches. Candidate matching sends extracted
+intents and short prompt excerpts. Your configured provider receives this text.
+Serving and querying never call a provider. `--offline` uses coarse title labels;
+it does not create verified evolution chains. Embeddings run locally with
+FastEmbed's `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions); weights
+download on first ingestion. Verified matching embeds English task intents to
+improve matching across languages.
+
+Online ingestion verifies records selected by its input files, limit, and date filter.
+Previously analyzed records can participate in intent matching; untouched offline
+records are not sent. Explicitly upgrade an entire existing store with:
+
+```sh
+.venv/bin/pa enrich --store "$HOME/pa-private/store" --workers 32
+```
 
 Options: `--limit N`, `--since 2025-01-01` (inclusive UTC creation date), and
 `--workers 1..32` (default 12). A limit applies across all input files, before
@@ -79,16 +89,15 @@ For overlapping exports, the first occurrence of each conversation ID wins withi
 a run; put the preferred/newer export first. Streaming uses `ijson` and bounded
 extraction batches. Cache files live in
 `<store>.pa-cache/`; retain them for cheap reruns. Cache directories are owner-only,
-and entries are published atomically with owner-only permissions. If you change the
-extraction provider/model and want existing records reclassified, use a fresh store;
-unchanged conversations retain their original classifications. Failed extractions stop the run
-without committing a partial conversation. Completed conversations remain; rerun
-the command to resume and rebuild evolution edges.
+and entries are published atomically with owner-only permissions. Provider/model changes trigger verified reanalysis;
+unchanged analysis uses private cached results. Failed requests stop the run with
+completed conversations preserved; rerun to resume and rebuild verified groups.
 
-Claude exports often omit model metadata. Those conversations retain **unknown**,
-and model-versus-user attribution is **inconclusive**. We never infer a model from
-a date or assistant-written text. Synthetic fixtures explicitly include model
-fields to exercise both attribution paths.
+Claude exports often omit model metadata. The original model remains **unknown**.
+We additionally infer a **release era** from creation date using public Claude
+release dates. This is availability context, not identification of the model used.
+Attribution based on it is explicitly suffixed **(inferred era)**. See
+[release sources and boundaries](docs/MODEL_ERAS.md).
 
 ## The graph
 
@@ -105,39 +114,42 @@ flowchart LR
 - **Conversation:** ID, title, UTC creation date, model, user turns, user characters,
   initial prompt, summary, patterns, correction count, embedding, source fingerprint.
 - **Turn:** each nonempty user prompt, length, position, embedding, `is_correction`.
-- **TaskIntent:** a reusable extracted task category. Common aliases normalize into
-  transparent families; otherwise exact labels or vector cosine ≥ 0.94 cluster.
+- **TaskIntent:** a specific action, target, and deliverable. Every pair in a
+  verified cluster must pass both LLM intent matching and intent similarity ≥ 0.88.
+  Complete-link grouping prevents unrelated tasks joining through a shared neighbour.
 - **Pattern:** one-liner, constraints-list, few-shot, role/persona, correction-loop,
-  pasted-context. These are visible heuristics, not an LLM's hidden rubric.
-- **EVOLVED_FROM:** adjacent conversations in the same task, ordered by timestamp
+  pasted-context. Verified initial patterns come from initial-prompt analysis only.
+- **EVOLVED_FROM:** adjacent conversations in the same verified task, ordered by timestamp
   and ID; carries days apart, model change, turn delta, correction delta, prompt
   similarity and verdict. Deltas are newer minus older.
 
 Relate cosine scores are rebounded to [0, 1]: orthogonal vectors score 0.5.
 The vector index uses exact top-k search, not approximate ANN. `SIMILAR_TO` stores
-up to three initial-prompt neighbours above 0.80 from an eight-result search.
+up to three initial-prompt neighbours above 0.80 from a four-result Conversation-only search, excluding self.
 
 ## How the verdict works
 
 | Signal | Rule |
 | --- | --- |
-| Model got better | Both models known and different, prompt similarity ≥ 0.92, fewer user turns, no increase in corrections |
-| You got better | Same known model, changed initial prompt structure, fewer corrections |
-| Inconclusive | Everything else, including unknown models and single-conversation tasks |
+| Model got better | Known models (or inferred eras) different, prompt similarity ≥ 0.92, fewer user turns, no increase in corrections |
+| You got better | Same known model (or inferred era), changed initial prompt structure, fewer corrections |
+| Inconclusive | Everything else, including unverified tasks and single-conversation tasks |
 
 These are **signals, not causal findings**. Task difficulty, user preferences,
 completion quality, and model settings are uncontrolled. Fewer turns do not prove
-better answers. Correction detection uses conservative English prefixes; it misses
-implicit and multilingual corrections. MiniLM also has weaker multilingual recall.
-Long prompts are truncated for embedding, and broad task families can mix different
-problems. Inspect the actual prompts before drawing conclusions.
+better answers. Verified follow-ups are individually labeled by the LLM as correction, refinement,
+or new-question, including Chinese prompts. Initial-task analysis is isolated from
+follow-ups. Labels and translated summaries can still be wrong. Similarity is
+computed on initial summaries for attribution and on specific intents for clustering.
+Truncation and embedding recall can miss matches. Release eras cannot establish which
+model was selected. Inspect actual prompts before drawing conclusions.
 
 ## Three queries
 
 The files under [`queries/`](queries/) are also shipped in the Python package.
 
 ```sh
-.venv/bin/pa query evolution --store demo/store --task 'debug sql queries'
+.venv/bin/pa query evolution --store demo/store
 .venv/bin/pa query attribution --store demo/store
 .venv/bin/pa query patterns --store demo/store
 ```

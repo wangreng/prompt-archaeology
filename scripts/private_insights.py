@@ -55,13 +55,13 @@ def main():
     if output.is_relative_to(repo):
         raise SystemExit('Private insights must be written outside the repository.')
     with Store(args.store,read_only=True) as db:
-        rows=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) WHERE t.verified=true RETURN t.id AS cluster,t.label AS task,c.id AS id,c.prompt AS prompt,c.summary AS summary,c.created_at AS date,c.model AS model,c.model_era AS model_era,c.turns AS turns,c.corrections AS corrections,c.refinements AS refinements,c.new_questions AS new_questions,c.patterns AS patterns,c.semantic_embedding AS embedding ORDER BY c.created_at,c.id')
+        rows=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) WHERE t.verified=true RETURN t.id AS cluster,t.label AS task,t.similarity_threshold AS threshold,c.id AS id,c.prompt AS prompt,c.summary AS summary,c.created_at AS date,c.model AS model,c.model_era AS model_era,c.turns AS turns,c.corrections AS corrections,c.refinements AS refinements,c.new_questions AS new_questions,c.patterns AS patterns,c.semantic_embedding AS embedding,c.intent_embedding AS intent_embedding ORDER BY c.created_at,c.id')
         chosen=choose_examples(rows)
         lines=['# Private Prompt Archaeology insights — V2','',
             'Owner-only. Contains short real prompt excerpts; never commit or publish this file.','',
             '## Method and uncertainty','',
             'Each example compares the earliest and latest conversation in a tight cluster with changed turns or corrections. '
-            'Every pair in a cluster passes both an LLM concrete-intent match and a local English-summary similarity threshold of 0.88 '
+            'Every pair in a cluster passes both an LLM concrete-intent match and the cluster-specific local English-intent similarity threshold reported below '
             '(Relate-style rebounded cosine; orthogonal = 0.5). Broad shared topics do not suffice. '
             'DeepSeek classifies every follow-up, including Chinese, as correction, refinement, or new-question. '
             'Excerpts are capped; classifications can be wrong and should be checked against the quoted evidence.','',
@@ -71,8 +71,10 @@ def main():
             'Fewer turns/corrections do not establish answer quality or causation.','',
             'Release-date source: https://platform.claude.com/docs/en/release-notes/overview','']
         for n,(_,a,b,total,similarity,verdict) in enumerate(chosen,1):
+            members=[r for r in rows if r['cluster']==a['cluster']]
+            minimum=min(cosine(x['intent_embedding'],y['intent_embedding']) for i,x in enumerate(members) for y in members[i+1:])
             lines += [f'## Example {n}. {a["task"]}', '',
-                f'Verified cluster: `{a["cluster"]}`; {total} conversations. Endpoint semantic similarity: {similarity:.3f}.','',
+                f'Verified cluster: `{a["cluster"]}`; {total} conversations. Required intent similarity: {a["threshold"]:.3f}; minimum across the cluster: {minimum:.3f}; endpoint task-summary similarity: {similarity:.3f}.','',
                 f'**Earlier — {a["date"]}** (`{a["id"]}`)',a['summary'],'','```text',excerpt(a['prompt']),'```','',
                 f'**Latest — {b["date"]}** (`{b["id"]}`)',b['summary'],'','```text',excerpt(b['prompt']),'```','',
                 f'- Observed model IDs: {a["model"]} → {b["model"]}.',

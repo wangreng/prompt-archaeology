@@ -55,6 +55,15 @@ class TinyEmbedder:
             yield np.array([1.,0.] + [0.]*382)
 
 
+class TinyAnalyst:
+    base='test'
+    model='test'
+    def analyze(self,c):
+        return {**c,'analysis':{'intent':'summarize release notes','summary':'Summarize the release.','patterns':['one-liner']},'turn_labels':['correction']*(len(c['messages'])-1)}
+    def match(self,batch):
+        return [pair for pair,_,_ in batch]
+
+
 def test_ingestion_idempotence_and_evolution_order(tmp_path):
     from pa.ingest import ingest
     from pa.store import Store
@@ -67,6 +76,8 @@ def test_ingestion_idempotence_and_evolution_order(tmp_path):
     path.write_text(json.dumps([late,early]))
     store=tmp_path/'graph'
     assert ingest([path],store,offline=True,embedder=TinyEmbedder())['processed']==2
+    from pa.enrich import enrich
+    enrich(store,embedder=TinyEmbedder(),analyst=TinyAnalyst())
     result=ingest([path],store,offline=True,embedder=TinyEmbedder())
     assert result=={'processed':0,'skipped':2,'evolution_edges':1}
     with Store(store) as db:
@@ -199,3 +210,12 @@ def test_followups_do_not_crowd_out_initial_prompt_neighbors(tmp_path):
         rows=db.execute('MATCH(a:Turn)-[:SIMILAR_TO]->(b:Turn) RETURN a.id AS a,b.id AS b')
         assert {'a':'a:0','b':'b:0'} in rows
         assert {'a':'b:0','b':'a:0'} in rows
+
+
+def test_unverified_offline_groups_do_not_create_evolution_edges(tmp_path):
+    from pa.ingest import ingest
+    from pa.store import Store
+    p=tmp_path/'export.json';p.write_text(json.dumps([fixture('a'),fixture('b')]))
+    ingest([p],tmp_path/'graph',offline=True,embedder=TinyEmbedder())
+    with Store(tmp_path/'graph') as db:
+        assert db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN count(r) AS n')[0]['n']==0

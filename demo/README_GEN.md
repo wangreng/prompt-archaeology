@@ -33,9 +33,10 @@ conversations and assistant messages to exercise known-model behavior.
 Other task families deliberately mix prompting improvements, model changes, and
 noisy iterations. The application's conservative rules may call these inconclusive;
 that is expected. The generator's follow-up counts are authored corrections, whereas
-`pa` detects only conservative English-prefix corrections; these counts differ.
+`pa` labels follow-ups as correction, refinement, or new-question with the LLM;
+these counts can differ.
 
 The committed Relate store was generated with DeepSeek task extraction and local
 MiniLM embeddings. The JSON can be regenerated without a key. Re-extracting with a
 hosted model need not produce byte-identical task labels; the committed store fixes
-the exact demo state. `--offline` is a lower-quality title-based alternative.
+the exact demo state. `--offline` provides coarse title groups without verified evolution chains.

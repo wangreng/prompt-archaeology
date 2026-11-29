@@ -1,7 +1,7 @@
 # Verification record
 
 Verified on 2026-11-29, Linux x86-64, Python 3.12.3, Relate 1.4.0, system Google
-Chrome in headed mode. Final local suite: **21 tests passed**. Source and decoded
+Chrome in headed mode. Final local suite: **37 tests passed**. Source and decoded
 demo-graph privacy scan passed. Wheel build includes all queries, templates and
 static assets. Desktop and mobile browser flows pass without JavaScript errors or
 non-local requests.
@@ -13,19 +13,19 @@ non-local requests.
 | M1 | Persisted nodes/edges/vector index reopened; exact vector query passed. One pytest test; demo CLI, HTTP curl, headed Chrome status-page capture inspected. PR #1 squash merged. |
 | M2 | 300-conversation trial, then full private import completed. 2,369 nonempty conversations and 19,581 user prompts; 42 empty conversations excluded. Reimport: 0 processed, 2,369 skipped. Five private examples saved outside the repository. Ten tests, demo CLI, HTTP curl, headed Chrome capture inspected. PR #2 squash merged. |
 | M3 | Three real Cypher queries exposed in CLI and page. Thirteen tests; task selection, filtering, every query control, desktop/mobile screenshots, and no horizontal page overflow verified in headed Chrome. PR #3 squash merged. |
-| M4 | Deterministic 72-conversation fixture and freshly built Relate store: nine tasks, 63 evolution pairs. Twenty-one tests, privacy scan, wheel resources, demo CLI and HTTP, and headed browser flow pass. Clean-clone/CI results are finalized below before merge. |
+| M4 | Deterministic 72-conversation fixture and freshly built Relate store: 60 verified tasks, 12 evolution pairs. Thirty-seven tests, privacy scan, wheel resources, demo CLI and HTTP, and headed browser flow pass. Clean-clone/CI results are finalized below before merge. |
 
 No private conversation text, summaries, names, exports, graph files, or keys are
-included in this report. Private exports had no model metadata: their 222 evolution
-pairs are inconclusive, not evidence for model improvements. The private report
-remains outside the repository.
+included in this report. Private reports remain outside the repository. Missing
+model IDs remain unknown, with separately inferred release-era attribution.
 
 ## Runnable demo
 
-The three query interfaces agree: **56 inconclusive**, **6 prompting signals**, and
-**1 model signal** across adjacent pairs. The model signal is a documented synthetic
-calibration repeat. Endpoint comparison is separately classified from the earliest
-and latest prompt; it is not the adjacent-pair split.
+The three query interfaces agree: **11 inconclusive** and **1 model signal** across
+12 adjacent pairs. The model signal is a documented synthetic calibration repeat.
+The strict intent rules retain 60 clusters from nine authored families; no prompting
+signals are manufactured to fill the split. Endpoint comparison is classified
+separately from adjacent pairs.
 
 Commands exercised:
 
@@ -33,7 +33,7 @@ Commands exercised:
 uv run pytest -q
 uv run python scripts/privacy_check.py
 uv run pa status --store demo/store
-uv run pa query evolution --store demo/store --task 'debug sql queries'
+uv run pa query evolution --store demo/store
 uv run pa query attribution --store demo/store
 uv run pa query patterns --store demo/store
 env -u PA_LLM_API_KEY PA_LLM_KEY_FILE=/nonexistent HF_HUB_OFFLINE=1 ./demo.sh
@@ -62,10 +62,18 @@ by a failing test, fixed, and verified green:
 - Arbitrary Host headers were accepted. Only localhost and loopback addresses are
   trusted; invalid hosts return 400.
 
-The review also noted provider/model changes do not reclassify unchanged records.
-This is documented: use a fresh store for that operation. Source fingerprints stay
-stable for cheap reruns. The synthetic generator's original no-names claim needed
-repairs, recorded in its own provenance document.
+The provider/model reclassification concern is now addressed by verified analysis
+fingerprints. All five Devin PR #2 findings were retrieved through review comments
+and accepted: duplicate revision oscillation, incoming similarity links lost on
+update, follow-ups crowding neighbour retrieval, report permissions during writes,
+and cache permissions. Regression tests cover each; disposition is posted on PR #2.
+The synthetic generator's original no-names claim needed repairs, recorded in its
+provenance document.
+
+V2 tests additionally cover release boundaries, inferred verdict labels, exact
+multilingual follow-up coverage, complete-link clustering, isolated initial-task
+analysis, rejecting unchanged report examples, scoped disclosure, and invalidating stale
+verification after interrupted reanalysis.
 
 Raw byte scans of compressed graph files produced meaningless Unicode matches, so
 privacy verification scans decoded node/relationship properties. Lockfile substring
@@ -80,7 +88,7 @@ section will be updated with their actual results before milestone completion.
 
 ## Limits
 
-No causal quality claim is made. Correction detection and English embeddings have
-known language/recall limits. Offline extraction is coarser than provider extraction.
+No causal quality claim is made. LLM classification and English intent embeddings have
+known accuracy/recall limits. Offline extraction cannot create verified evolution edges.
 Only Linux x86-64 was exercised; the fallback installer and other OS/CPU combinations
 are not independently verified. No real-data screenshots were captured or published.

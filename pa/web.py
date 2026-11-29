@@ -20,7 +20,7 @@ def create_app(store):
     @app.get('/')
     def index():
         with Store(store, read_only=True) as db:
-            tasks = db.execute('MATCH (c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.label AS label,count(c) AS count,min(c.created_at) AS first,max(c.created_at) AS last ORDER BY count DESC,label')
+            tasks = db.execute('MATCH (c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.label AS label,coalesce(t.verified,false) AS verified,count(c) AS count,min(c.created_at) AS first,max(c.created_at) AS last ORDER BY count DESC,label')
             selected = request.args.get('task', tasks[0]['id'] if tasks else '')
             task = next((t for t in tasks if t['id']==selected),None)
             if selected and not task:
@@ -30,6 +30,10 @@ def create_app(store):
         old,new = (conversations[0],conversations[-1]) if conversations else (None,None)
         verdict, explanation, days = 'inconclusive','At least two conversations are needed for a comparison.',0
         if len(conversations)>=2:
+            days=(parse_date(new['created_at'])-parse_date(old['created_at'])).days
+        if len(conversations)>=2 and not task['verified']:
+            explanation='This task grouping needs LLM intent verification before attribution.'
+        if len(conversations)>=2 and task['verified']:
             score=cosine(old['embedding'],new['embedding'])
             verdict=classify_pair(old,new,score)
             days=(parse_date(new['created_at'])-parse_date(old['created_at'])).days
@@ -37,9 +41,11 @@ def create_app(store):
             if 'unknown' in (old['model'],new['model']) and not inferred:
                 explanation='Model metadata is missing in this export. Changes in prompts and effort are visible; their cause is not established.'
             elif verdict.startswith('model got better'):
-                explanation=f'Model changed, prompt similarity is {score:.0%}, user turns fell and corrections did not rise.'
+                lead='Dates fall in different inferred release eras' if inferred else 'Model changed'
+                explanation=f'{lead}, prompt similarity is {score:.0%}, user turns fell and corrections did not rise.'
             elif verdict.startswith('you got better'):
-                explanation='Model stayed the same, the initial prompt structure changed, and detected corrections fell.'
+                lead='Dates fall in the same inferred release era' if inferred else 'Model stayed the same'
+                explanation=lead+', the initial prompt structure changed, and detected corrections fell.'
             else:
                 explanation='The pair does not isolate a model change or a prompting change with lower friction. Both may have changed, or the evidence is too weak.'
             if inferred:
