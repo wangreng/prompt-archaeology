@@ -169,8 +169,8 @@ class Analyst(Extractor):
         return [pair for (pair,_,_),match in zip(batch,result['matches']) if match]
 
 
-def enrich(store,workers=24,threshold=SIMILARITY_THRESHOLD,embedder=None,analyst=None,selected_ids=None):
-    if not .8<=threshold<=1:
+def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_ids=None):
+    if threshold is not None and not .8<=threshold<=1:
         raise ValueError('Similarity threshold must be between 0.8 and 1')
     store=Path(store).expanduser().resolve()
     analyst=analyst or Analyst(store)
@@ -179,6 +179,11 @@ def enrich(store,workers=24,threshold=SIMILARITY_THRESHOLD,embedder=None,analyst
         embedder=TextEmbedding(EMBED_MODEL,threads=2)
     processed=0
     with Store(store) as db:
+        settings=db.execute('MATCH(s:AnalysisSettings {id:"analysis"}) RETURN s.threshold AS threshold')
+        if threshold is None:
+            legacy=db.execute('MATCH(t:TaskIntent) WHERE t.verified=true AND t.similarity_threshold IS NOT NULL RETURN max(t.similarity_threshold) AS threshold')
+            threshold=settings[0]['threshold'] if settings else (legacy[0]['threshold'] or SIMILARITY_THRESHOLD)
+        db.execute('MERGE(s:AnalysisSettings {id:"analysis"}) SET s.threshold=$threshold',{'threshold':threshold})
         rows=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.title AS title,c.prompt AS prompt,c.created_at AS created_at,c.model AS model,c.fingerprint AS fingerprint,c.analysis_fingerprint AS analysis_fingerprint ORDER BY c.created_at,c.id')
         # Invalidate old derived claims before any new semantic facts are exposed.
         db.begin()

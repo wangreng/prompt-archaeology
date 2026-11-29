@@ -24,15 +24,25 @@ Python's `venv` and `pip`. Subsequent launches reuse the environment. Linux x86-
 is verified; other systems depend on the availability of a Relate 1.4.0 wheel.
 
 The committed `demo/store/` is a real persisted Relate database built from **72
-English synthetic conversations**, dated 2024–2026. Nine authored task families become 60 verified clusters and 12 adjacent comparisons.
+English synthetic conversations**, dated 2024–2026. Nine recurring tasks form nine verified chains of eight conversations (63 adjacent comparisons).
 The fixtures span several synthetic Claude model labels. These are illustrative fixtures, not
 benchmarks or claims about actual model capabilities or release dates.
 
-Select a task in the left index. The page compares earliest and latest prompts,
+The default opens a strong changed history. Single-conversation tasks live under a
+collapsed Unmatched section. Select a task in the left index. The page compares earliest and latest prompts,
 models, user-turn counts, detected corrections, patterns, and a verdict. The three
 expandable Cypher queries run against that same local graph. Their attribution
 split counts **adjacent pairs**, whereas the comparison shows **endpoints**; these
-are deliberately different views of the history.
+are deliberately different views of the history. The nine endpoint stories comprise
+three model signals, three prompting signals, two inconclusive histories, and one
+restarted chat. Labels and conversations are explicitly authored synthetic examples,
+not measured model performance.
+
+**Explore relationships** opens a lightweight SVG graph for the selected task:
+Conversation nodes, backward `EVOLVED_FROM` arrows, dashed `SIMILAR_TO` connections,
+and Pattern nodes linked by `USES_PATTERN`. Select a conversation for its date,
+model and turn count. The inspectable [graph query](pa/queries/graph.cypher) reads
+these relationships from Relate; nothing is inferred from the visible timeline.
 
 ## Your own Claude export
 
@@ -76,7 +86,8 @@ download on first ingestion. Verified matching embeds English task intents to
 improve matching across languages.
 
 Online ingestion verifies records selected by its input files, limit, and date filter.
-Previously analyzed records can participate in intent matching; untouched offline
+The selected similarity threshold is stored in the graph and reused on subsequent
+imports; `pa enrich --threshold 0.95` explicitly changes it. Previously analyzed records can participate in intent matching; untouched offline
 records are not sent. Explicitly upgrade an entire existing store with:
 
 ```sh
@@ -132,9 +143,20 @@ up to three initial-prompt neighbours above 0.80 from a four-result Conversation
 
 | Signal | Rule |
 | --- | --- |
+| Restarted chat | Same verified intent re-asked within 24 hours of last activity after ≥8 user turns or ≥3 corrections |
 | Model got better | Known models (or inferred eras) different, prompt similarity ≥ 0.92, fewer user turns, no increase in corrections |
 | You got better | Same known model (or inferred era), changed prompt text and structure, fewer corrections |
 | Inconclusive | Everything else, including unverified tasks and single-conversation tasks |
+
+Restart detection takes precedence over improvement attribution, even when model
+metadata is missing. Identical prompts within 24 hours cannot count as model or
+prompting improvement. A restart signals a fresh conversation, not proven success or abandonment.
+Message activity timestamps are used when present; older stores fall back to creation
+time until reimported. Overlapping conversations cannot signal improvement. The latest
+adjacent restart overrides any apparent earliest-to-latest improvement. All evolution and attribution queries exclude unverified
+edges and tasks; missing verification flags count as false. Older stored verdicts are excluded until
+you run `pa refresh --store DIR` with the server stopped. This local-only command
+rebuilds verified edges with current rules, without a key or provider calls.
 
 These are **signals, not causal findings**. Task difficulty, user preferences,
 completion quality, and model settings are uncontrolled. Fewer turns do not prove
@@ -175,12 +197,19 @@ python3 demo/gen.py
 ```
 
 `demo/gen.py` is deterministic. See [`demo/README_GEN.md`](demo/README_GEN.md) for
-provenance and the explicitly documented synthetic calibration repeats. Rebuilding
-a graph uses `pa ingest demo/conversations.json --store /tmp/pa-demo --offline`
-for coarse title extraction, or omit `--offline` with a configured key for the
-same provider extraction mode used to build the committed store. Provider outputs
-can change; the committed graph is the exact runnable demo, while source JSON is
-byte-reproducible. Relate storage part names are not promised byte-deterministic.
+provenance and authored scenario labels. Rebuild the exact synthetic scenarios:
+
+```sh
+python3 demo/gen.py
+.venv/bin/python demo/build_store.py --store /tmp/new-demo-store
+```
+
+The output directory must not exist. The builder uses the same local embeddings,
+complete-link similarity checks, graph writes and attribution logic as production,
+with disclosed synthetic-author intent/turn annotations instead of a provider.
+It refuses inputs that differ from the authored requests. Real imports continue to
+use LLM matching; coarse offline labels do not become verified comparisons. The
+source JSON is byte-reproducible; Relate storage part names need not be.
 
 Tests exercise real Relate persistence, vector retrieval, ingestion transactions,
 rerun deduplication and updates, chronological edges, missing-model behavior,
@@ -199,7 +228,9 @@ retrieval. No Neo4j server or cloud service is required.
 **AI tools:** Codex CLI implemented and verified the application.
 Antigravity/Gemini supplied the synthetic generator and fixture; its privacy and
 signal checks were repaired before publication. DeepSeek extracted task categories
-and summaries during local ingestion. FastEmbed / MiniLM generated local embeddings.
+and summaries and labeled multilingual turns during private ingestion.
+The final demo uses disclosed synthetic-author labels so it can be rebuilt without
+a provider key. FastEmbed / MiniLM generated local embeddings.
 
 **Reused-code disclosure:** started 2026-11-29 with no pre-existing application
 code. The synthetic generator was created in parallel for this project. Third-party

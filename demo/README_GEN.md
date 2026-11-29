@@ -1,42 +1,40 @@
 # Synthetic fixture provenance
 
-Antigravity/Gemini (agy) authored the generator and original output in parallel for
-this project. Codex copied that generator, reviewed it, and applied the repairs
-below. No real conversation content was copied. Only Claude export field names
-were inspected to match the input schema.
+Antigravity/Gemini supplied the original generator and export builder in parallel
+for this project. M5 retains that builder, nine original concrete task inputs, and
+all 72 stable conversation IDs. Unused variations were removed so each family now
+repeats the same operation, input and deliverable; grouping is not relaxed to hide
+unrelated tasks. Personal names and contact addresses were replaced with role labels.
+No real conversation material is used.
 
-Run `python3 demo/gen.py` from the repository root. UUIDv5 identifiers and fixed UTC
-timestamps make `demo/conversations.json` byte-for-byte reproducible.
+Run `python3 demo/gen.py`. Its UUIDv5 IDs, dates and text are deterministic.
+Run `.venv/bin/python demo/build_store.py --store /tmp/new-demo-store` to build a
+fresh Relate graph without a provider key. Local embedding weights are needed for
+building (downloaded on first build); viewing the committed store needs no weights.
+The builder refuses to overwrite any existing output directory.
 
-The fixture contains 72 English conversations: nine recurring task families, eight
-conversations each, spanning March 2024 through November 2026. It includes SQL
-queries, regex construction, React refactoring, product specifications, professional
-email, research summaries, service incidents, travel, and math worksheets.
+## Authored stories
 
-Model labels are synthetic scenario metadata, including illustrative future labels.
-They are not a release-history claim or model benchmark. Real exports inspected for
-this project omit models. The generator adds explicit `model` properties to
-conversations and assistant messages to exercise known-model behavior.
+Each of nine chains has eight conversations:
 
-## Repairs made after validation
+- SQL totals, quoted CSV parsing, and multiplication worksheets repeat the same
+  prompt across synthetic model labels while follow-up effort falls.
+- React fetching, feature specifications, and vendor follow-ups hold the model
+  fixed while known constraints and examples are added to the initial prompt.
+- Paper summaries and travel planning remain iterative: no improvement is claimed.
+- Checkout API diagnosis repeats within 21 hours after correction-heavy chats;
+  each fresh retry is classified as a restart, never improvement.
 
-- Replaced personal names in greetings, signatures, and researcher citations with
-  role labels, and replaced a fictional contact address with a placeholder. The original fixture's stated no-names policy was not met.
-- Made the second and final SQL conversations controlled repeats of the first
-  initial prompt, with the earlier conversation's corrected final answer returned
-  in one turn. The second repeat is dated July 2024 with a different model label.
-  The original examples changed the SQL problem substantially;
-  retaining them while claiming high prompt similarity would be misleading.
-- Kept all 72 stable conversation IDs and the original generator structure. The two
-  repeats are explicit synthetic calibration cases, not measurements of any model.
+These are controlled examples of the rules, not evaluations or historical model
+performance. Synthetic author annotations describe intent, structure and follow-up
+labels in `DEMO_ANALYSIS`. The builder validates each initial request and label count,
+requires the same concrete base request for a match, and still applies production
+pairwise similarity and complete-link clustering. It does not bypass similarity
+thresholds or force graph membership by broad family name. The graph labels its
+source as `authored synthetic fixture`; no provider verification is claimed.
 
-Other task families deliberately mix prompting improvements, model changes, and
-noisy iterations. The application's conservative rules may call these inconclusive;
-that is expected. The generator's follow-up counts are authored corrections, whereas
-`pa` labels follow-ups as correction, refinement, or new-question with the LLM;
-these counts can differ.
-
-The committed Relate store was generated with DeepSeek task extraction and local
-MiniLM embeddings. The JSON can be regenerated without a key. Re-extracting with a
-hosted model need not produce byte-identical task labels; the committed store fixes
-the exact demo state. `--offline` provides coarse title groups without verified evolution chains.
+Endpoint verdicts: three model signals, three prompting signals, two inconclusive,
+one restart. Adjacent-pair totals differ: 21 model, seven prompting, 28 inconclusive,
+and seven restarts. A flat intermediate structure stays inconclusive even when effort
+falls. The default page picks a strong endpoint contrast instead of an unchanged
+intermediate pair. Answer quality is not scored.

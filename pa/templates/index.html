@@ -10,15 +10,17 @@
 <header><a class="brand" href="/">Prompt Archaeology<span class="brand-rule"> / </span><span class="brand-note">A conversation fieldbook</span></a><span class="local">Local graph · Relate</span></header>
 <div class="workspace">
 <aside aria-label="Recurring tasks">
-<div class="aside-heading"><h2>Task index</h2><span class="mono">{{ tasks|length }}</span></div>
+<div class="aside-heading"><h2>Task index</h2><span class="mono">{{ recurring|length }}</span></div>
 <label class="sr-only" for="filter">Filter tasks</label><input id="filter" type="search" placeholder="Filter tasks" autocomplete="off">
 <p class="aside-note">Same kind of work, across time.</p>
-<nav id="tasks">{% for t in tasks %}<a class="taskrow {% if task and t.id==task.id %}selected{% endif %}" href="/?task={{t.id}}" {% if task and t.id==task.id %}aria-current="page"{% endif %}><span>{{t.label}}</span><span class="mono count">{{t.count}}</span></a>{% endfor %}</nav>
+<nav id="tasks">{% for t in recurring %}<a class="taskrow {% if task and t.id==task.id %}selected{% endif %}" href="/?task={{t.id}}" {% if task and t.id==task.id %}aria-current="page"{% endif %}><span>{{t.label}}</span><span class="mono count">{{t.count}}</span></a>{% endfor %}</nav>
+{% if unmatched %}<details class="unmatched" {% if task and task.count==1 %}open{% endif %}><summary>Unmatched <span class="mono">{{unmatched|length}}</span></summary>{% for t in unmatched %}<a class="taskrow {% if task and t.id==task.id %}selected{% endif %}" href="/?task={{t.id}}"><span>{{t.label}}</span><span class="mono">1</span></a>{% endfor %}</details>{% endif %}
 <div class="aside-footer"><span class="mono">{{total}}</span> conversations<br>Stored on this computer</div>
 </aside>
 <main>
-<div class="intro"><div><p class="eyebrow">Prompt history / Comparison</p><h1>Did the model get better,<br>or did you?</h1></div><p class="intro-note">Trace the same task through time.<br>Compare the prompt. Examine the evidence.</p></div>
+<div class="intro"><div><p class="eyebrow">Prompt history / Comparison</p><h1>Did the model get better,<br>or did you?</h1></div><p class="intro-note">Trace the same task through time.<br>Compare the prompt. Examine the evidence.{% if old and old.label_source=="authored synthetic fixture" %}<br><span class="muted">Synthetic histories · illustrative signals</span>{% endif %}</p></div>
 {% if task %}
+<a class="graph-jump" href="#relationship-graph">Explore relationships ↓</a>
 <section class="taskheading"><div><h2>{{task.label}}</h2><p>{{task.count}} conversations · {{task.first[:10]}} to {{task.last[:10]}}</p></div><span class="mono span-days">{{days}} days apart</span></section>
 <div class="timeline" aria-label="Conversation timeline">{% for c in conversations %}<span class="timeline-point {% if loop.first or loop.last %}endpoint{% endif %}" title="{{c.created_at[:10]}} · {{c.model}}"><i></i><span>{{c.created_at[:7]}}</span></span>{% endfor %}</div>
 <div class="comparison">
@@ -32,10 +34,18 @@
 </div>
 <section class="verdict"><span class="verdict-label">Reading the evidence</span><div><h3>{{verdict|capitalize}}</h3><p>{{explanation}}</p></div>{% if conversations|length>1 %}<span class="delta mono">{{'%+d'|format(new.turns-old.turns)}} user turns<br>{{'%+d'|format(new.corrections-old.corrections)}} corrections</span>{% endif %}</section>
 <p class="caveat">A signal, not a causal conclusion. Turns and corrections approximate friction, not answer quality. Task clustering can be wrong. {% if old and old.label_source %}Follow-ups are labeled by {{old.label_source}}; similarity compares English task summaries.{% else %}This baseline store uses conservative English correction heuristics.{% endif %}</p>
+<section id="relationship-graph" class="graph-panel" data-task="{{task.id}}" aria-labelledby="graph-title">
+<div class="section-heading"><div><h2 id="graph-title">How this task connects</h2><p>Conversation history and prompt patterns, read directly from Relate.</p></div><span class="muted mono">{{task.count}} conversations</span></div>
+<div class="graph-legend"><span class="evolution-key">EVOLVED_FROM ←</span><span class="similarity-key">SIMILAR_TO</span><span class="pattern-key">USES_PATTERN</span></div>
+<div class="graph-scroll"><svg id="task-graph" role="img" aria-label="Conversations connected by evolution, similarity and prompt patterns"></svg></div>
+<p class="graph-status" aria-live="polite">Loading relationships…</p>
+<details class="graph-query"><summary>Inspect graph query <span class="mono">Cypher</span></summary><pre><code id="graph-cypher"></code></pre></details>
+</section>
 {% else %}
 <section class="empty"><h2>No conversations yet</h2><p>Ingest a Claude export into this store to begin comparing recurring tasks.</p><code>pa ingest conversations.json --store DIR</code></section>
 {% endif %}
 <section class="query-panel"><div class="section-heading"><div><h2>Ask the graph</h2><p>Three queries. The same evidence, another angle.</p></div><span class="muted mono">Cypher / read only</span></div>
+{% if stale %}<p class="caveat">{{stale}} stored comparisons use older rules and are excluded. Stop this server and run <code>pa refresh --store DIR</code> to rebuild verified comparisons locally, without a key.</p>{% endif %}
 <div class="split">{% for row in split %}<span>{{row.verdict}} <strong class="mono">{{row.pairs}}</strong></span>{% else %}<span>No evolution pairs yet</span>{% endfor %}<span class="muted">Adjacent pairs across all tasks</span></div>
 {% for name,sql in queries.items() %}<details class="query"><summary><span><span class="query-number mono">0{{loop.index}}</span>{{ {'evolution':'Evolution chains','attribution':'Model vs. prompting signals','patterns':'Pattern shifts over time'}[name] }}</span><span class="mono">View query</span></summary><pre><code>{{sql}}</code></pre><button class="run-query" data-query="{{name}}" data-task="{{task.id if task else ''}}">Run query <span aria-hidden="true">↗</span></button><div class="query-result" aria-live="polite"></div></details>{% endfor %}
 </section>

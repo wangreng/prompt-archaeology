@@ -138,3 +138,68 @@ def test_scoped_enrichment_does_not_send_other_offline_records(tmp_path):
     with Store(store) as db:
         assert db.execute('MATCH(c:Conversation {id:"private"}) RETURN c.analysis_version AS version')[0]['version'] is None
         assert db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN count(c) AS n')[0]['n']==2
+
+
+def test_custom_threshold_survives_automatic_rebuild(tmp_path):
+    from test_web import make_store
+    from test_ingest import TinyAnalyst,TinyEmbedder
+    from pa.enrich import enrich
+    from pa.store import Store
+    store=make_store(tmp_path)
+    enrich(store,threshold=.95,analyst=TinyAnalyst(),embedder=TinyEmbedder())
+    enrich(store,analyst=TinyAnalyst(),embedder=TinyEmbedder(),selected_ids=set())
+    with Store(store,read_only=True) as db:
+        assert db.execute('MATCH(t:TaskIntent) RETURN t.similarity_threshold AS threshold')[0]['threshold']==.95
+
+
+def test_online_unchanged_and_incremental_imports_reuse_threshold(tmp_path,monkeypatch):
+    import json,math,numpy as np
+    import pa.ingest as ingestion
+    import pa.enrich as enrichment
+    import fastembed
+    from test_ingest import fixture,TinyAnalyst,TinyEmbedder
+    from pa.store import Store
+    original=ingestion.Extractor
+    monkeypatch.setattr(ingestion,'Extractor',lambda target,offline:original(target,True))
+    class IntentAnalyst(TinyAnalyst):
+        def __init__(self,*args): pass
+        def analyze(self,c):
+            result=super().analyze(c)
+            result['analysis']['intent']=c['id']
+            return result
+    class Vectors(TinyEmbedder):
+        def embed(self,texts):
+            for text in texts:
+                v=[.82,math.sqrt(1-.82**2)] if text=='second' else [1.,0.]
+                yield np.array(v+[0.]*382,dtype=np.float32)
+    monkeypatch.setattr(enrichment,'Analyst',IntentAnalyst)
+    monkeypatch.setattr(fastembed,'TextEmbedding',lambda *a,**k:Vectors())
+    p=tmp_path/'input.json';p.write_text(json.dumps([fixture('first'),fixture('second')]))
+    store=tmp_path/'graph'
+    ingestion.ingest([p],store,embedder=Vectors())
+    assert enrichment.enrich(store,threshold=.95,analyst=IntentAnalyst(),embedder=Vectors())['evolution_edges']==0
+    # Simulate a pre-M5 store: custom task thresholds but no global settings node.
+    with Store(store) as db:
+        db.execute('MATCH(s:AnalysisSettings) DETACH DELETE s')
+    assert ingestion.ingest([p],store,embedder=Vectors())['processed']==0
+    with Store(store,read_only=True) as db:
+        assert db.execute('MATCH()-[e:EVOLVED_FROM]->() RETURN count(e) AS n')[0]['n']==0
+    p.write_text(json.dumps([fixture('first'),fixture('second'),fixture('third')]))
+    ingestion.ingest([p],store,embedder=Vectors())
+    with Store(store,read_only=True) as db:
+        assert all(r['threshold']==.95 for r in db.execute('MATCH(t:TaskIntent) RETURN t.similarity_threshold AS threshold'))
+        assert db.execute('MATCH(c:Conversation {id:"second"})-[:ABOUT]->(t)<-[:ABOUT]-(other:Conversation) WHERE c.id<>other.id RETURN count(other) AS n')[0]['n']==0
+
+
+def test_upgrade_preserves_legacy_task_threshold(tmp_path):
+    from test_web import make_store
+    from test_ingest import TinyAnalyst,TinyEmbedder
+    from pa.enrich import enrich
+    from pa.store import Store
+    store=make_store(tmp_path)
+    with Store(store) as db:
+        db.execute('MATCH(s:AnalysisSettings) DETACH DELETE s')
+        db.execute('MATCH(t:TaskIntent) SET t.similarity_threshold=0.95')
+    enrich(store,analyst=TinyAnalyst(),embedder=TinyEmbedder(),selected_ids=set())
+    with Store(store,read_only=True) as db:
+        assert db.execute('MATCH(s:AnalysisSettings) RETURN s.threshold AS threshold')[0]['threshold']==.95
