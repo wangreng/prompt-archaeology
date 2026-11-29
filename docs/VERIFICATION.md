@@ -258,9 +258,13 @@ Only synthetic exports were available; real ChatGPT/Gemini exports are untested.
 
 ## M12 profile verification
 
-99 Python tests pass, including observed monthly bounds, partial-month styling,
+100 Python tests pass, including observed monthly bounds, partial-month styling,
 empty/future-date handling, deterministic short phrase labels, friction ranking,
 local-agent source/model aggregation and old-snapshot refresh. The synthetic
 browser acceptance covers profile, graph/timeline selections, retry controls,
 queries and responsive layouts. Private profile was backed up and recomputed
 locally; screenshots remain outside the checkout. No LLM calls or keys.
+
+M12 label follow-up excludes generic task scaffolding (for example,
+"determine whether") before phrase ranking; a repeated database-indexing
+fixture verifies that the topic wins. Video v2 final recording is held for M13.

@@ -12,7 +12,7 @@ import numpy as np
 
 # Lightweight noun-phrase candidates: contiguous content words after removing
 # function words and common task verbs. No language model or downloaded tagger.
-LABEL_STOP = set("a an the and or to of for in on with from by as at into about how what why is are be it its your my their this that these those help please analyze analyse discuss explain create write generate make provide get find use using custom specific detailed design behavior behaviour options details task request question answer understand compare improve develop implement build plan solve review debug fix diagnose parse".split())
+LABEL_STOP = set("a an the and or to of for in on with from by as at into about how what why is are be it its your my their this that these those help please analyze analyse discuss explain create write generate make provide get find use using custom specific detailed design behavior behaviour options details task request question answer understand compare improve develop implement build plan solve review debug fix diagnose parse determine whether provided difference between two three summarize identify evaluate assess recommend troubleshoot translate convert information explanation regarding particular given related desired format output based following requested current latest".split())
 
 
 def short_labels(topics, mapping, intents):

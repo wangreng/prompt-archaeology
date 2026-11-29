@@ -103,3 +103,13 @@ def test_break_rate_source_mix_and_models(tmp_path):
 def test_old_snapshot_requests_refresh():
     from pa.profile import profile_view
     assert profile_view({'total':1}) is None
+
+
+def test_topic_labels_exclude_generic_task_scaffolding():
+    from pa.profile import cluster_intents
+    intents=[{'id':str(i),'label':label,'embedding':[1.,0.]} for i,label in enumerate([
+        'determine whether database indexing is useful',
+        'determine whether database indexing improves speed',
+        'explain the difference between two database indexing approaches'])]
+    _,topics=cluster_intents(intents)
+    assert topics[0]['label']=='Database indexing'
