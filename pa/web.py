@@ -1,18 +1,55 @@
-from flask import Flask
+from pathlib import Path
+from flask import Flask, abort, jsonify, render_template, request
 from .store import Store
+from .query import NAMES, query_text, run_query
+from .ingest import classify_pair, cosine, parse_date
 
 
 def create_app(store):
     app = Flask(__name__)
+    store = Path(store).expanduser().resolve()
+
+    @app.after_request
+    def privacy_headers(response):
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['Content-Security-Policy'] = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
+        return response
 
     @app.get('/')
     def index():
         with Store(store, read_only=True) as db:
-            count = db.execute('MATCH (n) RETURN count(n) AS nodes')[0]['nodes']
-        return f'''<!doctype html><html lang="en"><title>Prompt Archaeology</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<body style="background:#f6f5f1;color:#252923;font:16px system-ui;margin:64px auto;max-width:1000px;padding:24px">
-<small>LOCAL RESEARCH NOTEBOOK / RELATE</small><h1>Prompt Archaeology</h1>
-<p>Did the model get better, or did you?</p><hr><p>Graph connected · {count} nodes</p>
-<p>Conversation comparisons arrive in milestone 3.</p></body></html>'''
+            tasks = db.execute('MATCH (c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.label AS label,count(c) AS count,min(c.created_at) AS first,max(c.created_at) AS last ORDER BY count DESC,label')
+            selected = request.args.get('task', tasks[0]['id'] if tasks else '')
+            task = next((t for t in tasks if t['id']==selected),None)
+            if selected and not task:
+                abort(404)
+            conversations = db.execute('MATCH (c:Conversation)-[:ABOUT]->(t:TaskIntent {id:$task}) RETURN c.id AS id,c.prompt AS prompt,c.summary AS summary,c.created_at AS created_at,c.model AS model,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,c.embedding AS embedding ORDER BY c.created_at,c.id',{'task':selected}) if task else []
+            split = run_query(db,'attribution')
+        old,new = (conversations[0],conversations[-1]) if conversations else (None,None)
+        verdict, explanation, days = 'inconclusive','At least two conversations are needed for a comparison.',0
+        if len(conversations)>=2:
+            score=cosine(old['embedding'],new['embedding'])
+            verdict=classify_pair(old,new,score)
+            days=(parse_date(new['created_at'])-parse_date(old['created_at'])).days
+            if 'unknown' in (old['model'],new['model']):
+                explanation='Model metadata is missing in this export. Changes in prompts and effort are visible; their cause is not established.'
+            elif verdict=='model got better':
+                explanation=f'Model changed, prompt similarity is {score:.0%}, user turns fell and corrections did not rise.'
+            elif verdict=='you got better':
+                explanation='Model stayed the same, the initial prompt structure changed, and detected corrections fell.'
+            else:
+                explanation='The pair does not isolate a model change or a prompting change with lower friction. Both may have changed, or the evidence is too weak.'
+        return render_template('index.html',tasks=tasks,task=task,conversations=conversations,old=old,new=new,
+            verdict=verdict,explanation=explanation,days=days,split=split,total=sum(t['count'] for t in tasks),
+            queries={name:query_text(name) for name in NAMES})
+
+    @app.get('/api/query/<name>')
+    def query(name):
+        if name not in NAMES:
+            abort(404)
+        with Store(store,read_only=True) as db:
+            rows=run_query(db,name,request.args.get('task',''))
+        return jsonify({'name':name,'rows':rows})
+
     return app
