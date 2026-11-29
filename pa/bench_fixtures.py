@@ -7,7 +7,8 @@ import subprocess
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]/'demo/bench'
-NAMES={'checkout','csv'}
+FILES={'checkout':('checkout.py','test_checkout.py'),'csv':('records.py','test_records.py')}
+NAMES=set(FILES)
 
 
 def fixture_root(reference):
@@ -26,15 +27,20 @@ def repository(reference):
     source=fixture_root(reference)
     with tempfile.TemporaryDirectory(prefix='pa-synthetic-') as directory:
         root=Path(directory)
-        env=dict(os.environ,GIT_AUTHOR_NAME='Synthetic',GIT_COMMITTER_NAME='Synthetic',
+        env=dict({k:v for k,v in os.environ.items() if not k.startswith('GIT_')},
+                 GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull,
+                 GIT_AUTHOR_NAME='Synthetic',GIT_COMMITTER_NAME='Synthetic',
                  GIT_AUTHOR_EMAIL='synthetic@localhost',GIT_COMMITTER_EMAIL='synthetic@localhost',
                  GIT_AUTHOR_DATE='2025-01-01T00:00:00Z',GIT_COMMITTER_DATE='2025-01-01T00:00:00Z')
         def git(*args):
-            return subprocess.check_output(['git','-C',str(root),*args],env=env,stderr=subprocess.DEVNULL)
-        git('init','-q','--initial-branch=main')
+            return subprocess.check_output(['git','-c','core.hooksPath='+os.devnull,'-c','init.templateDir=','-C',str(root),*args],env=env,stderr=subprocess.DEVNULL)
+        git('init','-q','--initial-branch=main','--object-format=sha1')
         for stage in ('base','final'):
-            for path in (source/stage).iterdir():
-                shutil.copyfile(path,root/path.name)
+            for name in FILES[source.name]:
+                path=source/stage/name
+                if path.is_symlink():raise ValueError('Synthetic fixture must not be a symlink')
+                shutil.copyfile(path,root/name)
+                (root/name).chmod(0o644)
             git('add','--all');git('-c','commit.gpgsign=false','commit','-qm','Synthetic '+stage)
         yield str(root)
 

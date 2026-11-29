@@ -23,6 +23,9 @@ SESSIONS=[
 
 def build(store):
     with Store(store) as db:
+        allowed={s[0] for s in SESSIONS}
+        if any(r['id'] not in allowed for r in db.execute('MATCH(s:Session) RETURN s.id AS id')):
+            raise ValueError('Demo builder requires a store with only authored synthetic sessions')
         for sid,name,title,prompt,followups,recovered in SESSIONS:
             reference='synthetic:'+name
             with repository(reference) as repo:

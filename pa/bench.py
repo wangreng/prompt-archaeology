@@ -207,7 +207,7 @@ def mine(store, dry_run=False, sources=None):
                     props = {k:row[k] for k in ('id','title','difficulty','category','status','repo','base_commit','score')}
                     props['evidence'] = json.dumps(row,ensure_ascii=False)
                     db.execute('MERGE(b:BenchTask {id:$id}) SET b += $props', {'id':row['id'],'props':props})
-                    db.execute('MATCH(b:BenchTask {id:$id})-[r:IN_PROJECT]->() DELETE r',{'id':row['id']})
+                    db.execute('MATCH(b:BenchTask {id:$id})-[r:IN_PROJECT|DERIVED_FROM]->() DELETE r',{'id':row['id']})
                     db.execute('MATCH(b:BenchTask {id:$id}),(s:Session {id:$sid}),(p:Project {id:$pid}) MERGE(b)-[:DERIVED_FROM]->(s) MERGE(b)-[:IN_PROJECT]->(p)', {'id':row['id'],'sid':row['session'],'pid':row['project']})
                     db.execute('MATCH(b:BenchTask {id:$id})-[r:BASELINE_MODEL]->() DELETE r', {'id':row['id']})
                     for prior in retries:
