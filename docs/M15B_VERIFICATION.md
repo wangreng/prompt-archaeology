@@ -9,7 +9,7 @@ sidebar groups. The wiki has its own stylesheet; M17 files are untouched.
 
 Validation on the local synthetic demo, 2026-11-29:
 
-- 174 Python tests pass. Four presentation tests cover conflict/source grouping,
+- 175 Python tests pass. Five presentation tests cover conflict/source grouping,
   source-only search, replacement annual observations, and multi-year ranges.
   The latter two regressions were reproduced failing before their fixes.
 - Existing compiler and read-only HTTP tests pass. No graph compilation, provider
@@ -24,3 +24,8 @@ Validation on the local synthetic demo, 2026-11-29:
 - Independent review findings addressed: current replacement leads retired halves,
   valid earlier observations are not falsely struck, full date ranges remain
   accurate, and peak-hour prose retains its timezone.
+
+Automated review follow-up: search matches both stored statements and the same
+prose formatter used for display, before conflict expansion. Mixed-timezone
+history prints each observation’s timezone beside its period. An HTTP regression
+for both behaviors was reproduced failing and now passes.

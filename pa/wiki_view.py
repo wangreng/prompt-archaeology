@@ -13,14 +13,19 @@ def period_label(fact):
 
 
 
+def prose(f):
+    return {'chat_style':f"Most chats were {f['value']}",
+            'peak_hour':f['statement'].replace('Peak hour:','Chats peaked at',1),
+            'friction':f"Most chats were {f['value']}"}.get(f['metric'],f['statement'])
+
+
 def present_wiki(data):
     buckets=defaultdict(list)
+    mixed_timezones=len({f.get('timezone') for f in data['facts']})>1
     for raw in data['facts']:
         f=dict(raw);f['period_label']=period_label(f)
-        statement=f['statement']
-        f['prose']=({'chat_style':f"Most chats were {f['value']}",
-                     'peak_hour':statement.replace("Peak hour:","Chats peaked at",1),
-                     'friction':f"Most chats were {f['value']}"}.get(f['metric'],statement))
+        f['prose']=prose(f)
+        if mixed_timezones:f['period_label']+=f" ({f.get('timezone','unknown')})"
         buckets[(f['page'],f['metric'])].append(f)
     rows=[]
     for key,facts in buckets.items():

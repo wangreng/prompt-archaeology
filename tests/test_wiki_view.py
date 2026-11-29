@@ -38,3 +38,21 @@ def test_replacement_annual_is_lead_after_retiring_halves():
 def test_multi_year_evidence_keeps_full_date_range():
     f=fact('tool',period='2024-01-15');f['period_end']='2026-12-31'
     assert present_wiki({'facts':[f],'links':[]})[0]['lead']['period_label']=='2024-01-15 – 2026-12-31'
+
+
+def test_displayed_phrase_search_and_mixed_timezone_history(tmp_path):
+    from test_wiki import fixture
+    from pa.store import Store
+    from pa.profile import build_profile
+    from pa.web import create_app
+    store=fixture(tmp_path)
+    with Store(store) as db:
+        build_profile(db,'UTC')
+        build_profile(db,'Asia/Shanghai')
+    client=create_app(store).test_client()
+    response=client.get('/wiki?q=Chats+peaked+at')
+    assert b'Chats peaked at' in response.data
+    assert b'No compiled facts match' not in response.data
+    habits=client.get('/wiki?page=habits').text
+    assert 'H1' in habits or '2025' in habits
+    assert '2025 (UTC)' in habits and '2025 (Asia/Shanghai)' in habits
