@@ -276,3 +276,24 @@ without Docker. Rebuild with `uv run python examples/bench/build.py --out DIR`.
 Inspired by James Zhu's [benchmark-building guide](https://x.com/JamesZhu1102/status/2126350662892138733):
 find a valuable failure in your own trajectory, restore its starting context,
 and validate both the verifier and a reference solution.
+
+### Ontology map
+
+Open **Ontology map** in Start here to browse Domains → Sub-domains → Types →
+Entities. Domains group existing Topic centroids deterministically; labels come
+from representative topics. TaskIntent, Pattern and Habit nodes lead to distinct
+Conversation/Session sources and related wiki Facts. No model or key is used.
+Missing embeddings stay explicitly unclustered.
+
+The read-only `/api/ontology?level=domains&dataset=store` endpoint accepts
+`subdomains`, `types`, `entities`, `search` and `graph`, with `id`, `q` and
+`offset` as appropriate. Dataset names are limited to the configured `store`
+and bundled `demo`; callers cannot supply filesystem paths. Badges count
+distinct sources per node, so overlapping branches must not be added together.
+Results paginate at 24 nodes. Search matches names and type labels.
+
+Click a leaf for its source conversation, graph connections and a self-wiki
+page when available. Curves represent shared evidence, existing relationships,
+or labeled centroid similarity; they are not causal claims. The default dark
+panel was selected after comparing both palettes; `?theme=light` retains the
+light comparison. Keyboard navigation and reduced-motion preferences are supported.

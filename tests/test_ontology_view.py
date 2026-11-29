@@ -1,0 +1,70 @@
+import pytest
+from pa.store import Store
+from pa.web import create_app
+from pa.ontology_view import build_ontology, domain_groups
+
+
+@pytest.fixture
+def store(tmp_path):
+    path=tmp_path/'store'
+    with Store(path) as db:
+        for i,(label,vector) in enumerate([('API reliability',[1.,0.,0.]),('Web development',[.9,.1,0.]),('Lesson planning',[0.,1.,0.]),('Study notes',[.1,.9,0.])]):
+            db.execute('CREATE(t:Topic {id:$topic,label:$label}) CREATE(i:TaskIntent {id:$intent,label:$label,embedding:$vector}) CREATE(i)-[:IN_TOPIC]->(t) CREATE(c:Conversation {id:$cid,title:$label,created_at:"2025-01-01",source:"synthetic"}) CREATE(c)-[:ABOUT]->(i)',{'topic':f't{i}','intent':f'i{i}','cid':f'c{i}','label':label,'vector':vector})
+        db.execute('MATCH(c:Conversation {id:"c0"}) SET c:Session CREATE(p:Pattern {id:"constraints"}) CREATE(c)-[:USES_PATTERN]->(p) CREATE(h:Habit {name:"revision"}) CREATE(h)-[:EVIDENCED_BY]->(c) CREATE(f:Fact {id:"f0",statement:"Evidence observation",active:true,page:"habits"}) CREATE(f)-[:EVIDENCED_BY]->(c) CREATE(w:WikiPage {slug:"habits"}) CREATE(w)-[:HAS_FACT]->(f)')
+    return path
+
+
+def test_domains_deterministic_and_semantic():
+    topics=[{'id':str(i),'label':str(i),'vector':v} for i,v in enumerate([[1,0],[.99,.01],[0,1],[.01,.99]])]
+    groups=domain_groups(topics)
+    assert groups==domain_groups(list(reversed(topics)))
+    assert sorted(sorted(g['topics']) for g in groups)==[['0','1'],['2','3']]
+
+
+def test_all_levels_counts_and_leaf_provenance(store):
+    with Store(store,read_only=True) as db:model=build_ontology(db)
+    roots=model.view('domains')
+    assert sum(n['count'] for n in roots['nodes'])==4
+    domain=next(n for n in roots['nodes'] if 't0' in n['topics'])
+    topics=model.view('subdomains',domain['id'])
+    assert {n['id'] for n in topics['nodes']}=={'t0','t1'}
+    types=model.view('types','t0')
+    assert {n['kind'] for n in types['nodes']}=={'TaskIntent','Pattern','Habit'}
+    for node in types['nodes']:
+        assert node['count']==1
+        leaves=model.view('entities',node['id'])['nodes']
+        assert {n['kind'] for n in leaves}=={'Session','Fact'}
+        assert all(n['count']==1 for n in leaves)
+
+
+def test_invalid_vectors_are_explicitly_unclustered():
+    topics=[{'id':'a','label':'Absent','vector':None},{'id':'b','label':'Invalid','vector':[float('nan'),0]},{'id':'c','label':'Zero','vector':[0,0]}]
+    groups=domain_groups(topics)
+    assert len(groups)==1 and groups[0]['label']=='Unclustered'
+    assert groups[0]['topics']==['a','b','c']
+
+
+def test_api_dataset_isolation_search_and_bad_ids(store):
+    client=create_app(store).test_client()
+    response=client.get('/api/ontology?level=domains')
+    assert response.status_code==200 and response.headers['Cache-Control']=='no-store'
+    assert response.json['dataset']=='store'
+    assert client.get('/api/ontology?dataset=/etc&level=domains').status_code==400
+    assert client.get('/api/ontology?level=types&id=missing').status_code==404
+    assert client.get('/api/ontology?level=bogus').status_code==400
+    assert client.get('/api/ontology?level=search&q=API').json['nodes']
+    demo=client.get('/api/ontology?dataset=demo&level=search&q=API').json
+    assert not any(n.get('source_id')=='c0' for n in demo['nodes'])
+    page=client.get('/ontology/conversation/c0?dataset=store')
+    assert page.status_code==200 and b'API reliability' in page.data
+    assert client.get('/ontology/conversation/c0?dataset=demo').status_code==404
+
+
+def test_empty_archive_and_unassigned_source(tmp_path):
+    path=tmp_path/'empty'
+    with Store(path) as db:
+        assert build_ontology(db).view('domains')['nodes']==[]
+        db.execute('CREATE(c:Session {id:"orphan",title:"Unassigned local task"})')
+        model=build_ontology(db)
+        assert model.view('domains')['nodes'][0]['label']=='Unclustered'
+        assert model.view('search',q='Unassigned local')['nodes'][0]['kind']=='Session'

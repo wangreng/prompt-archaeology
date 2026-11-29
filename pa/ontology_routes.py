@@ -1,0 +1,61 @@
+"""Allowlisted dataset routes for ontology exploration; no graph writes."""
+from pathlib import Path
+from urllib.parse import urlencode, quote
+from flask import abort, jsonify, render_template, request, url_for
+from .store import Store
+from .ontology_view import build_ontology
+
+
+def register(app,store):
+    configured=Path(store).expanduser().resolve()
+    demo=Path(__file__).resolve().parents[1]/'demo/store'
+    datasets={'store':configured,'demo':demo}
+    def selected():
+        name=request.args.get('dataset','store')
+        if name not in datasets:abort(400)
+        path=datasets[name]
+        if not (path/'manifest.json').exists():abort(404)
+        return name,path
+
+    @app.get('/ontology')
+    @app.get('/ontology/graph')
+    def ontology():
+        name,_=selected()
+        return render_template('ontology.html',dataset=name,graph=request.path.endswith('/graph'),focus=request.args.get('id',''))
+
+    @app.get('/api/ontology')
+    def ontology_api():
+        name,path=selected();level=request.args.get('level','domains');identifier=request.args.get('id','');q=request.args.get('q','')
+        if len(q)>200 or len(identifier)>1000:abort(400)
+        try:
+            offset=int(request.args.get('offset','0'))
+            if offset<0:raise ValueError()
+        except ValueError:abort(400)
+        with Store(path,read_only=True) as db:
+            model=build_ontology(db)
+            try:data=model.view(level,identifier,q,offset)
+            except KeyError:abort(404)
+            except ValueError:abort(400)
+            wiki_pages={r['slug'] for r in db.execute('MATCH(p:WikiPage) RETURN p.slug AS slug')}
+        for n in data['nodes']:
+            if n.get('leaf'):
+                cid=n['source_id'] if n['kind']!='Fact' else next(iter(n.get('evidence_ids',[])),None)
+                n['conversation_url']=url_for('ontology_conversation',cid=cid,dataset=name) if cid else None
+                n['graph_url']='/ontology/graph?'+urlencode({'dataset':name,'id':n['id']})
+                # M15 hook: only link to an existing wiki route/page for this dataset.
+                page=n.get('page')
+                if not page:
+                    topic=next((c['id'] for c in n.get('trail',[]) if c['level']=='types'),None)
+                    page='topic-'+topic if topic else None
+                n['wiki_url']=url_for('wiki',page=page)+'#fact-'+quote(n['source_id'],safe='') if n['kind']=='Fact' and page in wiki_pages and path==configured and 'wiki' in app.view_functions else url_for('wiki',page=page) if page in wiki_pages and path==configured and 'wiki' in app.view_functions else None
+        data['dataset']=name;data['grouping']='Deterministic topic centroids; labels from representative topics.'
+        return jsonify(data)
+
+    @app.get('/ontology/conversation/<path:cid>')
+    def ontology_conversation(cid):
+        name,path=selected()
+        with Store(path,read_only=True) as db:
+            rows=db.execute('MATCH(c {id:$id}) WHERE c:Conversation OR c:Session RETURN c.title AS title,c.created_at AS created_at',{'id':cid})
+            if not rows:abort(404)
+            turns=db.execute('MATCH(c {id:$id})-[:CONTAINS|HAS_TURN]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN DISTINCT t.id AS id,t.text AS text,coalesce(t.position,t.byte_offset) AS position ORDER BY position,id',{'id':cid})
+        return render_template('ontology_conversation.html',conversation=rows[0],turns=turns,dataset=name)

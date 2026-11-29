@@ -169,3 +169,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Cognee ontology and graph reference (M17)
+
+Source: https://github.com/topoteretes/cognee/tree/main/cognee-frontend
+
+Inspected revision: f63e43e4bc7df671ed3ca32a3dc4cdec616fb805
+License: Apache-2.0 (repository LICENSE).
+
+The ontology map's visual direction was informed by the supplied Cognee
+auto-ontology screenshot and https://x.com/tricalt/status/2126971486451941444.
+Inspected layoutAnchors.ts, layoutGroups.ts, simulation/useBusinessSimulation.ts
+and canvas/businessSourceHulls.ts for count-scaled territories, stable grouping,
+collision spacing and softened boundaries. The exact screenshot hierarchy was
+not present in those open-source modules. Our centroid clustering, deterministic
+circle packing, SVG blobs and four-level navigation are independently written;
+no Cognee source code or assets are redistributed.
