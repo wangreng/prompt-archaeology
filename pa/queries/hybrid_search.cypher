@@ -27,6 +27,7 @@ OPTIONAL MATCH(c)-[:ABOUT]->(task:TaskIntent)
 WITH c,hit,collect(DISTINCT {id:task.id,label:task.label}) AS tasks
 OPTIONAL MATCH(c)-[r:RETRIED_AS|REVISITED_AS]-(other:Conversation)
 RETURN c.id AS id,c.title AS title,c.created_at AS created_at,
+       c.turns AS turns,c.corrections AS corrections,
        hit.text AS excerpt,hit.turn_id AS turn_id,hit.score AS score,
        hit.vector_rank AS vector_rank,hit.fulltext_rank AS fulltext_rank,
        tasks,collect(DISTINCT {id:other.id,relation:type(r),verified:r.intent_verified}) AS neighbors

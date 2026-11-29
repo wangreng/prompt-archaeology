@@ -1,3 +1,25 @@
+function countLabel(value, unit, signed=false) {
+  if(value==null || !Number.isFinite(Number(value)))return 'Unavailable';
+  const n=Number(value);return `${signed&&n>=0?'+':''}${n} ${unit}${Math.abs(n)===1?'':'s'}`;
+}
+function formatGap(value) {
+  if(value==null || !Number.isFinite(Number(value)))return 'Unavailable';
+  const n=Number(value);
+  if(n<1)return '<1 min';
+  if(n<60)return `${Math.round(n)} min`;
+  if(n<1440)return countLabel(Math.round(n/60),'hour');
+  return countLabel(Math.round(n/1440),'day');
+}
+function highlightTerms(element, text, query) {
+  const terms=[...new Set(query.match(/[\p{L}\p{N}_]+/gu)||[])].sort((a,b)=>b.length-a.length);
+  if(!terms.length){element.textContent=text;return;}
+  let cursor=0;
+  for(const match of text.matchAll(new RegExp(terms.join('|'),'giu'))){
+    element.append(document.createTextNode(text.slice(cursor,match.index)));
+    const mark=document.createElement('mark');mark.textContent=match[0];element.append(mark);cursor=match.index+match[0].length;
+  }
+  element.append(document.createTextNode(text.slice(cursor)));
+}
 const filter = document.querySelector('#filter');
 const unmatched = document.querySelector('.unmatched');
 const unmatchedInitiallyOpen = unmatched?.open ?? false;
@@ -56,12 +78,12 @@ searchForm?.addEventListener('submit', async event => {
       link.textContent = row.title || 'Untitled conversation';
       link.href = `/conversation/${encodeURIComponent(row.id)}?turn=${encodeURIComponent(row.turn_id)}#matched-turn`;
       heading.append(link);
-      const meta = document.createElement('p');meta.className='search-meta';
-      meta.textContent = `${(row.created_at || 'Date unavailable').slice(0,10)} · ${row.fulltext_rank && row.vector_rank ? 'Matched words and meaning' : row.fulltext_rank ? 'Matched words' : 'Matched meaning'} · ${row.neighbors.length} linked conversations`;
-      const excerpt = document.createElement('p');excerpt.className='search-excerpt';excerpt.textContent=row.excerpt;
+      const meta = document.createElement('p');meta.className='search-meta';meta.title='RRF combines word and meaning ranks; the score is a ranking value, not confidence.';
+      meta.textContent = `${(row.created_at || 'Date unavailable').slice(0,10)} · ${row.fulltext_rank && row.vector_rank ? 'Matched words and meaning' : row.fulltext_rank ? 'Matched words' : 'Matched meaning'} · ${countLabel(row.turns,'user turn')} · ${countLabel(row.corrections,'correction')} · RRF score ${row.score.toFixed(4)}`;
+      const excerpt = document.createElement('p');excerpt.className='search-excerpt';highlightTerms(excerpt,row.excerpt,document.querySelector('#archive-search-input').value);
       item.append(heading,meta,excerpt); results.append(item);
     }
-    status.textContent = data.rows.length ? `${data.rows.length} conversations · ranked by words and meaning` : 'No matching conversations.';
+    status.textContent = data.rows.length ? `${countLabel(data.rows.length,'conversation')} · ranked by words and meaning` : 'No matching conversations.';
   } catch (error) {status.textContent=error.message;}
   finally {button.disabled=false;}
 });
@@ -77,6 +99,7 @@ if (graphPanel) {
   const status=graphPanel.querySelector('.graph-status'),svg=graphPanel.querySelector('svg');
   const scope=document.querySelector('#graph-scope'),start=document.querySelector('#graph-start'),end=document.querySelector('#graph-end');
   const inspector=document.querySelector('#edge-inspector');
+  const overview=document.querySelector('#community-overview');
   const palette=['#315e49','#526d9b','#9a5b38','#765786','#827127','#347c80','#95556a','#596b3c'];
   let rows=[],dates=[],communities=[];
   const make=(tag,attrs={},text='')=>{
@@ -91,26 +114,42 @@ if (graphPanel) {
     const lookup=new Map(rows.filter(r=>r.kind==='conversation').map(r=>[r.id,r]));
     document.querySelector('#edge-context').textContent=`${lookup.get(edge.source).label.slice(0,10)} → ${lookup.get(edge.target).label.slice(0,10)} · ${edge.properties.intent_verified ? 'Verified task match' : 'Heuristic prompt match'} · ${edge.label}`;
     const dl=document.querySelector('#edge-properties');dl.replaceChildren();
-    for(const [key,label] of [['gap_minutes','Gap in minutes'],['turns_delta','Change in user turns'],['corrections_delta','Change in corrections'],['prompt_similarity','Prompt similarity']]) {
+    for(const [key,label] of [['gap_minutes','Time between chats'],['turns_delta','Change in user turns'],['corrections_delta','Change in corrections'],['prompt_similarity','Prompt similarity']]) {
       const group=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
-      dt.textContent=label; dd.textContent=edge.properties[key] ?? 'Unavailable';group.append(dt,dd);dl.append(group);
+      dt.textContent=label; const value=edge.properties[key];dd.textContent=value==null?'Unavailable':key==='gap_minutes'?formatGap(value):key==='prompt_similarity'?Number(value).toFixed(2):countLabel(value,key==='turns_delta'?'user turn':'correction',true);group.append(dt,dd);dl.append(group);
     }
     for(const element of svg.querySelectorAll('.history-edge')) element.classList.toggle('is-selected',element.dataset.source===edge.source&&element.dataset.target===edge.target);
   };
   const render=()=>{
-    svg.replaceChildren();conversationDetails.clear();inspector.hidden=true;
+    svg.replaceChildren();conversationDetails.clear();inspector.hidden=true;overview.replaceChildren();overview.hidden=scope.value!=='all';svg.parentElement.hidden=scope.value==='all';
     if(!dates.length){status.textContent='No conversations in this view.';svg.dataset.loaded='true';return;}
     const from=dates[Number(start.value)],through=dates[Number(end.value)];
     document.querySelector('#graph-start-label').textContent=from;document.querySelector('#graph-end-label').textContent=through;
-    const conversations=rows.filter(r=>r.kind==='conversation'&&r.label.slice(0,10)>=from&&r.label.slice(0,10)<=through).sort((a,b)=>scope.value==='all' ? a.community.localeCompare(b.community)||a.label.localeCompare(b.label)||a.id.localeCompare(b.id) : a.label.localeCompare(b.label)||a.id.localeCompare(b.id));
+    const conversations=rows.filter(r=>r.kind==='conversation'&&(!scope.value.startsWith('community-')||r.community===scope.value)&&r.label.slice(0,10)>=from&&r.label.slice(0,10)<=through).sort((a,b)=>scope.value==='all' ? a.community.localeCompare(b.community)||a.label.localeCompare(b.label)||a.id.localeCompare(b.id) : a.label.localeCompare(b.label)||a.id.localeCompare(b.id));
+    if(scope.value==='all'){
+      document.querySelector('#community-legend').replaceChildren();
+      for(const community of communities){
+        const members=conversations.filter(c=>c.community===community).sort((a,b)=>a.label.localeCompare(b.label));
+        if(!members.length)continue;
+        const row=document.createElement('div');row.className='community-summary';
+        const title=document.createElement('strong');title.textContent=`Community ${communities.indexOf(community)+1}`;
+        title.style.setProperty('--community',palette[communities.indexOf(community)%palette.length]);
+        const detail=document.createElement('span');detail.textContent=`${countLabel(members.length,'conversation')} · ${members[0].label.slice(0,10)} → ${members.at(-1).label.slice(0,10)}`;
+        const button=document.createElement('button');button.textContent='Explore chain →';
+        button.addEventListener('click',()=>{scope.value=community;render();});
+        row.append(title,detail,button);overview.append(row);
+      }
+      status.textContent=`${countLabel(conversations.length,'conversation')} across similarity communities. Select a chain to inspect its links. Showing up to 200 recent conversations.`;
+      svg.dataset.loaded='true';return;
+    }
     const ids=new Set(conversations.map(c=>c.id));
     const active=rows.filter(r=>ids.has(r.source)&&(ids.has(r.target)||['uses_pattern','during_era'].includes(r.kind)));
     const targets=new Set(active.map(r=>r.target));
     const patterns=scope.value==='all'?[]:rows.filter(r=>r.kind==='pattern'&&targets.has(r.id));
     const eras=scope.value==='all'?[]:rows.filter(r=>r.kind==='era'&&targets.has(r.id));
-    const grid=scope.value==='all',width=grid?1050:Math.max(900,conversations.length*112),height=grid?Math.max(300,Math.ceil(conversations.length/8)*140+50):eras.length?440:350;
+    const width=Math.max(900,conversations.length*112),height=eras.length?440:350;
     svg.setAttribute('viewBox',`0 0 ${width} ${height}`);svg.style.minWidth=`${width}px`;
-    const points=new Map(conversations.map((c,i)=>[c.id,{x:grid?70+(i%8)*130:60+i*(width-120)/Math.max(1,conversations.length-1),y:grid?60+Math.floor(i/8)*140:140}]));
+    const points=new Map(conversations.map((c,i)=>[c.id,{x:60+i*(width-120)/Math.max(1,conversations.length-1),y:140}]));
     const patternPoints=new Map(patterns.map((p,i)=>[p.id,{x:(i+1)*width/(patterns.length+1),y:290}]));
     const eraPoints=new Map(eras.map((e,i)=>[e.id,{x:(i+1)*width/(eras.length+1),y:385}]));
     const legend=document.querySelector('#community-legend');legend.replaceChildren();
@@ -129,8 +168,7 @@ if (graphPanel) {
         const key=[edge.source,edge.target].sort().join('|');if(seen.has(key))continue;seen.add(key);
       }
       let d;
-      if(grid) d=`M ${a.x} ${a.y} Q ${(a.x+b.x)/2} ${Math.min(a.y,b.y)-20}, ${b.x} ${b.y}`;
-      else if(history)d=`M ${a.x+19} ${a.y} L ${b.x-20} ${b.y}`;
+      if(history)d=`M ${a.x+19} ${a.y} L ${b.x-20} ${b.y}`;
       else if(edge.kind==='similarity'){
         const top=Math.max(20,110-Math.abs(a.x-b.x)*.14);d=`M ${a.x} ${a.y-19} C ${a.x} ${top}, ${b.x} ${top}, ${b.x} ${b.y-19}`;
       }else d=`M ${a.x} ${a.y+20} Q ${a.x} 240, ${b.x} ${b.y-16}`;
@@ -142,21 +180,22 @@ if (graphPanel) {
         hit.addEventListener('click',()=>inspect(edge));hit.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();inspect(edge);}});
         path.addEventListener('click',()=>inspect(edge));group.append(path,hit);
       }else group.append(path);
-      group.append(make('title',{},history?`${edge.kind} · ${edge.value} minutes`:edge.label));svg.append(group);
+      group.append(make('title',{},history?`${edge.kind} · ${formatGap(edge.value)}`:edge.label));svg.append(group);
     }
     conversations.forEach((c,i)=>{
       const {x,y}=points.get(c.id),color=palette[communities.indexOf(c.community)%palette.length];
-      const detail=`${c.label.slice(0,10)} · ${c.detail||'Model unavailable'} · ${c.value||0} user turns`;
+      const detail=`${c.label.slice(0,10)} · ${c.detail||'Model unavailable'} · ${countLabel(c.value||0,'user turn')}`;
       const group=make('g',{class:'conversation-node','data-conversation':c.id,'data-community':c.community,style:`--community:${color}`,tabindex:0,role:'button','aria-label':detail});
-      group.append(make('rect',{x:x-50,y:y-20,width:100,height:90,fill:'transparent','pointer-events':'all'}),make('title',{},detail),make('circle',{cx:x,cy:y,r:18}),make('text',{x,y:y+4,'text-anchor':'middle',class:'node-number'},String(i+1)),make('text',{x,y:y+43,'text-anchor':'middle'},c.label.slice(0,10)),make('text',{x,y:y+60,'text-anchor':'middle',class:'node-effort'},`${c.value||0} turns`));
+      group.append(make('rect',{x:x-50,y:y-20,width:100,height:90,fill:'transparent','pointer-events':'all'}),make('title',{},detail),make('circle',{cx:x,cy:y,r:18}),make('text',{x,y:y+4,'text-anchor':'middle',class:'node-number'},String(i+1)),make('text',{x,y:y+43,'text-anchor':'middle'},c.label.slice(0,10)),make('text',{x,y:y+60,'text-anchor':'middle',class:'node-effort'},`${countLabel(c.value||0,'turn')}`));
       conversationDetails.set(c.id,detail);group.addEventListener('click',()=>selectConversation(c.id));group.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();selectConversation(c.id);}});svg.append(group);
     });
     patterns.forEach(p=>{const {x,y}=patternPoints.get(p.id),g=make('g',{class:'pattern-node'});g.append(make('rect',{x:x-68,y:y-15,width:136,height:30,rx:3}),make('text',{x,y:y+4,'text-anchor':'middle'},p.label));svg.append(g);});
     eras.forEach(e=>{const {x,y}=eraPoints.get(e.id),g=make('g',{class:'era-node'});g.append(make('rect',{x:x-100,y:y-16,width:200,height:36,rx:3}),make('text',{x,y:y-1,'text-anchor':'middle'},e.label.replace('Claude ','')),make('text',{x,y:y+13,'text-anchor':'middle',class:'node-effort'},'inferred from date'));svg.append(g);});
-    status.textContent=`${conversations.length} conversations · ${historyCount} retry/revisit links · ${seen.size} similar-prompt connections. Communities describe connected prompts, not verified shared intent. ${scope.value==='all'?'Showing up to 200 recent conversations.':'All conversations in this task.'}`;
+    status.textContent=`${countLabel(conversations.length,'conversation')} · ${countLabel(historyCount,'retry/revisit link')} · ${countLabel(seen.size,'similar-prompt connection')}. Communities describe connected prompts, not verified shared intent. ${scope.value==='task'?'All conversations in this task.':'Community within the 200 most recent conversations.'}`;
     svg.dataset.loaded='true';
   };
   const load=async()=>{
+    if(scope.value.startsWith('community-')){render();return;}
     svg.dataset.loaded='false';status.textContent='Loading relationships…';
     try{
       const response=await fetch(`/api/graph?task=${encodeURIComponent(scope.value==='task'?graphPanel.dataset.task:'')}`);
@@ -164,6 +203,8 @@ if (graphPanel) {
       const data=await response.json();rows=data.rows;document.querySelector('#graph-cypher').textContent=data.cypher;
       dates=[...new Set(rows.filter(r=>r.kind==='conversation').map(r=>r.label.slice(0,10)))].sort();
       communities=[...new Set(rows.filter(r=>r.kind==='conversation').map(r=>r.community))].sort();
+      scope.querySelectorAll('option[data-community]').forEach(option=>option.remove());
+      if(scope.value==='all')communities.forEach((community,i)=>{const option=document.createElement('option');option.value=community;option.dataset.community='true';option.textContent=`Community ${i+1}`;scope.append(option);});
       start.max=end.max=Math.max(0,dates.length-1);start.value=0;end.value=end.max;render();
     }catch(error){status.textContent=error.message;}
   };
