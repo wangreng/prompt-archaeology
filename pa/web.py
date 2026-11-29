@@ -7,6 +7,7 @@ from .ingest import classify_pair, cosine, parse_date
 
 def create_app(store):
     app = Flask(__name__)
+    app.config['TRUSTED_HOSTS'] = ['localhost', '127.0.0.1', '[::1]']
     store = Path(store).expanduser().resolve()
 
     @app.after_request

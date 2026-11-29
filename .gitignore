@@ -15,3 +15,6 @@ store/
 *.log
 
 *.pa-cache/
+
+.cypherlite.lock
+.cypherlite.writer

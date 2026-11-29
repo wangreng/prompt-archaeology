@@ -56,3 +56,10 @@ def test_empty_store_and_html_escaping(tmp_path):
     assert b'<script>alert(1)</script>' not in html
     assert b'&lt;script&gt;' in html
     assert b'At least two conversations' in html
+
+
+def test_rejects_nonlocal_host_headers(tmp_path):
+    client=create_app(make_store(tmp_path)).test_client()
+    assert client.get('/',headers={'Host':'attacker.example'}).status_code==400
+    assert client.get('/api/query/attribution',headers={'Host':'attacker.example'}).status_code==400
+    assert client.get('/',headers={'Host':'127.0.0.1:8000'}).status_code==200

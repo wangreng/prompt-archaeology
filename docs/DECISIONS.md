@@ -74,3 +74,23 @@ The comparison classifies endpoints directly; the attribution query counts adjac
 EVOLVED_FROM pairs across all tasks. Both are labeled to avoid confusing the two.
 Only named queries are exposed over HTTP. Jinja escapes source text; query tables
 use textContent. The local server sends no-store and a restrictive content policy.
+
+## M4: review fixes and reproducibility
+
+First occurrence wins for duplicate IDs within a run, including unchanged records;
+this prevents overlapping export revisions from alternating on rerun. Put the
+preferred export first. Provider/model changes require a fresh store to reclassify
+unchanged conversations; the extraction cache itself keys on provider configuration.
+Cache directories are owner-only, existing cache entries are restricted on open,
+and unique private temporary files publish JSON atomically across worker threads.
+The server accepts only localhost/loopback Host values to prevent DNS rebinding.
+
+The supplied synthetic generator needed names/contact placeholders removed. Two
+SQL records are explicit controlled repeats, documented in demo/README_GEN.md.
+The final persisted store was built fresh from the sanitized fixture, not a graph
+containing deleted unsanitized records. No extraction cache is committed.
+
+Privacy verification scans decoded graph properties instead of interpreting random
+compressed bytes as Unicode. Raw substring inspection of the lockfile flagged only
+the framework's package archive names; credential matching requires a token boundary.
+Screenshots are captured solely from the verified synthetic graph.

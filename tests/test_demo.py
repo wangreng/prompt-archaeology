@@ -1,0 +1,36 @@
+import hashlib
+import json
+from pathlib import Path
+import runpy
+import shutil
+from pa.store import Store
+from pa.query import run_query
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+def test_generator_is_reproducible_and_has_only_synthetic_ids(tmp_path):
+    generator=tmp_path/'gen.py'
+    shutil.copyfile(ROOT/'demo/gen.py',generator)
+    runpy.run_path(str(generator),run_name='__main__')
+    expected=(ROOT/'demo/conversations.json').read_bytes()
+    actual=(tmp_path/'conversations.json').read_bytes()
+    assert hashlib.sha256(actual).digest()==hashlib.sha256(expected).digest()
+    rows=json.loads(actual)
+    assert len(rows)==72
+    assert len({r['uuid'] for r in rows})==72
+    assert min(r['created_at'] for r in rows).startswith('2024')
+    assert max(r['created_at'] for r in rows).startswith('2026')
+    assert all(r.get('model') and r['chat_messages'] for r in rows)
+
+
+def test_committed_graph_reopens_and_exercises_each_verdict():
+    with Store(ROOT/'demo/store',read_only=True) as db:
+        assert db.execute('MATCH(c:Conversation) RETURN count(c) AS n')[0]['n']==72
+        assert db.execute('MATCH(t:TaskIntent) RETURN count(t) AS n')[0]['n']==9
+        split={r['verdict']:r['pairs'] for r in run_query(db,'attribution')}
+        assert set(split)=={'model got better','you got better','inconclusive'}
+        assert sum(split.values())==63
+        assert all(split.values())
+        rows=run_query(db,'evolution','debug sql queries')
+        assert len(rows)==7
