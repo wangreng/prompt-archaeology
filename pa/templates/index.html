@@ -24,14 +24,14 @@
 <div class="comparison">
 {% for c,label in [(old,'Earliest'),(new,'Latest')] %}
 <article class="conversation"><div class="column-heading"><h3>{{label}}</h3><time class="mono">{{c.created_at[:10]}}</time></div>
-<dl class="metrics"><div class="model-row"><dt>Model</dt><dd>{{c.model}}</dd></div><div><dt>User turns</dt><dd class="mono">{{c.turns}}</dd></div><div><dt>Corrections detected</dt><dd class="mono">{{c.corrections}}</dd></div></dl>
+<dl class="metrics"><div class="model-row"><dt>Model</dt><dd>{% if c.model=='unknown' and c.model_era %}{{c.model_era}} <small>(inferred)</small>{% else %}{{c.model}}{% endif %}</dd></div><div><dt>User turns</dt><dd class="mono">{{c.turns}}</dd></div><div><dt>Corrections detected</dt><dd class="mono">{{c.corrections}}</dd></div></dl>
 <div class="prompt-heading">Initial prompt</div><div class="prompt-text">{{c.prompt}}</div>
 <div class="pattern-line"><span>Patterns</span><div>{% for pattern in c.patterns %}<span class="pattern">{{pattern}}</span>{% else %}<span class="muted">None detected</span>{% endfor %}</div></div>
 </article>
 {% endfor %}
 </div>
 <section class="verdict"><span class="verdict-label">Reading the evidence</span><div><h3>{{verdict|capitalize}}</h3><p>{{explanation}}</p></div>{% if conversations|length>1 %}<span class="delta mono">{{'%+d'|format(new.turns-old.turns)}} user turns<br>{{'%+d'|format(new.corrections-old.corrections)}} corrections</span>{% endif %}</section>
-<p class="caveat">A signal, not a causal conclusion. Turns and corrections approximate friction, not answer quality. Task clustering can be wrong; correction detection is conservative and English-focused.</p>
+<p class="caveat">A signal, not a causal conclusion. Turns and corrections approximate friction, not answer quality. Task clustering can be wrong. {% if old and old.label_source %}Follow-ups are labeled by {{old.label_source}}; similarity compares English task summaries.{% else %}This baseline store uses conservative English correction heuristics.{% endif %}</p>
 {% else %}
 <section class="empty"><h2>No conversations yet</h2><p>Ingest a Claude export into this store to begin comparing recurring tasks.</p><code>pa ingest conversations.json --store DIR</code></section>
 {% endif %}

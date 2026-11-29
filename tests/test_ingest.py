@@ -167,3 +167,35 @@ def test_concurrent_identical_payloads_publish_cache_atomically(tmp_path, monkey
     cached=list(extractor.cache.glob('*.json'))
     assert len(cached)==1
     assert json.loads(cached[0].read_text())['task']=='draft release notes'
+
+
+def test_similarity_refresh_preserves_incoming_links_on_update(tmp_path):
+    from pa.ingest import ingest
+    from pa.store import Store
+    p=tmp_path/'export.json'
+    a,b=fixture('a'),fixture('b')
+    p.write_text(json.dumps([a,b]))
+    store=tmp_path/'graph'
+    ingest([p],store,offline=True,embedder=TinyEmbedder())
+    a['name']='Updated release notes title'
+    p.write_text(json.dumps([a,b]))
+    ingest([p],store,offline=True,embedder=TinyEmbedder())
+    with Store(store) as db:
+        rows=db.execute('MATCH(a:Turn)-[:SIMILAR_TO]->(b:Turn) RETURN a.id AS a,b.id AS b')
+        assert {'a':'b:0','b':'a:0'} in rows
+        assert {'a':'a:0','b':'b:0'} in rows
+
+
+def test_followups_do_not_crowd_out_initial_prompt_neighbors(tmp_path):
+    from pa.ingest import ingest
+    from pa.store import Store
+    p=tmp_path/'export.json'
+    a,b=fixture('a'),fixture('b')
+    a['chat_messages'] += [{'sender':'human','text':'More detail please.'} for _ in range(12)]
+    p.write_text(json.dumps([a,b]))
+    store=tmp_path/'graph'
+    ingest([p],store,offline=True,embedder=TinyEmbedder())
+    with Store(store) as db:
+        rows=db.execute('MATCH(a:Turn)-[:SIMILAR_TO]->(b:Turn) RETURN a.id AS a,b.id AS b')
+        assert {'a':'a:0','b':'b:0'} in rows
+        assert {'a':'b:0','b':'a:0'} in rows
