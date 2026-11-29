@@ -43,7 +43,38 @@ def main():
     sub.add_argument('--store', required=True)
     sub.add_argument('--workers', type=int, default=24)
     sub.add_argument('--threshold', type=float, default=None)
+    sub = commands.add_parser('bench')
+    bench_commands = sub.add_subparsers(dest='bench_command', required=True)
+    for name in ('mine', 'export'):
+        bench = bench_commands.add_parser(name)
+        bench.add_argument('--store', default=str(__import__('pathlib').Path.home() / '.local/share/prompt-archaeology/store'))
+        if name == 'mine':
+            bench.add_argument('--dry-run', action='store_true')
+        else:
+            bench.add_argument('id', nargs='?')
+            bench.add_argument('--all', action='store_true')
+            bench.add_argument('--out', required=True)
     args = parser.parse_args()
+    if args.command == 'bench':
+        from .bench import mine, export_task, cards
+        try:
+            if args.bench_command == 'mine':
+                rows = mine(args.store, dry_run=args.dry_run)
+                print(json.dumps([{k:r[k] for k in ('id','title','status','score','reasons')} for r in rows], ensure_ascii=False, indent=2))
+            else:
+                if bool(args.id) == args.all:
+                    parser.error('Specify exactly one task id or --all')
+                if args.all:
+                    from .bench_export import emit
+                    with Store(args.store,read_only=True) as db:
+                        rows=db.execute('MATCH(b:BenchTask) RETURN b.evidence AS evidence ORDER BY b.id')
+                    for row in rows:
+                        print(emit(json.loads(row['evidence']),args.out))
+                else:
+                    print(export_task(args.store,args.id,args.out))
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        return
     if args.command == 'import':
         from .connectors.file_importers import import_files, ImportError
         try:

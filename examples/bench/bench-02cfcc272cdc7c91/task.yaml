@@ -1,0 +1,11 @@
+{
+  "instruction": "Fix answer() so it returns the expected answer of 42.",
+  "difficulty": "hard",
+  "category": "software-engineering",
+  "tags": [
+    "personal-bench"
+  ],
+  "parser_name": "pytest",
+  "max_agent_timeout_sec": 900,
+  "max_test_timeout_sec": 180
+}

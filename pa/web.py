@@ -37,6 +37,8 @@ def create_app(store):
     @app.get('/')
     def index():
         with Store(store,read_only=True) as db:
+            from .bench import cards
+            bench_tasks=cards(db)
             profile=profile_view(load_profile(db))
             tasks=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.label AS label,count(c) AS count,min(c.created_at) AS first,max(c.created_at) AS last ORDER BY count DESC,label')
             retries=run_query(db,'retries')
@@ -64,7 +66,7 @@ def create_app(store):
             stale=db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN count(r) AS n')[0]['n']
         return render_template('index.html',tasks=tasks,task=task,recurring=recurring,unmatched=unmatched,
             conversations=conversations,by_id=by_id,primary=primary,secondary=secondary,retries=selected_retries,
-            profile=profile,counts=counts,stale=stale,total=total,
+            bench_store=__import__("shlex").quote(str(store)),bench_tasks=bench_tasks,profile=profile,counts=counts,stale=stale,total=total,
             start_retry=retries[0] if retries else None,start_revisit=revisits[0] if revisits else None,
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
             queries={name:query_text(name) for name in NAMES})
