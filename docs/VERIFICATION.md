@@ -293,7 +293,7 @@ fixture verifies that the topic wins. Video v2 final recording is held for M13.
 
 ## M15 — compiled self-wiki
 
-- 134 Python tests pass; extension parser checks and public-tree/demo privacy scan
+- 136 Python tests pass; extension parser checks and public-tree/demo privacy scan
   pass. New tests prove distinct evidence counts, the three-conversation habit gate,
   ties and half-year thresholds, same-period source conflicts, supersession,
   append-preserved statements, deterministic reruns, and read-only HTTP behavior.
@@ -317,3 +317,6 @@ fixture verifies that the topic wins. Video v2 final recording is held for M13.
 - Reference read: Anthropic's knowledge-wiki README. Original deterministic compiler
   code adopts its provenance, conflict-retention and read-only retrieval pattern;
   no Managed Agents or provider credentials are used.
+- Reverted source records create a new observation revision rather than a
+  supersession cycle. Wiki searches retain disagreeing peers even when only one
+  statement matches. Both behaviors were reproduced with failing tests, then fixed.

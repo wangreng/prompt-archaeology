@@ -85,7 +85,7 @@ def create_app(store):
             if fact['id'] in used:continue
             ids={fact['id']}
             if fact['status']=='conflict':
-                ids.update(r['b'] if r['a']==fact['id'] else r['a'] for r in fact['links'] if r['kind']=='CONTRADICTS')
+                ids.update(f['id'] for f in data['facts'] if f['status']=='conflict' and all(f[k]==fact[k] for k in ('page','metric','period_start','period_end')))
             group=[f for f in data['facts'] if f['id'] in ids and f['id'] not in used]
             used.update(f['id'] for f in group);groups.append(group)
         return render_template('wiki.html',wiki=data,groups=groups,selected=page,q=q)

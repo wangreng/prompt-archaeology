@@ -72,3 +72,21 @@ def test_period_gate_ties_and_three_conversation_support(tmp_path):
         for i in range(2):db.execute('CREATE(:Conversation {id:$id,created_at:"2025-01-01T09:00:00Z",turns:1,patterns:["one-liner"]})',{'id':str(i)})
         compile_wiki(db)
         assert db.execute('MATCH(f:Fact) WHERE f.page="habits" RETURN count(f) AS n')[0]['n']==0
+
+
+def test_reverting_source_records_never_creates_supersession_cycle(tmp_path):
+    with Store(fixture(tmp_path)) as db:
+        compile_wiki(db)
+        db.execute('MATCH(c:Conversation) WHERE c.source="alpha" SET c.turns=2')
+        compile_wiki(db)
+        db.execute('MATCH(c:Conversation) WHERE c.source="alpha" SET c.turns=1')
+        result=compile_wiki(db)
+        assert not db.execute('MATCH(a:Fact)-[:SUPERSEDED_BY]->(b:Fact)-[:SUPERSEDED_BY]->(a) RETURN a.id')
+        assert compile_wiki(db)==result
+
+
+def test_wiki_search_keeps_disagreeing_peer_visible(tmp_path):
+    with Store(fixture(tmp_path)) as db:
+        compile_wiki(db)
+        result=read_wiki(db,query='Most chats: one-shot')
+        assert any(f['value']=='back-and-forth' and f['status']=='conflict' for f in result['facts'])

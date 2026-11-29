@@ -87,12 +87,24 @@ def compile_wiki(db):
         for tool,ids in sorted(tools.items()):add('tools-models','tool:'+tool,tool,f'Recorded tool: {tool}',ids,start,end)
     old=db.execute('MATCH(f:Fact) RETURN properties(f) AS props')
     old_by_id={r['props']['id']:r['props'] for r in old}
+    snapshots=db.execute('MATCH(p:WikiPage) RETURN p.active_facts AS ids')
+    active={fid for row in snapshots for fid in row['ids'] or []}
+    if not any(row['ids'] is not None for row in snapshots):active=set(old_by_id)
+    # Reappearing content is a new revision, not a backwards edge to a retired ID.
+    active_content={old_by_id[fid].get('content_id',fid):fid for fid in sorted(active) if fid in old_by_id}
+    revised={}
+    for content,fact in facts.items():
+        fid=active_content.get(content,content)
+        if content in old_by_id and content not in active_content:
+            fid=_id([content,sorted(active)])
+        revised[fid]={**fact,'id':fid,'content_id':content}
+    facts=revised
     supersedes=set();contradictions=set()
     # Revisions within one slot preserve the old fact rather than overwriting it.
     slots=defaultdict(list)
     for f in facts.values():slots[(f['page'],f['metric'],f['source'],f['period_start'],f['period_end'])].append(f)
     for f in old_by_id.values():
-        if f['id'] in facts:continue
+        if f['id'] in facts or f['id'] not in active:continue
         for new in slots.get((f['page'],f['metric'],f['source'],f['period_start'],f['period_end']),[]):supersedes.add((f['id'],new['id'],new['period_start']))
     chains=defaultdict(list)
     for f in facts.values():chains[(f['page'],f['metric'],f['source'])].append(f)
@@ -112,7 +124,7 @@ def compile_wiki(db):
     try:
         db.execute('CREATE CONSTRAINT wiki_page_key IF NOT EXISTS FOR (p:WikiPage) REQUIRE p.slug IS UNIQUE')
         db.execute('CREATE CONSTRAINT fact_key IF NOT EXISTS FOR (f:Fact) REQUIRE f.id IS UNIQUE')
-        for slug,title in pages.items():db.execute('MERGE(p:WikiPage {slug:$slug}) SET p.title=$title',{'slug':slug,'title':title})
+        for slug,title in pages.items():db.execute('MERGE(p:WikiPage {slug:$slug}) SET p.title=$title,p.active_facts=$ids',{'slug':slug,'title':title,'ids':sorted(f['id'] for f in facts.values() if f['page']==slug)})
         db.execute('MATCH(p:WikiPage {slug:"profile"}) SET p.payload=$payload',{'payload':json.dumps(profile,ensure_ascii=False) if profile else None})
         for fid,f in facts.items():
             if fid not in old_by_id:
@@ -142,6 +154,11 @@ def read_wiki(db,page='profile',query=''):
     pages=db.execute('MATCH(p:WikiPage) RETURN p.slug AS slug,p.title AS title ORDER BY slug')
     rows=db.execute('MATCH(p:WikiPage)-[:HAS_FACT]->(f:Fact) WHERE ($q="" AND p.slug=$page) OR ($q<>"" AND (toLower(f.statement) CONTAINS toLower($q) OR toLower(p.title) CONTAINS toLower($q))) RETURN properties(f) AS fact ORDER BY f.period_start DESC,f.metric,f.source,f.id',{'page':page,'q':query.strip()})
     facts=[r['fact'] for r in rows]
+    if query.strip():
+        groups=[{key:f[key] for key in ('page','metric','period_start','period_end')} for f in facts if f['status']=='conflict']
+        peers=db.execute('UNWIND $groups AS g MATCH(f:Fact) WHERE f.status="conflict" AND f.page=g.page AND f.metric=g.metric AND f.period_start=g.period_start AND f.period_end=g.period_end RETURN DISTINCT properties(f) AS fact',{'groups':groups})
+        facts=list({f['id']:f for f in facts+[r['fact'] for r in peers]}.values())
+        facts.sort(key=lambda f:(f['period_start'],f['metric'],f['source'],f['id']),reverse=True)
     ids=[f['id'] for f in facts]
     evidence=defaultdict(list)
     for r in db.execute('MATCH(f:Fact)-[:EVIDENCED_BY]->(c:Conversation) WHERE f.id IN $ids RETURN f.id AS fid,c.id AS id,c.title AS title,c.created_at AS date ORDER BY date,id',{'ids':ids}):evidence[r.pop('fid')].append(r)

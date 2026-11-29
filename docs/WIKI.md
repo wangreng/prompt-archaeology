@@ -27,11 +27,14 @@ Invalid/missing dates are omitted from period facts. Small samples remain sparse
 Source-specific facts use the same metric and period. Different values create a
 CONTRADICTS relationship and conflict status on both facts. These describe different
 observed contexts, not logically incompatible truths about a person. Different
-periods never create conflict links. Broad topics are not verified shared intents.
+periods never create conflict links. Wiki search includes disagreeing peers as
+context even when only one side matches the search phrase. Broad topics are not verified shared intents.
 
 When a metric's value changes in the next observed period, SUPERSEDED_BY records
 the later period's start. Original statements, values and evidence remain intact.
-Fact IDs include period, scope, value and evidence; exact reruns are idempotent.
+Fact content IDs include period, scope, value and evidence; exact reruns are idempotent.
+If retired content reappears after a source edit, it receives a new revision ID;
+supersession never points backwards to the retired node.
 Changed evidence within a period creates a new fact and a supersession edge.
 Status is the only mutable Fact field. Conflict takes precedence in the status
 property; a fact with an outgoing SUPERSEDED_BY is also displayed dimmed/struck.

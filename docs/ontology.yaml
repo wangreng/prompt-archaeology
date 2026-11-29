@@ -193,6 +193,8 @@ nodes:
     properties:
       id:
         type: STRING
+      content_id:
+        type: STRING
       page:
         type: STRING
       statement:
@@ -227,6 +229,8 @@ nodes:
         type: STRING
       payload:
         type: STRING
+      active_facts:
+        type: LIST<STRING>
     constraints:
       wiki_page_key:
         type: UNIQUE
