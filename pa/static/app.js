@@ -163,7 +163,7 @@ if (graphPanel) {
       label.append(dot,document.createTextNode(`Community ${communities.indexOf(community)+1}`));label.title='Connected by similar prompts; not a verified task group.';legend.append(label);
     }
     const defs=make('defs'),marker=make('marker',{id:'history-arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:5,markerHeight:5,orient:'auto-start-reverse'});
-    marker.append(make('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'#315e49'}));defs.append(marker);svg.append(defs);
+    marker.append(make('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'var(--accent)'}));defs.append(marker);svg.append(defs);
     const seen=new Set();let historyCount=0;
     for(const edge of active){
       const a=points.get(edge.source),b=edge.kind==='uses_pattern'?patternPoints.get(edge.target):edge.kind==='during_era'?eraPoints.get(edge.target):points.get(edge.target);

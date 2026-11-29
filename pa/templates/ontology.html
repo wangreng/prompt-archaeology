@@ -1,9 +1,81 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ontology map · Prompt Archaeology</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"><link rel="stylesheet" href="{{url_for('static',filename='ontology.css')}}"><script defer src="{{url_for('static',filename='ontology_layout.js')}}"></script><script defer src="{{url_for('static',filename='ontology.js')}}"></script></head>
-<body><header><a class="brand" href="/">Prompt Archaeology<span class="brand-rule"> / </span><span class="brand-note">A conversation fieldbook</span></a><a class="ontology-home" href="/">← Back to fieldbook</a></header>
-<main class="ontology-page"><div class="ontology-intro"><div><p class="eyebrow">FOLLOW THE EVIDENCE</p><h1 id="ontology-title">Map your archive</h1><p>From broad topics to the conversations behind them.</p></div><span class="ontology-local">Local graph · No model calls</span></div>
-<div class="ontology-shell" data-dataset="{{dataset}}" data-graph="{{'true' if graph else 'false'}}" data-focus="{{focus}}" data-theme="dark">
-<aside class="ontology-sidebar" aria-label="Ontology controls"><label for="ontology-dataset">Dataset</label><select id="ontology-dataset"><option value="store" {{'selected' if dataset=='store' else ''}}>Current store</option><option value="demo" {{'selected' if dataset=='demo' else ''}}>Demo · synthetic</option></select><label for="ontology-search">Find entity, type...</label><input id="ontology-search" type="search" maxlength="200" placeholder="Search names" autocomplete="off"><p id="ontology-search-status" role="status"></p><div id="ontology-results" aria-label="Search results"></div>
-<div class="ontology-guide"><p class="ontology-kicker">A closer look, one level at a time</p><ol><li><strong>Domains</strong><span>Related topic clusters</span></li><li><strong>Sub-domains</strong><span>Your topics</span></li><li><strong>Types</strong><span>Tasks, patterns &amp; habits</span></li><li><strong>Entities</strong><span>Conversations, sessions &amp; facts</span></li></ol></div><div class="ontology-sidebar-foot"><span class="source-symbol" aria-hidden="true">▤</span> Badges count distinct source conversations.<p>Group names come from your topics. Similarity is a browsing aid, not a claim about you.</p></div></aside>
-<section class="ontology-view" aria-label="Interactive ontology"><nav id="ontology-breadcrumb" aria-label="Ontology levels"></nav><div class="ontology-context"><p id="ontology-trail">Your archive</p><p id="ontology-count"></p></div><div class="ontology-legend"><span><i class="blob-key"></i> Size follows source count</span><span><i class="line-key"></i> Hover a link for its evidence</span></div><p id="ontology-status" role="status">Loading your ontology…</p><div class="ontology-canvas" id="ontology-canvas"><svg id="ontology-map" role="group" aria-label="Ontology nodes"></svg></div><div id="ontology-pagination"></div>
-<section id="ontology-inspector" hidden aria-label="Selected entity"><button type="button" id="ontology-close" aria-label="Close selected entity">×</button><p class="ontology-kicker" id="ontology-entity-kind"></p><h2 id="ontology-entity-title"></h2><p id="ontology-entity-meta"></p><nav id="ontology-entity-actions" aria-label="Entity actions"></nav><p id="ontology-wiki-hook"></p></section>
-<div class="ontology-view-foot"><span id="ontology-dataset-note">Read-only · Stored on this computer</span><a href="https://github.com/topoteretes/cognee/tree/main/cognee-frontend" rel="noreferrer" target="_blank">View inspired by Cognee ↗</a></div></section></div></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ontology map · Prompt Archaeology</title>
+  <link rel="stylesheet" href="{{url_for('static',filename='style.css')}}">
+  <link rel="stylesheet" href="{{url_for('static',filename='ontology.css')}}">
+  <script defer src="{{url_for('static',filename='ontology_layout.js')}}"></script>
+  <script defer src="{{url_for('static',filename='ontology.js')}}"></script>
+</head>
+<body>
+{% set active_nav = 'ontology' %}{% set header_status = 'Local graph · Read only' %}{% if dataset == 'demo' %}{% set wiki_endpoint = 'ontology_wiki' %}{% set wiki_dataset = 'demo' %}{% endif %}{% include '_header.html' %}
+<div class="workspace ontology-shell" data-dataset="{{dataset}}" data-graph="{{'true' if graph else 'false'}}" data-focus="{{focus}}" data-theme="light">
+  <aside class="ontology-sidebar" aria-label="Ontology controls">
+    <label for="ontology-dataset">Dataset</label>
+    <select id="ontology-dataset">
+      <option value="store" {{'selected' if dataset=='store' else ''}}>Current store</option>
+      <option value="demo" {{'selected' if dataset=='demo' else ''}}>Demo · synthetic</option>
+    </select>
+    <label for="ontology-search">Find entity, type…</label>
+    <input id="ontology-search" type="search" maxlength="200" placeholder="Search names" autocomplete="off">
+    <p id="ontology-search-status" role="status"></p>
+    <div id="ontology-results" aria-label="Search results"></div>
+    <div class="ontology-guide">
+      <p class="ontology-kicker">One level at a time</p>
+      <ol>
+        <li><strong>Domains</strong><span>Related topic clusters</span></li>
+        <li><strong>Sub-domains</strong><span>Your topics</span></li>
+        <li><strong>Types</strong><span>Tasks, patterns &amp; habits</span></li>
+        <li><strong>Entities</strong><span>Conversations, sessions &amp; facts</span></li>
+      </ol>
+    </div>
+    <div class="ontology-sidebar-foot">
+      Counts show distinct source conversations.
+      <p>Group names come from your topics. Similarity is a browsing aid, not a claim about you.</p>
+    </div>
+  </aside>
+  <main class="ontology-view" aria-label="Interactive ontology">
+    <div class="ontology-intro">
+      <div>
+        <p class="eyebrow">Follow the evidence</p>
+        <h1 id="ontology-title">Map your archive</h1>
+        <p class="lead">From broad topics to the conversations behind them.</p>
+      </div>
+      <span class="ontology-local">Local graph · No model calls</span>
+    </div>
+    <nav id="ontology-breadcrumb" aria-label="Ontology levels"></nav>
+    <div class="ontology-context">
+      <p id="ontology-trail">Your archive</p>
+      <p id="ontology-count"></p>
+    </div>
+    <div class="ontology-legend">
+      <span><span class="tint-key" aria-hidden="true"><i></i><i></i><i></i></span> Fill tint follows hierarchy</span>
+      <span><i class="stroke-key"></i> Retained / cluster</span>
+      <span><i class="stroke-key dashed"></i> Compiled / pattern</span>
+      <span><i class="stroke-key conflict"></i> Conflict</span>
+      <span><i class="stroke-key dotted"></i> Unclustered / prior</span>
+      <span><i class="line-key"></i> Hover link for evidence</span>
+    </div>
+    <p id="ontology-status" role="status">Loading your ontology…</p>
+    <div class="ontology-canvas" id="ontology-canvas">
+      <svg id="ontology-map" role="group" aria-label="Ontology nodes"></svg>
+    </div>
+    <div id="ontology-pagination"></div>
+    <section id="ontology-inspector" hidden aria-label="Selected entity">
+      <button type="button" id="ontology-close" aria-label="Close selected entity">×</button>
+      <p class="ontology-kicker" id="ontology-entity-kind"></p>
+      <h2 id="ontology-entity-title"></h2>
+      <p id="ontology-entity-meta"></p>
+      <nav id="ontology-entity-actions" aria-label="Entity actions"></nav>
+      <p id="ontology-wiki-hook"></p>
+    </section>
+    <footer class="ontology-view-foot">
+      <span id="ontology-dataset-note">Read-only · Stored on this computer</span>
+      <a href="https://github.com/topoteretes/cognee/tree/main/cognee-frontend" rel="noreferrer" target="_blank">View inspired by Cognee ↗</a>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

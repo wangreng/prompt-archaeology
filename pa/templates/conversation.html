@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{conversation.title or 'Conversation'}} · Prompt Archaeology</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head>
 <body>
-<header><a class="brand" href="/">Prompt Archaeology<span class="brand-rule"> / </span><span class="brand-note">A conversation fieldbook</span></a><span class="local">Local graph · Relate</span></header>
-<main class="conversation-reading"><a href="/">← Search archive</a><section class="taskheading"><div><p class="eyebrow">Conversation · {{(conversation.created_at or 'Date unavailable')[:10]}}</p><h1>{{conversation.title or 'Untitled conversation'}}</h1><p>{{"Saved evidence at compilation; the live conversation may have changed." if snapshot else "Your retained prompts, in order."}}</p>{% for task in tasks %}<a href="{{url_for('index',task=task.id)}}#relationship-graph">Explore {{task.label}} →</a>{% endfor %}</div></section>
+{% set active_nav = 'fieldbook' %}{% include '_header.html' %}
+<main class="conversation-reading"><a class="back-link" href="/">← Search archive</a><section class="taskheading"><div><p class="eyebrow">Conversation · {{(conversation.created_at or 'Date unavailable')[:10]}}</p><h1>{{conversation.title or 'Untitled conversation'}}</h1><p>{{"Saved evidence at compilation; the live conversation may have changed." if snapshot else "Your retained prompts, in order."}}</p>{% if tasks %}<div class="task-links">{% for task in tasks %}<a href="{{url_for('index',task=task.id)}}#relationship-graph">Explore {{task.label}} →</a>{% endfor %}</div>{% endif %}</div></section>
 {% for turn in turns %}<article class="conversation {% if turn.id==matched %}is-selected{% endif %}" {% if turn.id==matched %}id="matched-turn"{% endif %}><h2>User turn {{loop.index}}{% if turn.id==matched %} · Search match{% endif %}</h2><div class="prompt-text">{{turn.text}}</div></article>{% endfor %}
-</main></body></html>
+<footer>Prompt Archaeology <span>Retained user prompts · local store</span></footer></main></body></html>
