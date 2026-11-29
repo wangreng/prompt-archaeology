@@ -88,6 +88,11 @@ searchForm?.addEventListener('submit', async event => {
   finally {button.disabled=false;}
 });
 
+document.querySelector('[data-start-search]')?.addEventListener('click',event=>{
+  const input=document.querySelector('#archive-search-input');
+  if(event.currentTarget.dataset.startSearch){input.value=event.currentTarget.dataset.startSearch;searchForm.requestSubmit();}
+  document.querySelector('.archive-search').scrollIntoView({behavior:'smooth',block:'start'});input.focus({preventScroll:true});
+});
 const graphPanel = document.querySelector('#relationship-graph');
 const conversationDetails = new Map();
 function selectConversation(id) {
@@ -191,14 +196,14 @@ if (graphPanel) {
     });
     patterns.forEach(p=>{const {x,y}=patternPoints.get(p.id),g=make('g',{class:'pattern-node'});g.append(make('rect',{x:x-68,y:y-15,width:136,height:30,rx:3}),make('text',{x,y:y+4,'text-anchor':'middle'},p.label));svg.append(g);});
     eras.forEach(e=>{const {x,y}=eraPoints.get(e.id),g=make('g',{class:'era-node'});g.append(make('rect',{x:x-100,y:y-16,width:200,height:36,rx:3}),make('text',{x,y:y-1,'text-anchor':'middle'},e.label.replace('Claude ','')),make('text',{x,y:y+13,'text-anchor':'middle',class:'node-effort'},'inferred from date'));svg.append(g);});
-    status.textContent=`${countLabel(conversations.length,'conversation')} · ${countLabel(historyCount,'retry/revisit link')} · ${countLabel(seen.size,'similar-prompt connection')}. Communities describe connected prompts, not verified shared intent. ${scope.value==='task'?'All conversations in this task.':'Community within the 200 most recent conversations.'}`;
+    status.textContent=`${countLabel(conversations.length,'conversation')} · ${countLabel(historyCount,'retry/revisit link')} · ${countLabel(seen.size,'similar-prompt connection')}. Communities describe connected prompts, not verified shared intent. ${scope.value==='task'?'All conversations in this task.':scope.value==='topic'?'Topic evidence · up to 200 recent matching conversations.':'Community within the 200 most recent conversations.'}`;
     svg.dataset.loaded='true';
   };
   const load=async()=>{
     if(scope.value.startsWith('community-')){render();return;}
     svg.dataset.loaded='false';status.textContent='Loading relationships…';
     try{
-      const response=await fetch(`/api/graph?task=${encodeURIComponent(scope.value==='task'?graphPanel.dataset.task:'')}`);
+      const response=await fetch(`/api/graph?${scope.value==='topic'?'topic':'task'}=${encodeURIComponent(scope.value==='topic'?graphPanel.dataset.topic:scope.value==='task'?graphPanel.dataset.task:'')}`);
       if(!response.ok)throw new Error('Could not load relationships.');
       const data=await response.json();rows=data.rows;document.querySelector('#graph-cypher').textContent=data.cypher;
       dates=[...new Set(rows.filter(r=>r.kind==='conversation').map(r=>r.label.slice(0,10)))].sort();
@@ -212,6 +217,14 @@ if (graphPanel) {
   end.addEventListener('input',()=>{if(+end.value<+start.value)start.value=end.value;render();});
   document.querySelector('#graph-reset').addEventListener('click',()=>{start.value=0;end.value=end.max;render();});
   scope.addEventListener('change',load);
+  for(const button of document.querySelectorAll('[data-investigate-topic]'))button.addEventListener('click',async()=>{
+    graphPanel.dataset.topic=button.dataset.investigateTopic;
+    let option=scope.querySelector('[value="topic"]');
+    if(!option){option=document.createElement('option');option.value='topic';scope.append(option);}
+    option.textContent=`Topic: ${button.dataset.topicLabel}`;scope.value='topic';
+    await load();
+    graphPanel.scrollIntoView({behavior:'smooth',block:'start'});
+  });
   if(!graphPanel.dataset.task){scope.value='all';scope.querySelector('[value="task"]').disabled=true;}
   load();
 }

@@ -20,11 +20,14 @@ def main():
     sub.add_argument('connector', choices=('local-agents','chat-archive'))
     sub.add_argument('--store', default=str(__import__('pathlib').Path.home() / '.local/share/prompt-archaeology/store'))
     sub.add_argument('--watch', action='store_true')
+    sub.add_argument('--dry-run', action='store_true')
     sub = commands.add_parser('import')
     sub.add_argument('platform', choices=('chatgpt','gemini'))
+    sub.add_argument('--dry-run', action='store_true')
     sub.add_argument('files', nargs='+')
     sub.add_argument('--store', required=True)
     sub = commands.add_parser('ingest')
+    sub.add_argument('--dry-run', action='store_true')
     sub.add_argument('files', nargs='+')
     sub.add_argument('--store', required=True)
     sub.add_argument('--limit', type=int)
@@ -44,17 +47,18 @@ def main():
     if args.command == 'import':
         from .connectors.file_importers import import_files, ImportError
         try:
-            print(json.dumps(import_files(args.platform,args.files,args.store)))
+            print(json.dumps(import_files(args.platform,args.files,args.store,dry_run=args.dry_run)))
         except (ImportError,OSError):
             parser.error('File import failed: malformed, unsupported or unreadable export. Check the source format and timestamps.')
         return
     if args.command == 'sync':
+        if args.watch and args.dry_run:parser.error('--dry-run is a one-shot preview; omit --watch')
         if args.connector == 'chat-archive':
             if args.watch:
                 parser.error('--watch is only available for local-agents')
             from .connectors.chat_archive import sync, ArchiveError
             try:
-                print(json.dumps(sync(args.store)))
+                print(json.dumps(sync(args.store,dry_run=args.dry_run)))
             except ArchiveError as error:
                 parser.error(str(error))
         else:
@@ -65,7 +69,7 @@ def main():
                 except KeyboardInterrupt:
                     pass
             else:
-                print(json.dumps(sync(args.store)))
+                print(json.dumps(sync(args.store,dry_run=args.dry_run)))
         return
     if args.command == 'enrich':
         if not 1 <= args.workers <= 32:
@@ -93,6 +97,11 @@ def main():
             parser.error('--limit must be positive')
         if not 1 <= args.workers <= 32:
             parser.error('--workers must be between 1 and 32')
+        if args.dry_run:
+            from .preview import normalized
+            from .ingest import read_conversations
+            print(json.dumps(normalized(read_conversations(args.files,args.since,args.limit),args.store,args.offline)))
+            return
         from .ingest import ingest
         try:
             print(json.dumps(ingest(args.files,args.store,args.since,args.limit,args.offline,args.workers)))

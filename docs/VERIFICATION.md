@@ -268,3 +268,23 @@ locally; screenshots remain outside the checkout. No LLM calls or keys.
 M12 label follow-up excludes generic task scaffolding (for example,
 "determine whether") before phrase ranking; a repeated database-indexing
 fixture verifies that the topic wins. Video v2 final recording is held for M13.
+
+## M14 — preview and first useful actions
+
+- README reduced to 213 lines; four embedded Cypher examples executed against the
+  synthetic demo (4 / 59 / 14 / 4 rows). Relative documentation links checked.
+- Preview tests cover local-agent new files, incomplete tails and rewritten files;
+  metadata-only archive revisions; Gemini unchanged imports; ChatGPT ZIP/error
+  handling; Claude CLI duplicate/update handling; and authenticated browser preview.
+  Snapshots assert unchanged file bytes and modification times, including checkpoints;
+  missing destinations remain absent. No provider or live archive credentials used.
+- `scripts/browser_m14.py` verifies all three starter actions, both profile topic
+  actions and exact rendered graph membership, desktop/mobile overflow and console
+  errors. Existing M13b browser acceptance also passes.
+- Inspected `/tmp/m14-top.png`, `/tmp/m14-search.png`, `/tmp/m14-investigate.png`,
+  and `/tmp/m14-mobile.png`. Desktop is 1440×1000; mobile is 390×844. Controls remain
+  understated; topic scope is named explicitly rather than conflating topics with
+  verified tasks or similarity communities.
+- Full suite: 128 Python tests; extension parser checks and privacy scan pass.
+  Preview reports source files for agent logs and conversations for other sources.
+  Browser preview is a receiver endpoint; normal extension capture still imports.

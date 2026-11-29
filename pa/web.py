@@ -65,6 +65,7 @@ def create_app(store):
         return render_template('index.html',tasks=tasks,task=task,recurring=recurring,unmatched=unmatched,
             conversations=conversations,by_id=by_id,primary=primary,secondary=secondary,retries=selected_retries,
             profile=profile,counts=counts,stale=stale,total=total,
+            start_retry=retries[0] if retries else None,start_revisit=revisits[0] if revisits else None,
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
             queries={name:query_text(name) for name in NAMES})
 
@@ -82,9 +83,15 @@ def create_app(store):
     @app.get('/api/graph')
     def graph():
         task=request.args.get('task','')
+        topic=request.args.get('topic','')
+        if task and topic: abort(400)
         with Store(store,read_only=True) as db:
             if task and not db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.id AS id',{'id':task}): abort(404)
-            ids = db.execute('MATCH(c:Conversation) WHERE $task="" OR EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent {id:$task}) } RETURN c.id AS id ORDER BY c.created_at DESC,c.id' + ('' if task else ' LIMIT 200'), {'task':task})
+            if topic:
+                if not db.execute('MATCH(t:Topic {id:$id}) RETURN t.id AS id',{'id':topic}): abort(404)
+                ids=db.execute('MATCH(c:Conversation) WHERE EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent)-[:IN_TOPIC]->(:Topic {id:$topic}) } OR ($topic="topic-unclustered" AND NOT EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent) }) RETURN c.id AS id ORDER BY c.created_at DESC,c.id LIMIT 200',{'topic':topic})
+            else:
+                ids = db.execute('MATCH(c:Conversation) WHERE $task="" OR EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent {id:$task}) } RETURN c.id AS id ORDER BY c.created_at DESC,c.id' + ('' if task else ' LIMIT 200'), {'task':task})
             cypher=files('pa').joinpath('queries','graph.cypher').read_text()
             rows=db.execute(cypher,{'ids':[r['id'] for r in ids]})
         return jsonify({'rows':rows,'cypher':cypher,'limit':None if task else 200})

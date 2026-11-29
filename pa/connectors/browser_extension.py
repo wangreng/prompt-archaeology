@@ -67,6 +67,14 @@ def register(app,store):
             raw['updated_at']=updated.isoformat();raw['platform']=platform
         except (KeyError,TypeError,ValueError,AssertionError,AttributeError):
             return jsonify(error='Invalid normalized conversation.'),400
+        if request.args.get('dry_run')=='1':
+            from ..preview import counts
+            path=Path(str(store)+'.browser-sync')/'revisions.json'
+            state=json.loads(path.read_text()) if path.exists() else {}
+            result=counts();result['found']=1
+            result['new' if raw['uuid'] not in state else 'skipped' if parse_date(state[raw['uuid']])>=updated else 'updated']=1
+            result['message']='Nothing written yet — send again without dry_run=1 to import.'
+            return jsonify(result)
         directory=Path(str(store)+'.browser-sync');directory.mkdir(parents=True,exist_ok=True,mode=0o700);directory.chmod(0o700)
         with (directory/'lock').open('a') as lock:
             os.chmod(lock.name,0o600);fcntl.flock(lock,fcntl.LOCK_EX)
