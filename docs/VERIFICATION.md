@@ -290,3 +290,30 @@ fixture verifies that the topic wins. Video v2 final recording is held for M13.
   Browser preview is a receiver endpoint; normal extension capture still imports.
 - Legacy M12 direct conversation/topic links remain readable by Investigate;
   a regression test verifies membership and unchanged store bytes/timestamps.
+
+## M15 — compiled self-wiki
+
+- 134 Python tests pass; extension parser checks and public-tree/demo privacy scan
+  pass. New tests prove distinct evidence counts, the three-conversation habit gate,
+  ties and half-year thresholds, same-period source conflicts, supersession,
+  append-preserved statements, deterministic reruns, and read-only HTTP behavior.
+- `/wiki` and `/api/wiki` query compiled Fact/WikiPage nodes. Homepage profile reads
+  the WikiPage snapshot even when the upstream Profile payload is unavailable.
+  Existing archive hybrid recall remains separate and unchanged.
+- Chrome acceptance in `scripts/browser_m15.py` follows page navigation, searches
+  facts, expands provenance into a real conversation, inspects conflicting sources
+  side by side, and checks dated/struck supersession and mobile overflow. Screenshots
+  inspected: `/tmp/m15-{profile,conflict,evidence,history,search,mobile}.png`.
+- A clean local clone installed with `uv sync --frozen`; its own `./demo.sh --port
+  8138` served the compiled wiki and both lifecycle examples. `pa compile` reran
+  without changing aggregate counts. The demo builder also completed independently
+  using authored annotations and cached local embeddings, with no provider calls.
+- Fact totals depend on prior compilation history: a rebuilt demo also retains
+  observations compiled during earlier ingestion stages. The committed fixture
+  contains the final source annotations and a complete provenance graph.
+- The authorized private store was backed up outside the checkout and compiled;
+  only aggregate facts/superseded/conflicts were printed to stdout. No private
+  facts, excerpts or screenshots were copied into the repository.
+- Reference read: Anthropic's knowledge-wiki README. Original deterministic compiler
+  code adopts its provenance, conflict-retention and read-only retrieval pattern;
+  no Managed Agents or provider credentials are used.
