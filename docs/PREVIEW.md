@@ -40,3 +40,8 @@ for clients that explicitly request it. There is no polling browser `pa sync` mo
 
 A preview does not prove that a later import will succeed: source changes,
 malformed agent lines, embedding availability and write failures remain possible.
+
+Claude online preview counts source changes only, not enrichment work. Provider,
+model or analysis-version changes may cause reanalysis even for skipped records.
+The JSON output states this explicitly when `--offline` is absent; preview does
+not inspect credentials or estimate provider requests.

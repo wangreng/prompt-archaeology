@@ -137,3 +137,10 @@ def test_topic_graph_reads_legacy_profile_links(tmp_path):
     response=create_app(store).test_client().get('/api/graph',query_string={'topic':topic})
     assert {r['id'] for r in response.json['rows'] if r['kind']=='conversation'}==expected
     assert snapshot(tmp_path)==before
+
+
+def test_online_preview_discloses_unestimated_analysis(tmp_path):
+    from pa.preview import normalized
+    result=normalized([],tmp_path/'absent',offline=False)
+    assert result['found']==0 and 'even skipped records' in result['analysis']
+    assert not (tmp_path/'absent').exists()

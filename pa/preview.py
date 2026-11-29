@@ -18,6 +18,8 @@ def existing_store(store):
 
 def normalized(rows,store,offline=True):
     result=counts()
+    if not offline:
+        result['analysis']='Not previewed: online enrichment may reanalyze even skipped records after provider, model or analysis-version changes. Counts cover source records only.'
     with existing_store(store) as db:
         existing={r['id']:r['fingerprint'] for r in db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.fingerprint AS fingerprint')} if db else {}
     seen=set()
