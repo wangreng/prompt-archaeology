@@ -237,3 +237,42 @@ and [Ontology Graph Spec](https://neo4j.com/docs/ontology-graph-spec/) inform th
 inspired compile-once/read-only retrieval, fact provenance, retained conflicts and
 supersession. This implementation is deterministic Relate code; no agent service
 or source code from that example is used.
+
+### Personal bench
+
+So you can finally answer: did the model get better, or did you?
+
+`pa bench mine --store STORE --dry-run` ranks local agent sessions using retry,
+correction, repository, commit, test and scope evidence. Omit `--dry-run` to store
+`BenchTask` nodes. Then `pa bench export --all --store STORE --out ~/pa-private/bench`
+(or pass a task id) creates private exports. No LLM or API key is used.
+
+Exports include current [Harbor task format](https://docs.harborframework.com/tasks/overview)
+(schema 1.4) and legacy [Terminal-Bench](https://github.com/laude-institute/terminal-bench)
+files. Only the base commit snapshot enters the image; tests and the final-diff
+oracle stay outside it. Run `python3 TASK/validate.py` to check that the empty
+solution fails and the oracle passes locally. Inspect exported code before running
+it. Docker dependency completeness still needs a container run on a Docker host.
+
+Candidates without a local repository and bounded before/after commits export as
+**review bundles**, not fabricated runnable tasks. Recovery is a ranking signal,
+not a claim of success. The initial ask is cleaned and secret-redacted; correction
+context stays in `tests/hidden_requirements.json`. Exact changed-file assertions
+are a starting verifier: review them for alternative valid solutions and convert
+prose requirements into behavioral tests. Matched successful plain pytest/npm test
+commands are replayed; other shell commands are deliberately not executed.
+Snapshots containing detected credentials, symlinks, binaries or oversized files
+are refused. Keep exports private: redaction is not anonymization.
+
+```cypher
+MATCH (b:BenchTask)-[:DERIVED_FROM]->(s:Session),
+      (b)-[:IN_PROJECT]->(p:Project)
+RETURN b.title, b.status, b.base_commit, s.id, p.path
+ORDER BY b.title
+```
+
+The fully synthetic task in `examples/bench/bench-02cfcc272cdc7c91` runs in CI
+without Docker. Rebuild with `uv run python examples/bench/build.py --out DIR`.
+Inspired by James Zhu's [benchmark-building guide](https://x.com/JamesZhu1102/status/2126350662892138733):
+find a valuable failure in your own trajectory, restore its starting context,
+and validate both the verifier and a reference solution.

@@ -262,6 +262,28 @@ nodes:
         type: UNIQUE
         properties:
         - id
+  BenchTask:
+    label: BenchTask
+    properties:
+      id:
+        type: STRING
+      title:
+        type: STRING
+      difficulty:
+        type: STRING
+      category:
+        type: STRING
+      status:
+        type: STRING
+      repo:
+        type: STRING
+      base_commit:
+        type: STRING
+    constraints:
+      benchtask_key:
+        type: UNIQUE
+        properties:
+        - id
 relationships:
   CONTAINS:
     type: CONTAINS
@@ -425,3 +447,21 @@ relationships:
       node: Fact
     to:
       node: WikiEvidence
+  DERIVED_FROM:
+    type: DERIVED_FROM
+    from:
+      node: BenchTask
+    to:
+      node: Session
+  BASELINE_MODEL:
+    type: BASELINE_MODEL
+    from:
+      node: BenchTask
+    to:
+      node: Model
+  BENCH_IN_PROJECT:
+    type: IN_PROJECT
+    from:
+      node: BenchTask
+    to:
+      node: Project

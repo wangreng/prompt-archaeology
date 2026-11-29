@@ -23,6 +23,7 @@
 <section class="archive-search" aria-labelledby="search-title"><h2 id="search-title">Find a conversation</h2><p>Search what you wrote, by words and meaning. Everything stays local.</p><form id="archive-search-form"><label class="sr-only" for="archive-search-input">Search your conversations</label><input id="archive-search-input" type="search" maxlength="500" placeholder="Try “checkout API errors”" required><button type="submit">Search archive</button></form><p id="search-status" role="status"></p><ol id="search-results"></ol></section>
 <section class="wiki-invitation"><div><h2>Your self-wiki, compiled from your chats.</h2><p>Habits, topics and changes over time. Every fact links to its evidence.</p></div><a href="{{url_for('wiki')}}">Your wiki →</a></section>
 {% include 'profile.html' %}
+{% include 'bench.html' %}
 {% if stale %}<p class="caveat">This store needs a local relationship migration. Stop this server and run <code>pa refresh --store DIR</code>. No provider or key is needed.</p>{% endif %}
 {% if task %}
 <section class="taskheading"><div><p class="eyebrow">01 / RETRIED_AS · Broke → re-asked → cost down</p><h2>{{task.label}}</h2><p>Strongest finding: reopening a fresh chat after one breaks down — and where back-and-forth went down.</p><p>{{task.count|quantity('conversation')}} · {{task.first[:10]}} to {{task.last[:10]}}</p></div><a class="graph-jump" href="#relationship-graph">Explore relationships ↓</a></section>

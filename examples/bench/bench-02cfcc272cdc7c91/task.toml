@@ -1,0 +1,10 @@
+schema_version = "1.4"
+[task]
+name = "personal/bench-02cfcc272cdc7c91"
+[metadata]
+category = "software-engineering"
+difficulty = "hard"
+[agent]
+timeout_sec = 900
+[verifier]
+timeout_sec = 180

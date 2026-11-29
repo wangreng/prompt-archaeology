@@ -1,0 +1,5 @@
+**
+!Dockerfile
+!environment/
+!environment/repo/
+!environment/repo/**
