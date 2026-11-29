@@ -389,6 +389,38 @@ fallback for historical backfill. Only textual messages are captured; attachment
 binaries, hidden reasoning and tool outputs are excluded. Initial local embedding
 weights may download. No LLM provider is used by capture or local ingestion.
 
+### File fallbacks
+
+Import historical exports locally, without a provider key or LLM call:
+
+    .venv/bin/pa import chatgpt conversations.json --store "$HOME/pa-private/file-store"
+    .venv/bin/pa import chatgpt export.zip --store "$HOME/pa-private/file-store"
+    .venv/bin/pa import gemini takeout.zip --store "$HOME/pa-private/file-store"
+
+Gemini also accepts MyActivity JSON, a conversations wrapper, or an extracted
+Takeout directory. Claude exports continue to use pa ingest FILE --store DIR
+--offline. Local FastEmbed weights may download on the first import.
+
+ChatGPT follows only the active message branch and retains its model_slug.
+Ambiguous branches and missing source timestamps stop the import. Text is
+preserved; attachment binaries, system/tool messages and hidden reasoning are
+excluded. Conversation IDs are namespaced by platform.
+
+JSON is streamed one conversation at a time; Gemini activity is grouped and
+sorted in a temporary on-disk database across all matching archive parts. ZIPs
+are read without extraction. Private temporary files are removed after success
+or failure. The entire export is normalized before graph ingestion starts;
+malformed exports therefore cannot partially import. A later graph failure may
+leave completed conversations; rerunning uses stable IDs to update them.
+
+Takeout often contains prompts without answers or thread IDs. Counts report
+missing responses and duplicate activity records. Explicit thread IDs group
+records chronologically; records without IDs stay separate with stable hashes.
+Metadata is never treated as an answer. Unknown Gemini models remain unknown,
+without inferred Claude eras. Existing graph imports retain only user turns,
+consistent with the Claude pipeline. Synthetic fixtures cover both formats;
+real ChatGPT and Gemini exports have not been validated on this machine.
+
 ## Credits
 
 The Chat Archive connector is an independently written client of the owner's
@@ -401,3 +433,7 @@ Browser API and parsing adaptations credit MIT projects
 [chatgpt-exporter](https://github.com/pionxzh/chatgpt-exporter), and
 [AI-Exporter](https://github.com/sisodiabhumca/AI-Exporter). Their copyright
 notices, full licenses and source revisions are in THIRD_PARTY_NOTICES.md.
+
+Offline parsing adaptations credit [convoviz](https://github.com/mohamed-chs/convoviz)
+and [gemini-chat-exporter](https://github.com/davidmalko87/gemini-chat-exporter).
+Full MIT licenses and source revisions are in THIRD_PARTY_NOTICES.md.
