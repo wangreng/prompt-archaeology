@@ -9,6 +9,26 @@ simple, explainable signals about what changed.
 Everything is stored locally. Viewing the included synthetic demo needs **zero API
 keys**, no database service, and no embedding-model download.
 
+![Before-and-after comparison of a recurring synthetic task](docs/img/compare.png)
+
+![Relate graph connecting conversations and prompt patterns](docs/img/graph.png)
+
+## What it finds
+
+- **Model got better:** similar requests across different models or inferred eras,
+  with fewer turns and no increase in corrections.
+- **You got better:** changed prompt text and structure within the same model or
+  inferred era, with fewer corrections.
+- **Restarted chat:** the same intent re-asked within 24 hours after a long or
+  correction-heavy chat. This takes precedence over apparent improvement.
+- **Inconclusive:** the evidence does not distinguish model changes from prompting
+  changes, or neither improvement signal applies.
+
+These are signals, not causal findings or quality scores. The Claude exports used
+here contain no model IDs: real-data model labels are **release eras inferred from
+conversation dates**, not recovered model identities. The demo uses explicitly
+synthetic model labels and authored histories.
+
 ## Run the demo
 
 Clone this repository, enter its directory, then run:
@@ -48,15 +68,15 @@ these relationships from Relate; nothing is inferred from the visible timeline.
 
 Export your Claude data and keep `conversations.json` **outside this checkout**.
 Do not place real data, private stores, extraction caches, or keys under `demo/`.
-Stop a server using the same store before importing.
+Stop a server using the same store before importing. For online ingestion,
+**bring your own OpenAI-compatible key**.
 
 ```sh
 # The demo launcher installed this CLI into .venv.
-export PA_LLM_BASE_URL=https://api.deepseek.com
-export PA_LLM_MODEL=deepseek-chat
-export PA_LLM_KEY_FILE="$HOME/secrets/deepseek.key"
-# Put only your provider key in that private file; restrict it to your user.
-chmod 600 "$PA_LLM_KEY_FILE"
+export PA_LLM_BASE_URL=https://api.your-provider.example/v1
+export PA_LLM_MODEL="your-model-name"
+export PA_LLM_API_KEY="your-provider-key"
+# Replace the placeholders with your provider settings.
 
 .venv/bin/pa ingest "$HOME/exports/conversations.json" \
   --store "$HOME/pa-private/store" --limit 300
@@ -68,11 +88,16 @@ chmod 600 "$PA_LLM_KEY_FILE"
 .venv/bin/pa serve --store "$HOME/pa-private/store"
 ```
 
-`PA_LLM_API_KEY` is also accepted and takes precedence over the key file. Change
-`PA_LLM_BASE_URL` and `PA_LLM_MODEL` for another OpenAI-compatible Chat Completions
-provider supporting JSON mode. The default is **DeepSeek / deepseek-chat**; the
-fallback key-file location is `~/secrets/deepseek.key`. Keys are read at runtime,
-never stored in the graph or extraction cache.
+Credentials come only from `PA_LLM_API_KEY` or an explicit `PA_LLM_KEY_FILE` you
+set to a file you choose. The environment key takes precedence; blank values do
+not count as a key. There is **no default key-file path** or automatic credential
+discovery. Missing credentials fail immediately with a suggestion to use
+`--offline`; offline mode never reads credential files.
+
+`PA_LLM_BASE_URL` and `PA_LLM_MODEL` select any OpenAI-compatible Chat Completions
+provider supporting JSON mode. If omitted, the endpoint/model defaults remain
+DeepSeek / deepseek-chat; they supply no credentials. Keys are read only at runtime
+and never stored in the graph or extraction cache.
 
 **What leaves your machine during ingestion:** baseline extraction sends the title,
 up to 6,000 initial-prompt characters and eight 400-character follow-ups. The verified
@@ -225,7 +250,8 @@ parameterized Cypher; graph traversal and aggregation; explicit transactions;
 property indexes; vector properties, a vector index, and exact nearest-neighbour
 retrieval. No Neo4j server or cloud service is required.
 
-**AI tools:** Codex CLI implemented and verified the application.
+**AI tools:** See [AI tools and provenance](docs/AI_TOOLS.md) for the build,
+coordination, and review tools. Codex CLI implemented and verified the application.
 Antigravity/Gemini supplied the synthetic generator and fixture; its privacy and
 signal checks were repaired before publication. DeepSeek extracted task categories
 and summaries and labeled multilingual turns during private ingestion.

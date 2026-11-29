@@ -24,7 +24,7 @@ def main():
             continue
         if path.suffix=='.parquet' and path.is_relative_to('demo/store'):
             continue  # Read actual graph strings below, not compressed random bytes.
-        if path.suffix=='.png' and path.is_relative_to('docs/screenshots'):
+        if path.suffix=='.png' and (path.is_relative_to('docs/screenshots') or path in {Path('docs/img/compare.png'),Path('docs/img/graph.png')}):
             continue  # Captured from the same verified synthetic graph.
         try:
             data=path.read_text(encoding='utf-8')

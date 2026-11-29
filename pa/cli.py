@@ -1,6 +1,7 @@
 import argparse
 import json
 from .store import Store
+from .ingest import CredentialError
 
 
 def main():
@@ -31,7 +32,10 @@ def main():
         if not 1 <= args.workers <= 32:
             parser.error('--workers must be between 1 and 32')
         from .enrich import enrich
-        print(json.dumps(enrich(args.store,args.workers,args.threshold)))
+        try:
+            print(json.dumps(enrich(args.store,args.workers,args.threshold)))
+        except CredentialError as error:
+            parser.error(str(error))
         return
     if args.command == 'query':
         from .query import run_query
@@ -44,7 +48,10 @@ def main():
         if not 1 <= args.workers <= 32:
             parser.error('--workers must be between 1 and 32')
         from .ingest import ingest
-        print(json.dumps(ingest(args.files,args.store,args.since,args.limit,args.offline,args.workers)))
+        try:
+            print(json.dumps(ingest(args.files,args.store,args.since,args.limit,args.offline,args.workers)))
+        except CredentialError as error:
+            parser.error(str(error))
         return
     if args.command == 'refresh':
         from .ingest import rebuild_edges

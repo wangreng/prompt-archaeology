@@ -164,8 +164,28 @@ def classify_pair(old, new, similarity):
     return 'inconclusive'
 
 
+class CredentialError(ValueError):
+    """Missing or unreadable explicitly configured provider credentials."""
+
+
+def provider_key(offline=False):
+    if offline:
+        return None
+    key=(os.getenv('PA_LLM_API_KEY') or '').strip()
+    keyfile=(os.getenv('PA_LLM_KEY_FILE') or '').strip()
+    if not key and keyfile:
+        try:
+            key=Path(keyfile).expanduser().read_text().strip()
+        except (OSError,UnicodeError):
+            raise CredentialError('Cannot read PA_LLM_KEY_FILE. Set PA_LLM_API_KEY or an explicit readable PA_LLM_KEY_FILE; use --offline for title-based extraction.') from None
+    if not key:
+        raise CredentialError('No LLM key configured. Set PA_LLM_API_KEY or an explicit PA_LLM_KEY_FILE; use --offline for title-based extraction.')
+    return key
+
+
 class Extractor:
     def __init__(self, store, offline=False):
+        self.key = provider_key(offline)
         root = Path(str(store) + '.pa-cache')
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
         root.chmod(0o700)
@@ -177,12 +197,6 @@ class Extractor:
         self.offline = offline
         self.base = os.getenv('PA_LLM_BASE_URL', 'https://api.deepseek.com').rstrip('/')
         self.model = os.getenv('PA_LLM_MODEL', 'deepseek-chat')
-        self.key = os.getenv('PA_LLM_API_KEY')
-        keyfile = Path(os.getenv('PA_LLM_KEY_FILE', '~/secrets/deepseek.key')).expanduser()
-        if not self.key and keyfile.exists() and not offline:
-            self.key = keyfile.read_text().strip()
-        if not offline and not self.key:
-            raise ValueError('Set PA_LLM_API_KEY or PA_LLM_KEY_FILE; use --offline for deterministic title-based extraction.')
 
     def save(self, path, result):
         # Unique, private temporary files make identical concurrent payloads safe.
@@ -281,9 +295,9 @@ def rebuild_edges(db, transaction=True):
 
 def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embedder=None):
     target = Path(store).expanduser().resolve()
+    extractor = Extractor(target, offline)
     target.mkdir(parents=True, exist_ok=True, mode=0o700)
     target.chmod(0o700)
-    extractor = Extractor(target, offline)
     if embedder is None:
         from fastembed import TextEmbedding
         embedder = TextEmbedding(EMBED_MODEL, threads=2)
