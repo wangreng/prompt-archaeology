@@ -2,7 +2,7 @@
 'use strict';
 const shell=document.querySelector('.ontology-shell');if(!shell)return;
 const $=s=>document.querySelector(s),svg=$('#ontology-map'),canvas=$('#ontology-canvas');
-const ns='http://www.w3.org/2000/svg',levels=['domains','subdomains','types','entities'],names=['DOMAINS','SUB-DOMAINS','TYPES','ENTITIES'];
+const ns='http://www.w3.org/2000/svg',levels=['domains','subdomains','types','entities'],names=['Domains','Sub-domains','Types','Entities'];
 let state={level:'domains',id:'',offset:0},current=null,controller=null,requestId=0,searchController=null,searchId=0;
 const params=new URLSearchParams(location.search);
 const make=(tag,attrs={},text)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;};
