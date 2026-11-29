@@ -13,3 +13,5 @@ store/
 !demo/store/
 !demo/store/**
 *.log
+
+*.pa-cache/

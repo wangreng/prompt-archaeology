@@ -22,6 +22,43 @@ early milestones verify the runnable skeleton, not completed product behavior.
 
 ## Privacy
 
-Private exports and all derived data stay outside this checkout. Cache files live
-inside the selected store directory. Only generated, English synthetic material
+Private exports and all derived data stay outside this checkout. Cache files live beside
+the selected store directory. Only generated, English synthetic material
 may enter demo/. The private report is written outside the repository.
+
+## M2: evidence and import rules
+
+The supplied exports omit model identifiers. Do not invent model versions from
+calendar dates or assistant prose. Store `unknown`; attribution stays inconclusive.
+Turns mean nonempty user messages, not all messages. Correction detection is a
+conservative English-prefix heuristic and undercounts other languages and implicit
+corrections. Patterns describe initial prompt structure, plus a correction-loop flag.
+A changed correction-loop flag alone is not evidence of a changed prompting strategy.
+
+DeepSeek extracts an English task category and first-prompt summary. Only the first
+6,000 prompt characters and up to eight 400-character follow-ups are sent. Local
+MiniLM embeds task labels and user prompts (input capped at 8,000 characters before
+the model's token truncation). This English model has weaker multilingual recall.
+Exact task labels merge; nearby task label vectors merge at rebounded cosine >= .94.
+Relate vector retrieval writes up to three SIMILAR_TO edges per initial prompt.
+EVOLVED_FROM links adjacent conversations in chronological order, newer to older.
+
+Model attribution requires known different models, prompt cosine >= .92, fewer
+user turns and no increase in corrections. User attribution requires the same known
+model, changed initial structure and fewer corrections. Other cases are inconclusive.
+These rules describe signals, never causal proof or measured output quality.
+
+Extraction caches live in `<store>.pa-cache/`, outside the Relate directory: the
+engine refuses a nonempty uninitialized store. A content/config hash caches results;
+conversation fingerprints skip unchanged records. Import uses bounded batches and
+one JSON conversation in memory per stream step, not a whole export. Reimports
+replace changed conversations transactionally and rebuild chronological edges.
+The Python wheel requires DB-API transactions (`autocommit=False`, `commit()`),
+although the installed top-level skill shows a nonworking `execute('BEGIN')` example.
+
+An initial synthetic run fragmented common task families because extraction labels
+included details such as SQL dialects and React component types. Transparent aliases
+now normalize nine common families before vector clustering; all other categories
+keep their extracted labels. Existing labels are consolidated on rerun. This groups
+similar kinds of work, not necessarily identical tasks; the UI exposes the actual
+prompts and retains conservative attribution thresholds.
