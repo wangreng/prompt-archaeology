@@ -1,14 +1,15 @@
 # Prompt Archaeology
 
-**Turn your AI chat history into a graph you can query — and see what you dig up.**
+**Know your chats, know yourself. Your AI chat history, as a graph you can query.**
 
-Your past conversations hold recurring questions, correction loops and fresh
-attempts. Load a Claude export into a local [Relate](https://relatedb.ai) graph
-and explore what connects them.
+Your chat history can reveal your own habits: the questions you return to, the
+corrections you repeat, and when you reopen a fresh chat after one breaks down.
+Load a Claude export into a local [Relate](https://relatedb.ai) graph to inspect
+those patterns and how your back-and-forth changes.
 
 ## Strongest finding
 
-**When a chat breaks down, a fresh re-ask cuts the back-and-forth.**
+**You reopen a fresh chat when one breaks down. In some pairs, back-and-forth went down.**
 
 The demo makes this observed pattern concrete: **19 user turns / 6 corrections →
 a fresh conversation 25 minutes after last activity → 1 turn / 0 corrections**.

@@ -193,3 +193,14 @@ line for each point adjacent to another on the same date. The browser regression
 failed against M8's time-only labels, then passed after the template fix, including
 the unique-date case and visibility of the 2024–2026 span. All 52 tests and privacy
 scan pass. Retaken /tmp/m8-top.png (1440×1000) was inspected and copied to docs/img.
+
+## M9 verification
+
+The page and README use “Know your chats, know yourself” with the queryable-history
+subline and habits framing. Existing graph, layout, data and queries are unchanged;
+the existing intro text element now sits under the H1. Reduced back-and-forth is
+not presented as answer quality or causation, and eras remain inferred.
+52 tests, privacy scan and the full headless browser flow pass, including timeline
+dates/times, controls, linked selection and queries. /tmp/m9-top.png was captured at
+1440×1000, visually inspected and copied to docs/img/compare.png.
+No provider calls or credential access were used.
