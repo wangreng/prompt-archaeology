@@ -1,6 +1,6 @@
 from pathlib import Path
 from importlib.resources import files
-from flask import Flask, abort, jsonify, render_template, request
+from flask import redirect, Flask, abort, jsonify, render_template, request
 from .store import Store
 from .query import NAMES, query_text, run_query
 from .profile import profile_view
@@ -36,6 +36,14 @@ def create_app(store):
         response.headers['X-Content-Type-Options']='nosniff'
         response.headers['Content-Security-Policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
         return response
+
+    @app.get('/profile')
+    def profile_page():
+        return redirect('/#your-profile')
+
+    @app.get('/bench')
+    def bench_page():
+        return redirect('/#bench-title')
 
     @app.get('/')
     def index():

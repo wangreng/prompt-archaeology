@@ -1,0 +1,8 @@
+<header class="site-header">
+<a class="brand" href="/">Prompt Archaeology<span class="brand-rule"> / </span><span class="brand-note">A conversation fieldbook</span></a>
+<nav class="site-nav" aria-label="Main navigation">
+{% for href, label in [('/', 'Fieldbook'), ('/ontology', 'Ontology'), ('/wiki', 'Wiki'), ('/bench', 'Bench'), ('/profile', 'Profile')] %}
+<a href="{{href}}"{% if request.path == href %} aria-current="page"{% endif %}>{{label}}</a>
+{% endfor %}
+</nav>
+</header>

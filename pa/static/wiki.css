@@ -1,4 +1,47 @@
-.wiki-workspace main{max-width:1200px}.wiki-workspace aside h2{margin-bottom:22px}.wiki-workspace aside nav h3{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:#657068;margin:22px 0 8px}.wiki-workspace .taskrow{padding:9px 10px;font-size:12px}.wiki-list{margin-top:22px}.wiki-row{padding:16px 0;border-top:1px solid #dce0d9;font-size:14px;line-height:1.75;overflow-wrap:anywhere}.wiki-line{font-size:15px}.wiki-period{font-size:12px;color:#657068;font-variant-numeric:tabular-nums}.wiki-history{font-size:12px;color:#747d74;margin-top:5px}.wiki-history-label{font-size:11px;margin-right:8px}.wiki-superseded .wiki-statement{text-decoration:line-through;color:#747d74}.wiki-separator{margin:0 5px}.wiki-source{display:block;font-size:10px;color:#657068;line-height:1.4}.wiki-evidence{display:inline;margin:0 0 0 4px;font-size:10px;vertical-align:super}.wiki-evidence summary{display:inline;list-style:none;color:#315e49;text-decoration:none;cursor:pointer;padding:3px 2px}.wiki-evidence summary::-webkit-details-marker{display:none}.wiki-evidence summary:hover{text-decoration:underline}.wiki-evidence[open]{vertical-align:baseline}.wiki-evidence ul{font-size:12px;line-height:1.8;margin:8px 0 10px;padding-left:20px;vertical-align:baseline}.wiki-conflict{display:flex;gap:12px;align-items:flex-start;border:0;border-left:2px solid #9a7951;padding:8px 0 8px 12px;margin:10px 0 0;background:transparent}.wiki-conflict .wiki-tag{font-size:10px;color:#7d694f;line-height:1.5;margin-top:3px}.wiki-conflict-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;flex:1;min-width:0;font-size:13px}.wiki-conflict-pair>div+div{border-left:1px solid #dce0d9;padding-left:18px}.wiki-by-source{margin-top:7px;font-size:12px;color:#657068}.wiki-by-source>summary{cursor:pointer;font-size:11px;width:fit-content}.wiki-by-source>div{padding:6px 0 0 12px}.wiki-by-source>div>div{padding:4px 0}.wiki-workspace summary:focus-visible{outline:2px solid #315e49;outline-offset:3px}@media(max-width:700px){.wiki-workspace aside nav h3{width:100%;margin:12px 0 4px}.wiki-conflict-pair{grid-template-columns:1fr;gap:10px}.wiki-conflict-pair>div+div{border-left:0;border-top:1px solid #dce0d9;padding:8px 0 0}.wiki-conflict{gap:8px}.wiki-line{font-size:14px}.wiki-row{padding:14px 0}.wiki-history .wiki-observation{display:inline}.wiki-workspace aside{padding-bottom:14px}}
+.wiki-workspace main{max-width:1200px}
+.wiki-workspace aside h2{margin-bottom:var(--space-5)}
+.wiki-workspace aside nav h3{font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:var(--space-5) 0 var(--space-2)}
+.wiki-workspace .taskrow{padding:var(--space-2) var(--space-2);font-size:var(--text-sm)}
+.wiki-list{margin-top:var(--space-5)}
+.wiki-row{padding:var(--space-4) 0;border-top:1px solid var(--line);font-size:var(--text-base);line-height:1.75;overflow-wrap:anywhere}
+.wiki-line{font-size:var(--text-base)}
+.wiki-period{font-size:var(--text-sm);color:var(--muted);font-variant-numeric:tabular-nums}
+.wiki-history{font-size:var(--text-sm);color:var(--muted);margin-top:var(--space-1)}
+.wiki-history-label{font-size:var(--text-xs);margin-right:var(--space-2)}
+.wiki-superseded .wiki-statement{text-decoration:line-through;color:var(--muted)}
+.wiki-separator{margin:0 var(--space-1)}
+.wiki-source{display:block;font-size:var(--text-xs);color:var(--muted);line-height:1.4}
+.wiki-evidence{display:inline;margin:0 0 0 var(--space-1);font-size:var(--text-xs);vertical-align:super}
+.wiki-evidence summary{display:inline;list-style:none;color:var(--accent);text-decoration:none;cursor:pointer;padding:var(--space-half) var(--space-half)}
+.wiki-evidence summary::-webkit-details-marker{display:none}
+.wiki-evidence summary:hover{text-decoration:underline}
+.wiki-evidence[open]{vertical-align:baseline}
+.wiki-evidence ul{font-size:var(--text-sm);line-height:1.8;margin:var(--space-2) 0 var(--space-2);padding-left:var(--space-5);vertical-align:baseline}
+.wiki-conflict{display:flex;gap:var(--space-3);align-items:flex-start;border:0;border-left:2px solid var(--warning);padding:var(--space-2) 0 var(--space-2) var(--space-3);margin:var(--space-2) 0 0;background:transparent}
+.wiki-conflict .wiki-tag{font-size:var(--text-xs);color:var(--warning);line-height:1.5;margin-top:var(--space-half)}
+.wiki-conflict-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2) var(--space-6);flex:1;min-width:0;font-size:var(--text-label)}
+.wiki-conflict-pair>div+div{border-left:1px solid var(--line);padding-left:var(--space-4)}
+.wiki-by-source{margin-top:var(--space-2);font-size:var(--text-sm);color:var(--muted)}
+.wiki-by-source>summary{cursor:pointer;font-size:var(--text-xs);width:fit-content}
+.wiki-by-source>div{padding:var(--space-1) 0 0 var(--space-3)}
+.wiki-by-source>div>div{padding:var(--space-1) 0}
+.wiki-workspace summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:700px){.wiki-workspace aside nav h3{width:100%;margin:var(--space-3) 0 var(--space-1)}
+.wiki-conflict-pair{grid-template-columns:1fr;gap:var(--space-2)}
+.wiki-conflict-pair>div+div{border-left:0;border-top:1px solid var(--line);padding:var(--space-2) 0 0}
+.wiki-conflict{gap:var(--space-2)}
+.wiki-line{font-size:var(--text-base)}
+.wiki-row{padding:var(--space-3) 0}
+.wiki-history .wiki-observation{display:inline}
+.wiki-workspace aside{padding-bottom:var(--space-3)}
+}
 
-.wiki-older{margin-top:3px}.wiki-older>summary{font-size:11px;cursor:pointer;width:fit-content}.wiki-older>div{padding:3px 0 0 12px}.wiki-history .wiki-statement{color:#747d74}
-.wiki-older>summary,.wiki-by-source>summary{display:list-item;min-height:0;line-height:20px;list-style-position:inside;padding:0}.wiki-evidence>summary{min-height:0;line-height:inherit}.wiki-workspace aside .taskrow{min-height:0}
+
+.wiki-older{margin-top:var(--space-half)}
+.wiki-older>summary{font-size:var(--text-xs);cursor:pointer;width:fit-content}
+.wiki-older>div{padding:var(--space-half) 0 0 var(--space-3)}
+.wiki-history .wiki-statement{color:var(--muted)}
+
+.wiki-older>summary,.wiki-by-source>summary{display:list-item;min-height:0;line-height:20px;list-style-position:inside;padding:0}
+.wiki-evidence>summary{min-height:0;line-height:inherit}
+.wiki-workspace aside .taskrow{min-height:0}

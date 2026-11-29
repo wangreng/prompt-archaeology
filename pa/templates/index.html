@@ -12,7 +12,7 @@
 {% endfor %}</div>
 <section class="verdict"><span class="verdict-label">Observed change</span><div><h3>{{pair.signal|capitalize}}</h3><p>{% if kind=='retry' %}Same verified intent, re-asked {{pair.gap_minutes|duration}} later ({{pair.gap_basis}}).{% else %}Same verified intent across inferred release eras. {{pair.model_signal|capitalize}}; actual model choices may be unknown.{% endif %} Fewer turns or corrections do not establish answer quality or causation.</p></div><span class="delta mono">{{pair.turns_delta|quantity('user turn',true)}}<br>{{pair.corrections_delta|quantity('correction',true)}}</span></section>
 {% endmacro %}
-<header><a class="brand" href="/">Prompt Archaeology<span class="brand-rule"> / </span><span class="brand-note">A conversation fieldbook</span></a><span class="local">Local graph · Relate</span></header>
+{% include '_header.html' %}
 <div class="workspace"><aside aria-label="Recurring tasks"><div class="aside-heading"><h2>Task index</h2><span class="mono">{{recurring|length}}</span></div><label class="sr-only" for="filter">Filter tasks</label><input id="filter" type="search" placeholder="Filter tasks" autocomplete="off"><p class="aside-note">Retries, revisits, and what changed.</p>
 <nav id="tasks">{% for t in recurring %}<a class="taskrow {% if task and t.id==task.id %}selected{% endif %}" href="/?task={{t.id}}"><span>{{t.label}}</span><span class="mono">{{t.count}}</span></a>{% endfor %}</nav>
 {% if unmatched %}<details class="unmatched" {% if task and task.count==1 %}open{% endif %}><summary>Unmatched <span>{{unmatched|length}}</span></summary>{% for t in unmatched %}<a class="taskrow" href="/?task={{t.id}}">{{t.label}}</a>{% endfor %}</details>{% endif %}

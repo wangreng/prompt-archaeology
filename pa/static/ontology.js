@@ -19,17 +19,16 @@ function inspect(n){
 function render(data){
  current=data;const width=Math.max(280,Math.floor(canvas.clientWidth)),layout=OntologyLayout.pack(data.nodes,width);
  svg.replaceChildren();svg.setAttribute('viewBox','0 0 '+width+' '+layout.height);svg.style.height=layout.height+'px';
- const defs=make('defs');svg.append(defs);const byId=new Map(layout.nodes.map(n=>[n.id,n]));
+ const byId=new Map(layout.nodes.map(n=>[n.id,n]));
  for(const edge of data.links){const a=byId.get(edge.source),b=byId.get(edge.target);if(!a||!b)continue;
   const cx=(a.x+b.x)/2+18,cy=(a.y+b.y)/2-36,d='M'+a.x+' '+a.y+' Q'+cx+' '+cy+' '+b.x+' '+b.y;
   svg.append(make('path',{d,class:'ontology-link'}));const hit=make('path',{d,class:'ontology-link-hit'});hit.append(make('title',{},edge.label));svg.append(hit);
   for(const t of [.32,.67])svg.append(make('circle',{cx:(1-t)**2*a.x+2*(1-t)*t*cx+t*t*b.x,cy:(1-t)**2*a.y+2*(1-t)*t*cy+t*t*b.y,r:1.6,class:'ontology-dot'}));
  }
  layout.nodes.forEach((n,i)=>{
-  const palette=['purple','green','gray'][i%3],gid='ontology-fill-'+i;
-  const gradient=make('radialGradient',{id:gid,cx:'42%',cy:'35%',r:'70%'});gradient.append(make('stop',{offset:'0%','stop-color':'var(--o-fill-'+palette+')'}),make('stop',{offset:'100%','stop-color':'var(--o-bg)'}));defs.append(gradient);
-  const g=make('g',{transform:'translate('+n.x+','+n.y+')',class:'ontology-node',role:'button',tabindex:0,'aria-label':n.label+', '+n.kind+', '+n.count+' sources'+(n.next_level?', open '+n.next_level:', inspect evidence'),'data-id':n.id,style:'--node-color:var(--o-'+palette+');--node-fill:url(#'+gid+')'});
-  g.append(make('title',{},n.label),make('path',{d:OntologyLayout.blobPath(n.r,n.id),class:'node-shape'}));
+  const tint={domains:'domain',subdomains:'topic',types:'type'}[data.level]||'entity';
+  const g=make('g',{transform:'translate('+n.x+','+n.y+')',class:'ontology-node',role:'button',tabindex:0,'aria-label':n.label+', '+n.kind+', '+n.count+' sources'+(n.next_level?', open '+n.next_level:', inspect evidence'),'data-id':n.id,style:'--node-color:var(--accent);--node-fill:var(--ontology-'+tint+')'});
+  g.append(make('title',{},n.label),make('circle',{r:n.r,class:'node-shape'}));
   g.append(make('text',{y:-48,class:'node-kind'},n.kind.toUpperCase()));
   const maxLines=n.date?2:3,wrap=OntologyLayout.lines(n.label,n.r>130?25:19),shown=wrap.slice(0,maxLines);if(wrap.length>maxLines)shown[maxLines-1]=shown[maxLines-1].slice(0,-1)+'…';
   const label=make('text',{class:'node-label',y:-(shown.length-1)*10});shown.forEach((line,j)=>label.append(make('tspan',{x:0,dy:j===0?0:20},line)));g.append(label);

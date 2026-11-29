@@ -326,6 +326,5 @@ Results paginate at 24 nodes. Search matches names and type labels.
 
 Click a leaf for its source conversation, graph connections and a self-wiki
 page when available. Curves represent shared evidence, existing relationships,
-or labeled centroid similarity; they are not causal claims. The default dark
-panel was selected after comparing both palettes; `?theme=light` retains the
-light comparison. Keyboard navigation and reduced-motion preferences are supported.
+or labeled centroid similarity; they are not causal claims. The map shares the fieldbook’s light paper palette. Flat circle tints
+distinguish hierarchy levels; thin outlines mark source counts. Keyboard navigation and reduced-motion preferences are supported.
