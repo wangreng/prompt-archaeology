@@ -62,3 +62,15 @@ now normalize nine common families before vector clustering; all other categorie
 keep their extracted labels. Existing labels are consolidated on rerun. This groups
 similar kinds of work, not necessarily identical tasks; the UI exposes the actual
 prompts and retains conservative attribution thresholds.
+
+## M3: local comparison page
+
+One restrained page uses a task index, earliest/latest prompt columns, a dated
+conversation timeline, the rule explanation, and three expandable query panels.
+System sans/mono typography, warm neutral surfaces, thin dividers, and one forest
+accent keep the emphasis on evidence. Narrow screens stack the comparison columns.
+
+The comparison classifies endpoints directly; the attribution query counts adjacent
+EVOLVED_FROM pairs across all tasks. Both are labeled to avoid confusing the two.
+Only named queries are exposed over HTTP. Jinja escapes source text; query tables
+use textContent. The local server sends no-store and a restrictive content policy.

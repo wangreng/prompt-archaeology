@@ -18,7 +18,16 @@ def main():
     sub.add_argument('--since')
     sub.add_argument('--offline', action='store_true')
     sub.add_argument('--workers', type=int, default=12)
+    sub = commands.add_parser('query')
+    sub.add_argument('name', choices=('evolution','attribution','patterns'))
+    sub.add_argument('--store', default='demo/store')
+    sub.add_argument('--task', default='')
     args = parser.parse_args()
+    if args.command == 'query':
+        from .query import run_query
+        with Store(args.store,read_only=True) as db:
+            print(json.dumps(run_query(db,args.name,args.task),ensure_ascii=False,indent=2))
+        return
     if args.command == 'ingest':
         if args.limit is not None and args.limit < 1:
             parser.error('--limit must be positive')

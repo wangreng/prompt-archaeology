@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt Archaeology</title>
+<link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
+<script src="{{ url_for('static',filename='app.js') }}" defer></script>
+</head>
+<body>
+<header><a class="brand" href="/">Prompt Archaeology<span class="brand-rule"> / </span><span class="brand-note">A conversation fieldbook</span></a><span class="local">Local graph · Relate</span></header>
+<div class="workspace">
+<aside aria-label="Recurring tasks">
+<div class="aside-heading"><h2>Task index</h2><span class="mono">{{ tasks|length }}</span></div>
+<label class="sr-only" for="filter">Filter tasks</label><input id="filter" type="search" placeholder="Filter tasks" autocomplete="off">
+<p class="aside-note">Same kind of work, across time.</p>
+<nav id="tasks">{% for t in tasks %}<a class="taskrow {% if task and t.id==task.id %}selected{% endif %}" href="/?task={{t.id}}" {% if task and t.id==task.id %}aria-current="page"{% endif %}><span>{{t.label}}</span><span class="mono count">{{t.count}}</span></a>{% endfor %}</nav>
+<div class="aside-footer"><span class="mono">{{total}}</span> conversations<br>Stored on this computer</div>
+</aside>
+<main>
+<div class="intro"><div><p class="eyebrow">Prompt history / Comparison</p><h1>Did the model get better,<br>or did you?</h1></div><p class="intro-note">Trace the same task through time.<br>Compare the prompt. Examine the evidence.</p></div>
+{% if task %}
+<section class="taskheading"><div><h2>{{task.label}}</h2><p>{{task.count}} conversations · {{task.first[:10]}} to {{task.last[:10]}}</p></div><span class="mono span-days">{{days}} days apart</span></section>
+<div class="timeline" aria-label="Conversation timeline">{% for c in conversations %}<span class="timeline-point {% if loop.first or loop.last %}endpoint{% endif %}" title="{{c.created_at[:10]}} · {{c.model}}"><i></i><span>{{c.created_at[:7]}}</span></span>{% endfor %}</div>
+<div class="comparison">
+{% for c,label in [(old,'Earliest'),(new,'Latest')] %}
+<article class="conversation"><div class="column-heading"><h3>{{label}}</h3><time class="mono">{{c.created_at[:10]}}</time></div>
+<dl class="metrics"><div class="model-row"><dt>Model</dt><dd>{{c.model}}</dd></div><div><dt>User turns</dt><dd class="mono">{{c.turns}}</dd></div><div><dt>Corrections detected</dt><dd class="mono">{{c.corrections}}</dd></div></dl>
+<div class="prompt-heading">Initial prompt</div><div class="prompt-text">{{c.prompt}}</div>
+<div class="pattern-line"><span>Patterns</span><div>{% for pattern in c.patterns %}<span class="pattern">{{pattern}}</span>{% else %}<span class="muted">None detected</span>{% endfor %}</div></div>
+</article>
+{% endfor %}
+</div>
+<section class="verdict"><span class="verdict-label">Reading the evidence</span><div><h3>{{verdict|capitalize}}</h3><p>{{explanation}}</p></div>{% if conversations|length>1 %}<span class="delta mono">{{'%+d'|format(new.turns-old.turns)}} user turns<br>{{'%+d'|format(new.corrections-old.corrections)}} corrections</span>{% endif %}</section>
+<p class="caveat">A signal, not a causal conclusion. Turns and corrections approximate friction, not answer quality. Task clustering can be wrong; correction detection is conservative and English-focused.</p>
+{% else %}
+<section class="empty"><h2>No conversations yet</h2><p>Ingest a Claude export into this store to begin comparing recurring tasks.</p><code>pa ingest conversations.json --store DIR</code></section>
+{% endif %}
+<section class="query-panel"><div class="section-heading"><div><h2>Ask the graph</h2><p>Three queries. The same evidence, another angle.</p></div><span class="muted mono">Cypher / read only</span></div>
+<div class="split">{% for row in split %}<span>{{row.verdict}} <strong class="mono">{{row.pairs}}</strong></span>{% else %}<span>No evolution pairs yet</span>{% endfor %}<span class="muted">Adjacent pairs across all tasks</span></div>
+{% for name,sql in queries.items() %}<details class="query"><summary><span><span class="query-number mono">0{{loop.index}}</span>{{ {'evolution':'Evolution chains','attribution':'Model vs. prompting signals','patterns':'Pattern shifts over time'}[name] }}</span><span class="mono">View query</span></summary><pre><code>{{sql}}</code></pre><button class="run-query" data-query="{{name}}" data-task="{{task.id if task else ''}}">Run query <span aria-hidden="true">↗</span></button><div class="query-result" aria-live="polite"></div></details>{% endfor %}
+</section>
+<footer>Prompt Archaeology <span>Claude history → task connections → explainable signals</span></footer>
+</main>
+</div>
+</body></html>
