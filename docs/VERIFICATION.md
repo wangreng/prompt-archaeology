@@ -285,6 +285,8 @@ fixture verifies that the topic wins. Video v2 final recording is held for M13.
   and `/tmp/m14-mobile.png`. Desktop is 1440×1000; mobile is 390×844. Controls remain
   understated; topic scope is named explicitly rather than conflating topics with
   verified tasks or similarity communities.
-- Full suite: 128 Python tests; extension parser checks and privacy scan pass.
+- Full suite: 129 Python tests; extension parser checks and privacy scan pass.
   Preview reports source files for agent logs and conversations for other sources.
   Browser preview is a receiver endpoint; normal extension capture still imports.
+- Legacy M12 direct conversation/topic links remain readable by Investigate;
+  a regression test verifies membership and unchanged store bytes/timestamps.

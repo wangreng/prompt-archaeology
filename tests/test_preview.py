@@ -119,3 +119,21 @@ def test_chatgpt_preview_zip_and_malformed_no_writes(tmp_path):
     source.write_bytes(b'not a ZIP');before=snapshot(tmp_path)
     with pytest.raises(ImportError):import_files('chatgpt',[source],tmp_path/'store',dry_run=True)
     assert snapshot(tmp_path)==before
+
+
+def test_topic_graph_reads_legacy_profile_links(tmp_path):
+    from test_web import make_store
+    from pa.web import create_app
+    from pa.store import Store
+    from pa.profile import build_profile
+    store=make_store(tmp_path)
+    with Store(store) as db:
+        build_profile(db)
+        topic=db.execute('MATCH(t:Topic) RETURN t.id AS id')[0]['id']
+        expected={r['id'] for r in db.execute('MATCH(c:Conversation)-[:ABOUT]->(:TaskIntent)-[:IN_TOPIC]->(:Topic {id:$id}) RETURN c.id AS id',{'id':topic})}
+        db.execute('MATCH(c:Conversation)-[:ABOUT]->(:TaskIntent)-[:IN_TOPIC]->(t:Topic) MERGE(c)-[:ABOUT]->(t)')
+        db.execute('MATCH()-[r:IN_TOPIC]->() DELETE r')
+    before=snapshot(tmp_path)
+    response=create_app(store).test_client().get('/api/graph',query_string={'topic':topic})
+    assert {r['id'] for r in response.json['rows'] if r['kind']=='conversation'}==expected
+    assert snapshot(tmp_path)==before

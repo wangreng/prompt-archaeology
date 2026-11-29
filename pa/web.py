@@ -89,7 +89,8 @@ def create_app(store):
             if task and not db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.id AS id',{'id':task}): abort(404)
             if topic:
                 if not db.execute('MATCH(t:Topic {id:$id}) RETURN t.id AS id',{'id':topic}): abort(404)
-                ids=db.execute('MATCH(c:Conversation) WHERE EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent)-[:IN_TOPIC]->(:Topic {id:$topic}) } OR ($topic="topic-unclustered" AND NOT EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent) }) RETURN c.id AS id ORDER BY c.created_at DESC,c.id LIMIT 200',{'topic':topic})
+                # Read pre-ontology profiles without rewriting their legacy topic links.
+                ids=db.execute('MATCH(c:Conversation) WHERE EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent)-[:IN_TOPIC]->(:Topic {id:$topic}) } OR EXISTS { MATCH(c)-[:ABOUT]->(:Topic {id:$topic}) } OR ($topic="topic-unclustered" AND NOT EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent) }) RETURN c.id AS id ORDER BY c.created_at DESC,c.id LIMIT 200',{'topic':topic})
             else:
                 ids = db.execute('MATCH(c:Conversation) WHERE $task="" OR EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent {id:$task}) } RETURN c.id AS id ORDER BY c.created_at DESC,c.id' + ('' if task else ' LIMIT 200'), {'task':task})
             cypher=files('pa').joinpath('queries','graph.cypher').read_text()
