@@ -293,7 +293,7 @@ fixture verifies that the topic wins. Video v2 final recording is held for M13.
 
 ## M15 — compiled self-wiki
 
-- 139 Python tests pass; extension parser checks and public-tree/demo privacy scan
+- 142 Python tests pass; extension parser checks and public-tree/demo privacy scan
   pass. New tests prove distinct evidence counts, the three-conversation habit gate,
   ties and half-year thresholds, same-period source conflicts, supersession,
   append-preserved statements, deterministic reruns, and read-only HTTP behavior.
@@ -325,3 +325,8 @@ fixture verifies that the topic wins. Video v2 final recording is held for M13.
   new ties retire old dominance claims. Regression tests were RED→GREEN.
 - Search expansion follows actual CONTRADICTS components, so separate historical
   disputes sharing a metric/period are not grouped together. Regression test passes.
+- Repeated tie/majority changes keep linear same-period revision chains. Current
+  facts cite edited prompts while old facts retain originals. Relationship refresh
+  clears stale compiled profile navigation. All three regressions are tested.
+- Review performance flags addressed: CLI/demo compile once, and citation lists
+  read summary fields rather than loading full saved transcripts.

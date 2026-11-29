@@ -109,12 +109,12 @@ def main():
             parser.error(str(error))
         return
     if args.command == 'compile':
-        from .wiki import compile_wiki
+        from .wiki import wiki_stats
         from .profile import build_profile, load_profile
         with Store(args.store) as db:
             old=load_profile(db)
             build_profile(db,old['timezone'] if old else 'UTC')
-            print(json.dumps(compile_wiki(db)))
+            print(json.dumps(wiki_stats(db)))
         return
     if args.command == 'migrate':
         from .ontology import migrate

@@ -86,6 +86,7 @@ def load_profile(db):
 
 
 def invalidate_profile(db):
+    db.execute('MATCH(p:WikiPage {slug:"profile"}) SET p.payload=null')
     for label in ('Profile','Habit','Topic'):
         db.execute(f'MATCH(n:{label}) DETACH DELETE n')
 

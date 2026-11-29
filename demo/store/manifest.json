@@ -2,28 +2,28 @@
   "format_version": 6,
   "next_node_id": 740,
   "next_rel_id": 4476,
-  "checkpoint_lsn": 172,
-  "commit_ts": 176,
+  "checkpoint_lsn": 169,
+  "commit_ts": 173,
   "node_parts": [
     {
-      "path": "nodes/0-262144-7d4ef60fb2e0b5b6bd4365b040d76e22.parquet",
+      "path": "nodes/0-262144-114866ced535d414a79c1c3f71dc05a7.parquet",
       "id_lo": 0,
       "id_hi": 262144,
       "rows": 660,
-      "bytes": 3096424
+      "bytes": 3314552
     }
   ],
   "rel_parts": [
     {
-      "path": "relationships/0-262144-2643bbcc9d3211ff2791e483662eec76.parquet",
+      "path": "relationships/0-262144-dc9ab35b634e377fa0dd35446540312c.parquet",
       "id_lo": 0,
       "id_hi": 262144,
       "rows": 3077,
-      "bytes": 36834
+      "bytes": 36270
     }
   ],
-  "bytes_per_node": 5460.217959622874,
-  "bytes_per_rel": 13.05796318274622,
+  "bytes_per_node": 6537.039653021897,
+  "bytes_per_rel": 14.20265492145726,
   "codec": "parquet",
   "indexes": [
     {
@@ -692,7 +692,7 @@
     },
     "derived_constraints": {}
   },
-  "ontology_path": "ontology/6e44bc918971bc34c606100f640aabb8.json",
+  "ontology_path": "ontology/9563c31306b1882b13b01703d6c8b93e.json",
   "query_engine": "in-memory",
   "write_engine": "local"
 }

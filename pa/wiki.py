@@ -52,7 +52,7 @@ def compile_wiki(db):
         evidence=sorted({c['id'] if isinstance(c,dict) else c for c in group})
         if len(evidence)<minimum:return
         props={'page':page,'metric':metric,'value':str(value),'statement':statement,'period_start':start,'period_end':end,'source':source,'evidence_count':len(evidence),'status':'current','timezone':timezone}
-        fid=_id([props,evidence]);facts[fid]={**props,'id':fid,'evidence':evidence}
+        fid=_id([props,[(cid,versions[cid][0]) for cid in evidence]]);facts[fid]={**props,'id':fid,'evidence':evidence}
     def dominant(group,key):
         counts=Counter(key(c) for c in group);counts.pop(None,None)
         if not counts:return None,[]
@@ -96,23 +96,29 @@ def compile_wiki(db):
     if not any(row['ids'] is not None for row in snapshots):active=set(old_by_id)
     # Reappearing content is a new revision, not a backwards edge to a retired ID.
     active_content={old_by_id[fid].get('content_id',fid):fid for fid in sorted(active) if fid in old_by_id}
+    prior=db.execute('MATCH(p:WikiPage {slug:"profile"}) RETURN p.generation AS generation')
+    generation=(prior[0]['generation'] or 0) if prior else 0
+    if set(facts)!=set(active_content):generation+=1
     revised={}
     for content,fact in facts.items():
-        fid=active_content.get(content,content)
-        if content in old_by_id and content not in active_content:
-            fid=_id([content,sorted(active)])
-        revised[fid]={**fact,'id':fid,'content_id':content}
+        fid=active_content.get(content,_id([content,generation]))
+        created=old_by_id[fid].get('generation',0) if fid in old_by_id else generation
+        revised[fid]={**fact,'id':fid,'content_id':content,'generation':created}
     facts=revised
     supersedes=set();contradictions=set()
-    # Revisions within one slot preserve the old fact rather than overwriting it.
-    slots=defaultdict(list)
-    for f in facts.values():slots[(f['page'],f['metric'],f['source'],f['period_start'],f['period_end'])].append(f)
-    for f in old_by_id.values():
-        if f['id'] in facts:continue
-        replacements=slots.get((f['page'],f['metric'],f['source'],f['period_start'],f['period_end']),[])
-        if not replacements:
-            replacements=[n for n in facts.values() if all(n[k]==f[k] for k in ('page','metric','source')) and n['period_start']<=f['period_end'] and n['period_end']>=f['period_start']]
-        for new in replacements:supersedes.add((f['id'],new['id'],new['period_start']))
+    def slot(f):return tuple(f[k] for k in ('page','metric','source','period_start','period_end'))
+    # Only the latest revision in a slot precedes a new activation. This also
+    # bridges a period with no emitted claim (a tie), without reusing retired IDs.
+    latest={}
+    for old_fact in old_by_id.values():
+        key=slot(old_fact)
+        if key not in latest or (old_fact.get('generation',0),old_fact['id'])>(latest[key].get('generation',0),latest[key]['id']):latest[key]=old_fact
+    for new in facts.values():
+        if new['id'] in old_by_id:continue
+        predecessors=[latest[slot(new)]] if slot(new) in latest else [f for f in latest.values() if all(f[k]==new[k] for k in ('page','metric','source')) and f['period_start']<=new['period_end'] and f['period_end']>=new['period_start']]
+        for old_fact in predecessors:
+            if old_fact.get('generation',0)<new['generation']:
+                supersedes.add((old_fact['id'],new['id'],new['period_start']))
     chains=defaultdict(list)
     for f in facts.values():chains[(f['page'],f['metric'],f['source'])].append(f)
     for group in chains.values():
@@ -132,8 +138,9 @@ def compile_wiki(db):
         db.execute('CREATE CONSTRAINT wiki_page_key IF NOT EXISTS FOR (p:WikiPage) REQUIRE p.slug IS UNIQUE')
         db.execute('CREATE CONSTRAINT fact_key IF NOT EXISTS FOR (f:Fact) REQUIRE f.id IS UNIQUE')
         db.execute('CREATE CONSTRAINT wiki_evidence_key IF NOT EXISTS FOR (e:WikiEvidence) REQUIRE e.id IS UNIQUE')
+        db.execute('MATCH(p:WikiPage) SET p.active_facts=[]')
         for slug,title in pages.items():db.execute('MERGE(p:WikiPage {slug:$slug}) SET p.title=$title,p.active_facts=$ids',{'slug':slug,'title':title,'ids':sorted(f['id'] for f in facts.values() if f['page']==slug)})
-        db.execute('MATCH(p:WikiPage {slug:"profile"}) SET p.payload=$payload',{'payload':json.dumps(profile,ensure_ascii=False) if profile else None})
+        db.execute('MATCH(p:WikiPage {slug:"profile"}) SET p.payload=$payload,p.generation=$generation',{'payload':json.dumps(profile,ensure_ascii=False) if profile else None,'generation':generation})
         for fid,f in facts.items():
             if fid not in old_by_id:
                 props={k:v for k,v in f.items() if k!='evidence'}
@@ -141,7 +148,8 @@ def compile_wiki(db):
         # Snapshots retain the exact user turns and metadata supporting each fact.
         # Live Conversation nodes may be replaced by importers; version nodes are not.
         for cid,(vid,payload) in versions.items():
-            db.execute('MERGE(e:WikiEvidence {id:$id}) ON CREATE SET e.cid=$cid,e.payload=$payload',{'id':vid,'cid':cid,'payload':payload})
+            saved=json.loads(payload)['conversation']
+            db.execute('MERGE(e:WikiEvidence {id:$id}) ON CREATE SET e.cid=$cid,e.payload=$payload SET e.title=$title,e.created_at=$date',{'id':vid,'cid':cid,'payload':payload,'title':saved['title'],'date':saved['created_at']})
         for fid,f in facts.items():
             if fid in old_by_id and db.execute('MATCH(:Fact {id:$id})-[:EVIDENCE_VERSION]->(e:WikiEvidence) RETURN e.id LIMIT 1',{'id':fid}):continue
             for cid in f['evidence']:
@@ -156,6 +164,10 @@ def compile_wiki(db):
         db.commit()
     except Exception:
         db.rollback();raise
+    return wiki_stats(db)
+
+
+def wiki_stats(db):
     return {key:db.execute(query)[0]['n'] for key,query in {
         'facts':'MATCH(f:Fact) RETURN count(f) AS n',
         'superseded':'MATCH(f:Fact) WHERE f.active=false OR EXISTS { MATCH(f)-[:SUPERSEDED_BY]->() } RETURN count(f) AS n',
@@ -190,9 +202,8 @@ def read_wiki(db,page='profile',query=''):
         facts.sort(key=lambda f:(f['period_start'],f['metric'],f['source'],f['id']),reverse=True)
     ids=[f['id'] for f in facts]
     evidence=defaultdict(list)
-    for r in db.execute('MATCH(f:Fact)-[:EVIDENCE_VERSION]->(e:WikiEvidence) WHERE f.id IN $ids RETURN f.id AS fid,e.cid AS id,e.payload AS payload ORDER BY e.cid',{'ids':ids}):
-        saved=json.loads(r['payload'])['conversation']
-        evidence[r['fid']].append({'id':r['id'],'title':saved['title'],'date':saved['created_at'],'fact':r['fid']})
+    for r in db.execute('MATCH(f:Fact)-[:EVIDENCE_VERSION]->(e:WikiEvidence) WHERE f.id IN $ids RETURN f.id AS fid,e.cid AS id,e.title AS title,e.created_at AS date ORDER BY e.cid',{'ids':ids}):
+        evidence[r['fid']].append({'id':r['id'],'title':r['title'],'date':r['date'],'fact':r['fid']})
     links=db.execute('MATCH(a:Fact)-[r:SUPERSEDED_BY|CONTRADICTS]->(b:Fact) WHERE a.id IN $ids OR b.id IN $ids RETURN a.id AS a,b.id AS b,type(r) AS kind,r.reason AS reason,r.at AS at,a.value AS old,b.value AS new,a.period_start AS earlier,b.period_start AS later',{'ids':ids})
     for f in facts:
         f['evidence']=evidence[f['id']]

@@ -42,8 +42,8 @@ def main():
         # Authored source contexts illustrate disagreement without changing turns/timing.
         db.execute('MATCH(c:Conversation) SET c.source=CASE WHEN c.turns=1 THEN "synthetic-quick-chat" ELSE "synthetic-threaded-chat" END')
         build_profile(db)
-        from pa.wiki import compile_wiki
-        print(json.dumps(compile_wiki(db)))
+        from pa.wiki import wiki_stats
+        print(json.dumps(wiki_stats(db)))
 
 
 if __name__=='__main__': main()

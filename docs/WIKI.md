@@ -32,8 +32,8 @@ context even when only one side matches the search phrase. Broad topics are not 
 
 When a metric's value changes in the next observed period, SUPERSEDED_BY records
 the later period's start. Original statements, values and evidence remain intact.
-Fact content IDs include period, scope, value and evidence; exact reruns are idempotent.
-If retired content reappears after a source edit, it receives a new revision ID;
+Fact content IDs include period, scope, value and evidence-version IDs; exact reruns are idempotent.
+If retired content reappears after a source edit, it receives a new compilation-generation revision ID;
 supersession never points backwards to the retired node.
 Changed evidence within a period creates a new fact and a supersession edge.
 Status and the active-compilation flag are the only mutable Fact fields. Conflict takes precedence in the status
@@ -55,3 +55,11 @@ reader, explicitly labeled as saved evidence. Reimporting a Conversation can rep
 its node; compilation restores EVIDENCED_BY links by stable ID while preserving the
 original snapshot. Old facts never silently cite revised prompt text as their proof.
 Snapshots remain local/private and increase storage as source revisions accumulate.
+
+A revision links only to the latest predecessor in its page/metric/source/period
+slot, including after a tie. The generation advances only when emitted content
+changes; a repeated compile is idempotent. Current facts cite current evidence
+versions while old facts keep old versions. Citation lists read only saved title
+and date summaries; full saved transcripts are loaded only when opened.
+Relationship-only refresh clears the compiled profile snapshot along with its
+taxonomy, preventing stale Investigate controls; run compile to republish it.

@@ -136,3 +136,42 @@ def test_search_only_expands_actual_conflict_component(tmp_path):
         db.execute('CREATE(a:Fact {id:"historic-a",page:"habits",metric:"peak_hour",period_start:"2025-01-01",period_end:"2025-12-31",statement:"Peak hour: 07:00",value:"07:00",status:"conflict",source:"source: first"}) CREATE(b:Fact {id:"historic-b",page:"habits",metric:"peak_hour",period_start:"2025-01-01",period_end:"2025-12-31",statement:"Peak hour: 08:00",value:"08:00",status:"conflict",source:"source: second"}) CREATE(a)-[:CONTRADICTS]->(b) WITH a,b MATCH(p:WikiPage {slug:"habits"}) CREATE(p)-[:HAS_FACT]->(a) CREATE(p)-[:HAS_FACT]->(b)')
         result=read_wiki(db,query='Peak hour: 07:00')
         assert {f['value'] for f in result['facts']}=={'07:00','08:00'}
+
+
+def test_repeated_ties_and_revisions_have_linear_same_period_history(tmp_path):
+    with Store(fixture(tmp_path)) as db:
+        compile_wiki(db)
+        for turns in [2,1,2,1,2,1]:
+            db.execute('MATCH(c:Conversation) WHERE c.source="alpha" SET c.turns=$turns',{'turns':turns})
+            compile_wiki(db)
+        assert not db.execute('MATCH(a:Fact)-[:SUPERSEDED_BY]->(b:Fact)-[:SUPERSEDED_BY]->(a) RETURN a.id')
+        assert not db.execute('MATCH(a:Fact)-[:SUPERSEDED_BY]->(b:Fact) WHERE a.page=b.page AND a.metric=b.metric AND a.source=b.source AND a.period_start=b.period_start AND a.period_end=b.period_end WITH a,count(b) AS n WHERE n>1 RETURN a.id')
+
+
+def test_current_fact_uses_updated_evidence_while_original_is_retained(tmp_path):
+    import json
+    from pa.ingest import ingest
+    from test_ingest import fixture as chat,TinyEmbedder
+    from pa.web import create_app
+    path=tmp_path/'store';source=tmp_path/'input.json'
+    rows=[chat(str(i)) for i in range(3)];source.write_text(json.dumps(rows))
+    ingest([source],path,offline=True,embedder=TinyEmbedder())
+    with Store(path) as db:old=db.execute('MATCH(f:Fact) WHERE f.metric="conversation_count" RETURN f.id AS id')[0]['id']
+    rows[0]['chat_messages'][0]['content'][0]['text']='Updated synthetic evidence'
+    source.write_text(json.dumps(rows));ingest([source],path,offline=True,embedder=TinyEmbedder())
+    with Store(path) as db:
+        current=db.execute('MATCH(f:Fact) WHERE f.metric="conversation_count" AND f.active=true RETURN f.id AS id')[0]['id']
+        assert current!=old
+    client=create_app(path).test_client()
+    assert b'Updated synthetic evidence' in client.get('/conversation/0',query_string={'fact':current}).data
+    assert b'Summarize the release.' in client.get('/conversation/0',query_string={'fact':old}).data
+
+
+def test_refresh_invalidates_compiled_profile_snapshot(tmp_path):
+    from pa.profile import build_profile,invalidate_profile
+    from pa.wiki import compiled_profile
+    with Store(fixture(tmp_path)) as db:
+        build_profile(db,'UTC');assert compiled_profile(db)
+        invalidate_profile(db)
+        assert compiled_profile(db) is None
+        assert read_wiki(db)['facts']

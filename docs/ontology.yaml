@@ -217,6 +217,8 @@ nodes:
         type: INTEGER
       active:
         type: BOOLEAN
+      generation:
+        type: INTEGER
     constraints:
       fact_key:
         type: UNIQUE
@@ -233,6 +235,8 @@ nodes:
         type: STRING
       active_facts:
         type: LIST<STRING>
+      generation:
+        type: INTEGER
     constraints:
       wiki_page_key:
         type: UNIQUE
@@ -248,6 +252,10 @@ nodes:
       cid:
         type: STRING
       payload:
+        type: STRING
+      title:
+        type: STRING
+      created_at:
         type: STRING
     constraints:
       wiki_evidence_key:
