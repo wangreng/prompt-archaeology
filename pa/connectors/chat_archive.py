@@ -76,9 +76,23 @@ def _conversation(client,row):
                               'text':m.get('content') or '', 'created_at':m.get('created_at') or conversation['created_at']}
                              for m in messages]}
 
-def sync(store, *, endpoint=ENDPOINT, client=None, ingester=None, page_size=50):
+def preview(store,endpoint,client,page_size):
+    from ..preview import counts
+    path=Path(str(Path(store).expanduser().resolve())+'.pa-sync')/'chat-archive.json'
+    old=json.loads(path.read_text()) if path.exists() else {}
+    if old and old.get('endpoint')!=endpoint:raise ArchiveError('Checkpoint belongs to a different endpoint; use a separate store.')
+    revisions=old.get('revisions',{});result=counts()
+    for row in _pages(client,page_size=page_size):
+        result['found']+=1
+        revision=[row.get('updated_at'),row.get('message_count')]
+        result['new' if row['id'] not in revisions else 'skipped' if revisions[row['id']]==revision else 'updated']+=1
+    return result
+
+
+def sync(store, *, endpoint=ENDPOINT, client=None, ingester=None, page_size=50, dry_run=False):
     if not 1<=page_size<=50:raise ValueError('page_size must be 1..50')
     client=client or ArchiveClient(endpoint)
+    if dry_run:return preview(store,endpoint,client,page_size)
     if ingester is None:
         from ..ingest import ingest
         ingester=ingest

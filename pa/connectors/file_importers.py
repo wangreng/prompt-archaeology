@@ -1,6 +1,7 @@
 """Streaming offline exports. Parsing adapted from convoviz and gemini-chat-exporter.
 See THIRD_PARTY_NOTICES.md for MIT licenses; disk grouping and validation are new.
 """
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from hashlib import sha256
 from html.parser import HTMLParser
@@ -152,8 +153,9 @@ def conversations(platform,paths,workdir,stats):
     """Memory bounded by one conversation. SQLite sorts activity across all files."""
     for key in ('records','conversations','duplicates','without_response','skipped_non_gemini'):
         stats.setdefault(key,0)
-    with tempfile.NamedTemporaryFile(dir=workdir,suffix='.sqlite') as spool:
-        db=sqlite3.connect(spool.name)
+    with (tempfile.NamedTemporaryFile(dir=workdir,suffix='.sqlite') if workdir is not None else nullcontext(None)) as spool:
+        db=sqlite3.connect(spool.name if spool else ':memory:')
+        if spool is None: db.execute('PRAGMA temp_store=MEMORY')
         try:
             db.execute('CREATE TABLE activity (cid TEXT, time TEXT, digest TEXT PRIMARY KEY, prompt TEXT, answer TEXT)')
             for source in sources(platform,paths):
@@ -196,9 +198,16 @@ def conversations(platform,paths,workdir,stats):
         finally:db.close()
 
 
-def import_files(platform,paths,store):
+def import_files(platform,paths,store,dry_run=False):
     from ..ingest import ingest
     if platform not in ('chatgpt','gemini'):raise ImportError('Unsupported file importer.')
+    if dry_run:
+        from ..preview import normalized
+        from ..ingest import normalize
+        try:
+            return normalized((normalize(raw) for raw in conversations(platform,paths,None,{})),store)
+        except (ijson.JSONError,zipfile.BadZipFile,KeyError,TypeError,AttributeError):
+            raise ImportError("Malformed or unsupported export; nothing imported.") from None
     parent=Path(store).expanduser().resolve().parent
     parent.mkdir(parents=True,exist_ok=True,mode=0o700)
     stats={}

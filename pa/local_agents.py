@@ -244,7 +244,40 @@ def rebuild_local_edges(db):
     return count
 
 
-def sync(store, files=None, home=None, embedder=None):
+def preview(store, files=None, home=None):
+    from .preview import counts, existing_store
+    result=counts('source files')
+    checkpoint=state_path(store)
+    state=json.loads(checkpoint.read_text()) if checkpoint.exists() else {'version':1,'files':{}}
+    if state.get('version')!=1:raise ValueError('Unsupported local-agents checkpoint version')
+    with existing_store(store) as db:
+        markers={r['id']:r for r in db.execute('MATCH(f:LocalAgentFile) RETURN f.id AS id,f.offset AS offset,f.hash AS hash,f.variant AS variant')} if db else {}
+    seen=set()
+    for source,path in (files if files is not None else discover(home)):
+        path=Path(path).expanduser().resolve()
+        identity=path.with_name('transcript.jsonl') if source=='antigravity' and path.name=='transcript_full.jsonl' else path
+        key=sha256((source+':'+str(identity)).encode()).hexdigest()
+        if key in seen:continue
+        seen.add(key);result['found']+=1
+        previous=state['files'].get(key,{})
+        marker=markers.get(key)
+        variant='full' if identity!=path else 'compact' if source=='antigravity' and path.name=='transcript.jsonl' else 'single'
+        if variant=='compact' and (previous.get('variant')=='full' or marker and marker['variant']=='full'):
+            result['skipped']+=1;continue
+        digest=sha256();offset=0
+        with path.open('rb') as handle:
+            for line in handle:
+                if not line.endswith(b'\n'):break
+                digest.update(line);offset+=len(line)
+        unchanged=bool(marker and marker['offset']==offset and marker['hash']==digest.hexdigest()
+                       and previous.get('offset')==offset and previous.get('hash')==digest.hexdigest()
+                       and previous.get('parser_version') in (4,PARSER_VERSION))
+        result['skipped' if unchanged else 'updated' if marker else 'new']+=1
+    return result
+
+
+def sync(store, files=None, home=None, embedder=None, dry_run=False):
+    if dry_run:return preview(store,files,home)
     target = Path(store).expanduser().resolve()
     checkpoint = state_path(target)
     with _lock(checkpoint.with_suffix('.lock')):
