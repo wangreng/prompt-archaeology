@@ -9,7 +9,7 @@ with sync_playwright() as p:
     page.goto(base,wait_until='networkidle')
     expect(page.locator('#task-graph')).to_have_attribute('data-loaded','true')
     assert page.locator('#your-profile .heatmap rect').count()==168
-    assert page.locator('.mix-month').count()==36
+    assert page.locator('.mix-month').count()==33
     assert page.locator('.topic-legend>span').count()==9
     assert '72 chats' in page.locator('#your-profile').inner_text()
     assert page.locator('.habit-numbers>div').count()==4
@@ -27,8 +27,8 @@ with sync_playwright() as p:
     assert page.locator('.graph-edge.retry').count()==4 and page.locator('.graph-edge.revisit').count()==3
     assert page.locator('.era-node').count()>0
     assert page.locator('[data-pair-kind="revisit"]').count()==1
-    page.screenshot(path='/tmp/m11-demo-top.png');page.screenshot(path='/tmp/m11-demo-full.png',full_page=True)
-    page.locator('.graph-jump').click();page.locator('#relationship-graph').scroll_into_view_if_needed();page.screenshot(path='/tmp/m11-demo-graph.png')
+    page.screenshot(path='/tmp/m12-demo-top.png');page.screenshot(path='/tmp/m12-demo-full.png',full_page=True)
+    page.locator('.graph-jump').click();page.locator('#relationship-graph').scroll_into_view_if_needed();page.screenshot(path='/tmp/m12-demo-graph.png')
     node=page.locator('.conversation-node').nth(1);identifier=node.get_attribute('data-conversation');node.click()
     assert page.locator('.timeline-point.is-selected').get_attribute('data-conversation')==identifier
     point=page.locator('.timeline-point').nth(3);identifier=point.get_attribute('data-conversation');point.click()

@@ -3,13 +3,46 @@ from collections import Counter
 from datetime import datetime
 from hashlib import sha256
 import json
+import math
+import re
 from statistics import median
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import numpy as np
 
 
+# Lightweight noun-phrase candidates: contiguous content words after removing
+# function words and common task verbs. No language model or downloaded tagger.
+LABEL_STOP = set("a an the and or to of for in on with from by as at into about how what why is are be it its your my their this that these those help please analyze analyse discuss explain create write generate make provide get find use using custom specific detailed design behavior behaviour options details task request question answer understand compare improve develop implement build plan solve review debug fix diagnose parse".split())
+
+
+def short_labels(topics, mapping, intents):
+    documents={t['id']:Counter() for t in topics}
+    for intent in intents:
+        if intent['id'] not in mapping:continue
+        words=re.findall(r"[^\W_]+(?:[-'][^\W_]+)*",intent['label'].lower(),re.UNICODE)
+        phrases=set()
+        for start in range(len(words)):
+            for size in range(1,5):
+                phrase=words[start:start+size]
+                if len(phrase)==size and all(w not in LABEL_STOP for w in phrase):
+                    phrases.add(' '.join(phrase))
+        documents[mapping[intent['id']]].update(phrases)
+    frequency=Counter(phrase for counts in documents.values() for phrase in counts)
+    for topic in topics:
+        topic['full_label']=topic['label']
+        counts=documents[topic['id']]
+        if counts:
+            # Document-frequency TF-IDF across clusters, weighted by intent
+            # occurrence (not repeated words inside one intent).
+            def score(phrase):
+                return counts[phrase]*(1+math.log((1+len(topics))/(1+frequency[phrase])))*(1+.3*(len(phrase.split())-1))
+            candidates=[phrase for phrase in counts if len(phrase.split())>=2 and counts[phrase]>=2] or [phrase for phrase in counts if len(phrase.split())>=2] or list(counts)
+            topic['label']=min(candidates,key=lambda phrase:(-score(phrase),-len(phrase.split()),phrase)).capitalize()
+        else:topic['label']=' '.join(topic['label'].split()[:4]) or 'Other topics'
+
+
 def cluster_intents(intents, target=10):
-    """Deterministic spherical k-means; labels are the closest original intent."""
+    """Deterministic spherical k-means with short phrase labels and anchor tooltips."""
     usable = [i for i in intents if i.get('embedding') and np.linalg.norm(i['embedding']) > 0]
     if not usable:
         return {}, []
@@ -43,6 +76,7 @@ def cluster_intents(intents, target=10):
         tid = 'topic-' + sha256(anchor['id'].encode()).hexdigest()[:16]
         topics.append({'id':tid, 'label':anchor['label'], 'intent_count':len(members)})
         mapping.update({usable[int(i)]['id']:tid for i in members})
+    short_labels(topics,mapping,usable)
     return mapping, topics
 
 
@@ -56,12 +90,13 @@ def invalidate_profile(db):
         db.execute(f'MATCH(n:{label}) DETACH DELETE n')
 
 
-def build_profile(db, timezone='Asia/Shanghai'):
+def build_profile(db, timezone='Asia/Shanghai', now=None):
     try:
         tz = ZoneInfo(timezone)
     except ZoneInfoNotFoundError:
         raise ValueError('Unknown IANA timezone: ' + timezone) from None
-    chats = db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.created_at AS created_at,c.prompt AS prompt,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns ORDER BY c.id')
+    now = (now or datetime.now(tz)).astimezone(tz)
+    chats = db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.created_at AS created_at,c.prompt AS prompt,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,c.source AS source,c.platform AS platform,c.model AS model ORDER BY c.id')
     intents = db.execute('MATCH(t:TaskIntent) RETURN t.id AS id,t.label AS label,t.embedding AS embedding ORDER BY t.id')
     membership = db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN c.id AS cid,t.id AS tid ORDER BY t.id')
     mapping, topics = cluster_intents(intents)
@@ -70,18 +105,25 @@ def build_profile(db, timezone='Asia/Shanghai'):
         if row['tid'] in mapping:
             assignment.setdefault(row['cid'], mapping[row['tid']])
     if any(c['id'] not in assignment for c in chats):
-        topics.append({'id':'topic-unclustered','label':'Unclustered — no intent embedding','intent_count':0})
+        topics.append({'id':'topic-unclustered','label':'Unclustered','full_label':'Unclustered — no intent embedding','intent_count':0})
     topic_by_id = {t['id']:t for t in topics}
     heatmap = [[0]*24 for _ in range(7)]
     dates = [datetime.fromisoformat(c['created_at'].replace('Z','+00:00')).astimezone(tz) for c in chats]
-    first_year = min([2024]+[d.year for d in dates])
-    last_year = max([2026]+[d.year for d in dates])
-    monthly = {f'{y}-{m:02}': {'month':f'{y}-{m:02}','count':0,'topics':{},'patterns':{}} for y in range(first_year,last_year+1) for m in range(1,13)}
+    observed=sorted(d.strftime('%Y-%m') for d in dates if d<=now)
+    monthly={}
+    if observed:
+        year,month=map(int,observed[0].split('-'))
+        while f'{year}-{month:02}'<=observed[-1]:
+            key=f'{year}-{month:02}'
+            monthly[key]={'month':key,'count':0,'topics':{},'patterns':{},'partial':key==now.strftime('%Y-%m')}
+            month+=1
+            if month==13:year+=1;month=1
     members = {t['id']:[] for t in topics}
     for c, date in zip(chats, dates):
         tid = assignment.setdefault(c['id'], 'topic-unclustered')
         members[tid].append(c)
         heatmap[date.weekday()][date.hour] += 1
+        if date>now or date.strftime('%Y-%m') not in monthly:continue
         month = monthly[date.strftime('%Y-%m')]
         month['count'] += 1
         month['topics'][tid] = month['topics'].get(tid,0)+1
@@ -91,17 +133,22 @@ def build_profile(db, timezone='Asia/Shanghai'):
         t=topic_by_id[tid]
         denominator=sum(max((c['turns'] or 0)-1,0) for c in group)
         corrections=sum(c['corrections'] or 0 for c in group)
-        t.update(count=len(group), corrections=corrections, followups=denominator,
+        broken=sum((c['turns'] or 0)>=8 or (c['corrections'] or 0)>=3 for c in group)
+        t.update(count=len(group), broken_count=broken, broken_share=broken/len(group) if group else 0, corrections=corrections, followups=denominator,
                  correction_rate=corrections/denominator if denominator else 0,
                  median_turns=median(c['turns'] or 0 for c in group) if group else 0)
     topics = [t for t in topics if t['count']]
-    topics.sort(key=lambda t:(-t['correction_rate'],-t['median_turns'],t['label']))
+    topics.sort(key=lambda t:(-t['broken_share'],-t['median_turns'],t['label']))
     followups={name:0 for name in ('correction','refinement','new-question','unknown')}
     for row in db.execute('MATCH(t:Turn) WHERE t.position>0 RETURN t.followup_kind AS kind,count(t) AS n'):
         followups[row['kind'] if row['kind'] in followups else 'unknown'] += row['n']
     retry_count = db.execute('MATCH()-[:RETRIED_AS]->(c:Conversation) RETURN count(DISTINCT c.id) AS n')[0]['n']
+    source_names={'claude-code':'Claude Code','codex':'Codex','antigravity':'agy'}
+    platform_names={'claude':'Claude web','chatgpt':'ChatGPT web','gemini':'Gemini web'}
+    sources=Counter(source_names.get(c['source'],platform_names.get(c['platform'] or 'claude',c['platform'])) for c in chats)
+    models=Counter(c['model'] for c in chats if c['model'] and c['model'] not in ('unknown','<synthetic>'))
     n=len(chats)
-    p={'timezone':timezone,'total':n,'heatmap':heatmap,
+    p={'schema_version':2,'timezone':timezone,'total':n,'sources':[{'label':k,'count':v} for k,v in sorted(sources.items())],'models':[{'label':k,'count':v} for k,v in sorted(models.items(),key=lambda pair:(-pair[1],pair[0]))],'heatmap':heatmap,
        'hours':[sum(day[h] for day in heatmap) for h in range(24)],
        'weekday':[sum(day) for day in heatmap], 'monthly':list(monthly.values()),'topics':topics,
        'median_prompt_chars':median(len(c['prompt'] or '') for c in chats) if n else 0,
@@ -130,7 +177,7 @@ def build_profile(db, timezone='Asia/Shanghai'):
 
 def profile_view(profile):
     """Presentation-only coordinates; stored values remain unrounded."""
-    if profile is None:
+    if profile is None or profile.get('schema_version') != 2:
         return None
     p = json.loads(json.dumps(profile))
     colors = ['#315e49','#71816a','#9d8c72','#526d7a','#b2b99f','#8d7050','#7e8d9c','#6d7660','#c6b89f','#9caea1','#c8ccc3']
@@ -138,7 +185,10 @@ def profile_view(profile):
         t['color']=colors[i%len(colors)]
     # Heatmap normalizes cells, not hourly totals.
     p['peak_hour']=max(1,max(max(day) for day in p['heatmap']))
-    p['peak_month']=max(1,max(m['count'] for m in p['monthly']))
-    p['sparkline']=' '.join(f"{5+i*530/max(len(p['monthly'])-1,1):.2f},{140-m['count']*110/p['peak_month']:.2f}" for i,m in enumerate(p['monthly']))
+    p['peak_month']=max(1,max((m['count'] for m in p['monthly']),default=0))
+    points=[f"{5+i*530/max(len(p['monthly'])-1,1):.2f},{140-m['count']*110/p['peak_month']:.2f}" for i,m in enumerate(p['monthly'])]
+    partial=bool(p['monthly'] and p['monthly'][-1].get('partial'))
+    p['sparkline']=' '.join(points[:-1] if partial else points)
+    p['partial_sparkline']=' '.join(points[-2:]) if partial else ''
     p['correction_share']=p['followups']['correction']/max(sum(p['followups'].values()),1)
     return p

@@ -255,3 +255,12 @@ extraction, offline graph ingestion and private temporary-file cleanup.
 Malformed normalization never reaches ingestion. Node extension parser checks,
 privacy scan and diff checks pass. No LLM calls or paid keys were used.
 Only synthetic exports were available; real ChatGPT/Gemini exports are untested.
+
+## M12 profile verification
+
+99 Python tests pass, including observed monthly bounds, partial-month styling,
+empty/future-date handling, deterministic short phrase labels, friction ranking,
+local-agent source/model aggregation and old-snapshot refresh. The synthetic
+browser acceptance covers profile, graph/timeline selections, retry controls,
+queries and responsive layouts. Private profile was backed up and recomputed
+locally; screenshots remain outside the checkout. No LLM calls or keys.

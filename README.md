@@ -284,6 +284,14 @@ code. The synthetic generator was created in parallel for this project. Third-pa
 runtime libraries are declared in `pyproject.toml`; no external application was
 copied. [MIT license](LICENSE).
 
+
+Profile charts use the observed month range and mark the current month partial.
+Short topic labels use local phrase TF-IDF across intent clusters; hover for the
+full representative intent. Friction ranks the share of chats with at least
+8 user turns or 3 corrections, with sample counts. Source mix and recorded model
+IDs include local-agent sessions. Run pa profile --store DIR to refresh older
+snapshots; this needs no LLM or key. Broad topic groups never verify retry links.
+
 ## Connectors
 
 ### Local agents
