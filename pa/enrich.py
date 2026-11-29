@@ -181,7 +181,8 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
     with Store(store) as db:
         settings=db.execute('MATCH(s:AnalysisSettings {id:"analysis"}) RETURN s.threshold AS threshold')
         if threshold is None:
-            threshold=settings[0]['threshold'] if settings else SIMILARITY_THRESHOLD
+            legacy=db.execute('MATCH(t:TaskIntent) WHERE t.verified=true AND t.similarity_threshold IS NOT NULL RETURN max(t.similarity_threshold) AS threshold')
+            threshold=settings[0]['threshold'] if settings else (legacy[0]['threshold'] or SIMILARITY_THRESHOLD)
         db.execute('MERGE(s:AnalysisSettings {id:"analysis"}) SET s.threshold=$threshold',{'threshold':threshold})
         rows=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.title AS title,c.prompt AS prompt,c.created_at AS created_at,c.model AS model,c.fingerprint AS fingerprint,c.analysis_fingerprint AS analysis_fingerprint ORDER BY c.created_at,c.id')
         # Invalidate old derived claims before any new semantic facts are exposed.

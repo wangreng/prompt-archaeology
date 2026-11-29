@@ -45,6 +45,7 @@
 <section class="empty"><h2>No conversations yet</h2><p>Ingest a Claude export into this store to begin comparing recurring tasks.</p><code>pa ingest conversations.json --store DIR</code></section>
 {% endif %}
 <section class="query-panel"><div class="section-heading"><div><h2>Ask the graph</h2><p>Three queries. The same evidence, another angle.</p></div><span class="muted mono">Cypher / read only</span></div>
+{% if stale %}<p class="caveat">{{stale}} stored comparisons use older rules and are excluded. Stop this server and run <code>pa refresh --store DIR</code> to rebuild verified comparisons locally, without a key.</p>{% endif %}
 <div class="split">{% for row in split %}<span>{{row.verdict}} <strong class="mono">{{row.pairs}}</strong></span>{% else %}<span>No evolution pairs yet</span>{% endfor %}<span class="muted">Adjacent pairs across all tasks</span></div>
 {% for name,sql in queries.items() %}<details class="query"><summary><span><span class="query-number mono">0{{loop.index}}</span>{{ {'evolution':'Evolution chains','attribution':'Model vs. prompting signals','patterns':'Pattern shifts over time'}[name] }}</span><span class="mono">View query</span></summary><pre><code>{{sql}}</code></pre><button class="run-query" data-query="{{name}}" data-task="{{task.id if task else ''}}">Run query <span aria-hidden="true">↗</span></button><div class="query-result" aria-live="polite"></div></details>{% endfor %}
 </section>

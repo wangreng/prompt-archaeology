@@ -23,7 +23,7 @@ Each of nine chains has eight conversations:
   fixed while known constraints and examples are added to the initial prompt.
 - Paper summaries and travel planning remain iterative: no improvement is claimed.
 - Checkout API diagnosis repeats within 21 hours after correction-heavy chats;
-  the short last conversation is classified as a restart, never improvement.
+  each fresh retry is classified as a restart, never improvement.
 
 These are controlled examples of the rules, not evaluations or historical model
 performance. Synthetic author annotations describe intent, structure and follow-up
@@ -34,7 +34,7 @@ thresholds or force graph membership by broad family name. The graph labels its
 source as `authored synthetic fixture`; no provider verification is claimed.
 
 Endpoint verdicts: three model signals, three prompting signals, two inconclusive,
-one restart. Adjacent-pair totals differ: 21 model, nine prompting, 32 inconclusive,
-and one restart. A flat intermediate structure stays inconclusive even when effort
+one restart. Adjacent-pair totals differ: 21 model, seven prompting, 28 inconclusive,
+and seven restarts. A flat intermediate structure stays inconclusive even when effort
 falls. The default page picks a strong endpoint contrast instead of an unchanged
 intermediate pair. Answer quality is not scored.

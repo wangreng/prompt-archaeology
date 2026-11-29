@@ -6,7 +6,7 @@ from .store import Store
 def main():
     parser = argparse.ArgumentParser(prog='pa')
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ('status', 'serve'):
+    for name in ('status', 'serve', 'refresh'):
         sub = commands.add_parser(name)
         sub.add_argument('--store', default='demo/store')
         if name == 'serve':
@@ -45,6 +45,11 @@ def main():
             parser.error('--workers must be between 1 and 32')
         from .ingest import ingest
         print(json.dumps(ingest(args.files,args.store,args.since,args.limit,args.offline,args.workers)))
+        return
+    if args.command == 'refresh':
+        from .ingest import rebuild_edges
+        with Store(args.store) as db:
+            print(json.dumps({'evolution_edges':rebuild_edges(db)}))
         return
     if args.command == 'status':
         with Store(args.store, read_only=True) as db:

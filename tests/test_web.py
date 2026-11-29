@@ -131,3 +131,36 @@ def test_default_prefers_changed_verified_chain_and_collapses_singletons(tmp_pat
         db.execute('MATCH(c:Conversation {id:"first"}),(o:Conversation {id:"lone"}) CREATE(c)-[:EVOLVED_FROM {intent_verified:true}]->(o)')
     graph=client.get('/api/graph?task='+task).json['rows']
     assert not any(r['id']=='lone' or r['target']=='lone' for r in graph)
+    assert len(client.get('/api/query/evolution?task='+task).json['rows'])==1
+    assert client.get('/api/query/attribution').json['rows']==[{'verdict':'model got better','pairs':1}]
+
+
+def test_latest_restart_overrides_long_range_endpoint_improvement(tmp_path):
+    from pa.enrich import enrich
+    from test_ingest import TinyAnalyst
+    a=fixture('first','2024-01-01T00:00:00Z');a['model']='old'
+    b=fixture('difficult','2025-01-01T00:00:00Z');b['model']='old'
+    b['chat_messages'] += [{'sender':'human','text':'No, still wrong.'} for _ in range(6)]
+    c=fixture('restart','2025-01-01T12:00:00Z');c['model']='new';c['chat_messages']=c['chat_messages'][:2]
+    path=tmp_path/'input.json';path.write_text(json.dumps([a,b,c]));store=tmp_path/'graph'
+    ingest([path],store,offline=True,embedder=TinyEmbedder())
+    enrich(store,analyst=TinyAnalyst(),embedder=TinyEmbedder())
+    html=create_app(store).test_client().get('/').data
+    assert b'Restarted chat' in html
+    assert b'Model got better' not in html
+
+
+def test_stale_verdicts_are_hidden_until_keyless_refresh(tmp_path,monkeypatch):
+    from pa.cli import main
+    store=make_store(tmp_path)
+    with Store(store) as db:
+        db.execute('MATCH()-[e:EVOLVED_FROM]->() REMOVE e.verdict_version')
+    client=create_app(store).test_client()
+    assert client.get('/api/query/attribution').json['rows']==[]
+    assert b'pa refresh' in client.get('/').data
+    monkeypatch.setenv('PA_LLM_KEY_FILE','/nonexistent')
+    monkeypatch.delenv('PA_LLM_API_KEY',raising=False)
+    monkeypatch.setattr('sys.argv',['pa','refresh','--store',str(store)])
+    main()
+    assert client.get('/api/query/attribution').json['rows']==[{'verdict':'model got better','pairs':1}]
+    assert b'pa refresh' not in client.get('/').data

@@ -1,9 +1,12 @@
 const filter = document.querySelector('#filter');
+const unmatched = document.querySelector('.unmatched');
+const unmatchedInitiallyOpen = unmatched?.open ?? false;
 filter?.addEventListener('input', () => {
   for (const row of document.querySelectorAll('.taskrow')) {
     row.hidden = !row.textContent.toLowerCase().includes(filter.value.toLowerCase());
     row.style.display = row.hidden ? 'none' : '';
   }
+  if (unmatched) unmatched.open = filter.value.trim() ? Boolean(unmatched.querySelector('.taskrow:not([hidden])')) : unmatchedInitiallyOpen;
 });
 for (const button of document.querySelectorAll('.run-query')) {
   button.addEventListener('click', async () => {
@@ -55,7 +58,7 @@ if (graphPanel) {
       const patterns = rows.filter(r => r.kind === 'pattern').sort((a,b) => a.label.localeCompare(b.label));
       const width = Math.max(900,conversations.length * 112);
       svg.setAttribute('viewBox',`0 0 ${width} 350`);
-      svg.style.minWidth = `${Math.min(width,900)}px`;
+      svg.style.minWidth = `${width}px`;
       const points = new Map(conversations.map((c,i) => [c.id,{x:60+i*(width-120)/Math.max(1,conversations.length-1),y:140}]));
       const patternPoints = new Map(patterns.map((p,i) => [p.id,{x:(i+1)*width/(patterns.length+1),y:290}]));
       const defs = make('defs');

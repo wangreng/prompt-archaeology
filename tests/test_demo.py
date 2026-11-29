@@ -53,3 +53,14 @@ def test_git_tracked_demo_is_self_contained(tmp_path):
             shutil.copyfile(ROOT/relative,target)
     with Store(tmp_path/'demo/store',read_only=True) as db:
         assert db.execute('MATCH(c:Conversation) RETURN count(c) AS n')[0]['n']==72
+
+
+def test_authored_labels_distinguish_refinements_and_worked_examples():
+    fixture=runpy.run_path(str(ROOT/'demo/gen.py'))
+    annotations=fixture['DEMO_ANALYSIS']
+    specs={s['id']:s for s in fixture['ALL_SPECS']}
+    for identifier,index in [('trp-01',1),('pap-01',1),('eml-01',2),('log-01',1)]:
+        a=annotations[fixture['det_uuid']('conv:'+identifier)]
+        assert a['labels'][index]=='refinement'
+    final=specs['eml-08']['prompt']
+    assert 'Example input:' in final and 'Example output:' in final

@@ -178,6 +178,9 @@ def test_online_unchanged_and_incremental_imports_reuse_threshold(tmp_path,monke
     store=tmp_path/'graph'
     ingestion.ingest([p],store,embedder=Vectors())
     assert enrichment.enrich(store,threshold=.95,analyst=IntentAnalyst(),embedder=Vectors())['evolution_edges']==0
+    # Simulate a pre-M5 store: custom task thresholds but no global settings node.
+    with Store(store) as db:
+        db.execute('MATCH(s:AnalysisSettings) DETACH DELETE s')
     assert ingestion.ingest([p],store,embedder=Vectors())['processed']==0
     with Store(store,read_only=True) as db:
         assert db.execute('MATCH()-[e:EVOLVED_FROM]->() RETURN count(e) AS n')[0]['n']==0
@@ -186,3 +189,17 @@ def test_online_unchanged_and_incremental_imports_reuse_threshold(tmp_path,monke
     with Store(store,read_only=True) as db:
         assert all(r['threshold']==.95 for r in db.execute('MATCH(t:TaskIntent) RETURN t.similarity_threshold AS threshold'))
         assert db.execute('MATCH(c:Conversation {id:"second"})-[:ABOUT]->(t)<-[:ABOUT]-(other:Conversation) WHERE c.id<>other.id RETURN count(other) AS n')[0]['n']==0
+
+
+def test_upgrade_preserves_legacy_task_threshold(tmp_path):
+    from test_web import make_store
+    from test_ingest import TinyAnalyst,TinyEmbedder
+    from pa.enrich import enrich
+    from pa.store import Store
+    store=make_store(tmp_path)
+    with Store(store) as db:
+        db.execute('MATCH(s:AnalysisSettings) DETACH DELETE s')
+        db.execute('MATCH(t:TaskIntent) SET t.similarity_threshold=0.95')
+    enrich(store,analyst=TinyAnalyst(),embedder=TinyEmbedder(),selected_ids=set())
+    with Store(store,read_only=True) as db:
+        assert db.execute('MATCH(s:AnalysisSettings) RETURN s.threshold AS threshold')[0]['threshold']==.95

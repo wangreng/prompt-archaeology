@@ -498,6 +498,13 @@ FAMILIES = [
 ]
 DATES=['2024-03-20','2024-07-22','2024-11-18','2025-03-14','2025-06-20','2025-10-20','2026-03-20','2026-11-22']
 MODELS=['claude-3-sonnet','claude-3.5-sonnet','claude-3.5-sonnet-20241022','claude-3.7-sonnet','claude-sonnet-4','claude-sonnet-4.5','claude-sonnet-4.6','claude-opus-4.6']
+# These turns add preferences/context without alleging a mistake.
+REFINEMENTS={'sql':{3},'regex':{3},'react':{2},'spec':{3},'email':{2},'paper':{1},'api':{1,3},'trip':{1},'math':{1}}
+WORKED_EXAMPLES={
+    'react':('Keep public props unchanged.','Check: the component still accepts onResults; only request scheduling changes.'),
+    'spec':('Security alerts cannot be disabled.','Matrix row: security alert | email: required | in-app: required | toggle: locked.'),
+    'email':('Offer a two-year lock at a five percent increase.','We can sign a two-year renewal at five percent above the current annual price.'),
+}
 ALL_SPECS=[]
 DEMO_ANALYSIS={}
 for family,title,original,signal in FAMILIES:
@@ -524,7 +531,8 @@ for family,title,original,signal in FAMILIES:
                 prompt='Act as a careful reviewer of this deliverable.\n'+prompt
                 patterns.append('role/persona')
             if i>=5:
-                prompt+='\n\nExample of the desired check: state the constraint, show how the result meets it, and flag any unresolved assumption.'
+                example_input,example_output=WORKED_EXAMPLES[family]
+                prompt+='\n\nExample input: '+example_input+'\nExample output: '+example_output
                 patterns.append('few-shot')
         count=(7-i if signal in ('model','prompt') else 2 if signal=='inconclusive' else 7 if i<7 else 0)
         date=DATES[i]+'T09:00:00Z'
@@ -537,7 +545,7 @@ for family,title,original,signal in FAMILIES:
               'first_reply':base['first_reply'] if count else base['corrections'][-1][1], 'corrections':followups}
         ALL_SPECS.append(spec)
         DEMO_ANALYSIS[det_uuid('conv:'+spec['id'])]={'intent':title.lower(),'summary':base['prompt'],
-            'patterns':patterns,'labels':['correction']*count,'family':family,'base_prompt':base['prompt']}
+            'patterns':patterns,'labels':['refinement' if j in REFINEMENTS[family] else 'correction' for j in range(count)],'family':family,'base_prompt':base['prompt']}
 
 
 def main() -> None:

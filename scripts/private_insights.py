@@ -23,6 +23,9 @@ def choose_examples(rows,count=5):
         if similarity < .92:
             continue
         verdict=classify_pair(a,b,similarity)
+        previous=group[-2]
+        if classify_pair(previous,b,cosine(previous['embedding'],b['embedding']))=='restarted chat':
+            verdict='restarted chat'
         rank=(30 if verdict!='inconclusive' else 0)+4*min(abs(cd),5)+min(abs(td),15)+similarity
         if max(a['turns'],b['turns'])>40:
             rank-=30
@@ -57,7 +60,7 @@ def main():
     if output.is_relative_to(repo):
         raise SystemExit('Private insights must be written outside the repository.')
     with Store(args.store,read_only=True) as db:
-        rows=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) WHERE t.verified=true RETURN t.id AS cluster,t.label AS task,t.similarity_threshold AS threshold,c.id AS id,c.prompt AS prompt,c.summary AS summary,c.created_at AS date,c.model AS model,c.model_era AS model_era,c.turns AS turns,c.corrections AS corrections,c.refinements AS refinements,c.new_questions AS new_questions,c.patterns AS patterns,c.semantic_embedding AS embedding,c.intent_embedding AS intent_embedding ORDER BY c.created_at,c.id')
+        rows=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) WHERE t.verified=true RETURN t.id AS cluster,t.label AS task,t.similarity_threshold AS threshold,c.id AS id,c.prompt AS prompt,c.summary AS summary,c.created_at AS date,c.last_activity_at AS last_activity_at,c.model AS model,c.model_era AS model_era,c.turns AS turns,c.corrections AS corrections,c.refinements AS refinements,c.new_questions AS new_questions,c.patterns AS patterns,c.semantic_embedding AS embedding,c.intent_embedding AS intent_embedding ORDER BY c.created_at,c.id')
         chosen=choose_examples(rows)
         lines=['# Private Prompt Archaeology insights — V2','',
             'Owner-only. Contains short real prompt excerpts; never commit or publish this file.','',
@@ -86,7 +89,9 @@ def main():
                 f'- Refinements: {a["refinements"]} → {b["refinements"]}; new questions: {a["new_questions"]} → {b["new_questions"]}.',
                 f'- Initial patterns: {", ".join(p for p in a["patterns"] if p!="correction-loop") or "none detected"} → {", ".join(p for p in b["patterns"] if p!="correction-loop") or "none detected"}.',
                 f'- Verdict: **{verdict}**.','']
-            if verdict.startswith('model got better'):
+            if verdict=='restarted chat':
+                lines += ['The latest conversation restarts the previous same-intent chat within 24 hours of its last recorded activity after at least eight turns or three corrections. This overrides any apparent endpoint improvement; missing activity timestamps fall back to creation time.','']
+            elif verdict.startswith('model got better'):
                 lines += ['Similar initial task, a later inferred era, fewer user turns and no increase in corrections. This is compatible with a model-era improvement, but actual model use is unobserved.','']
             elif verdict.startswith('you got better'):
                 lines += ['Within the same inferred era, prompt structure changed and corrections fell. This is compatible with improved prompting; the date proxy cannot establish that the model stayed fixed.','']

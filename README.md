@@ -143,16 +143,20 @@ up to three initial-prompt neighbours above 0.80 from a four-result Conversation
 
 | Signal | Rule |
 | --- | --- |
-| Restarted chat | Same verified intent re-asked within 24 hours after ≥8 user turns or ≥3 corrections; the new conversation uses at most half as many turns |
+| Restarted chat | Same verified intent re-asked within 24 hours of last activity after ≥8 user turns or ≥3 corrections |
 | Model got better | Known models (or inferred eras) different, prompt similarity ≥ 0.92, fewer user turns, no increase in corrections |
 | You got better | Same known model (or inferred era), changed prompt text and structure, fewer corrections |
 | Inconclusive | Everything else, including unverified tasks and single-conversation tasks |
 
 Restart detection takes precedence over improvement attribution, even when model
 metadata is missing. Identical prompts within 24 hours cannot count as model or
-prompting improvement. A restart signals a shorter fresh conversation, not proven
-success or abandonment. All evolution and attribution queries exclude unverified
-edges and tasks; missing verification flags count as false.
+prompting improvement. A restart signals a fresh conversation, not proven success or abandonment.
+Message activity timestamps are used when present; older stores fall back to creation
+time until reimported. Overlapping conversations cannot signal improvement. The latest
+adjacent restart overrides any apparent earliest-to-latest improvement. All evolution and attribution queries exclude unverified
+edges and tasks; missing verification flags count as false. Older stored verdicts are excluded until
+you run `pa refresh --store DIR` with the server stopped. This local-only command
+rebuilds verified edges with current rules, without a key or provider calls.
 
 These are **signals, not causal findings**. Task difficulty, user preferences,
 completion quality, and model settings are uncontrolled. Fewer turns do not prove

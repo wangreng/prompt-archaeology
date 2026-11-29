@@ -90,11 +90,25 @@ def normalize(raw):
     if not turns:
         return None
     created = parse_date(raw.get('created_at'))
+    activity=[]
+    for message in messages:
+        for key in ('created_at','updated_at'):
+            if message.get(key):
+                try: activity.append(parse_date(message[key]))
+                except (ValueError,TypeError): pass
+    activity_source='message timestamps'
+    if not activity:
+        activity_source='conversation updated_at'
+        try: activity=[parse_date(raw['updated_at'])]
+        except (KeyError,ValueError,TypeError):
+            activity=[created];activity_source='creation time fallback'
+    last_activity=max([created]+activity)
     model = raw.get('model') or next((m['model'] for m in reversed(messages) if m.get('model')), 'unknown')
     correction_count = sum(t['is_correction'] for t in turns)
     tags = sorted(set(patterns(turns[0]['text']) + (['correction-loop'] if correction_count else [])))
     cid = raw.get('uuid') or sha256(json.dumps(raw, sort_keys=True, default=str).encode()).hexdigest()
     return {'id':str(cid), 'title':raw.get('name') or 'Untitled conversation', 'created_at':created.isoformat(),
+            'last_activity_at':last_activity.isoformat(),'activity_source':activity_source,
             'model':str(model), 'turns':len(turns), 'user_chars':sum(t['length'] for t in turns),
             'corrections':correction_count, 'patterns':tags, 'prompt':turns[0]['text'], 'messages':turns}
 
@@ -126,14 +140,14 @@ def classify_pair(old, new, similarity):
     old_date=old.get('created_at',old.get('date'))
     new_date=new.get('created_at',new.get('date'))
     if old_date and new_date:
-        hours=(parse_date(new_date)-parse_date(old_date)).total_seconds()/3600
-        if hours<0:
+        start_hours=(parse_date(new_date)-parse_date(old_date)).total_seconds()/3600
+        end_hours=(parse_date(new_date)-parse_date(old.get('last_activity_at') or old_date)).total_seconds()/3600
+        if start_hours<0 or end_hours<0:
             return 'inconclusive'
-        if hours<=24:
-            if (old['turns']>=8 or old['corrections']>=3) and new['turns']<=old['turns']/2:
-                return 'restarted chat'
-            if old.get('prompt') and old['prompt'].strip()==new.get('prompt','').strip():
-                return 'inconclusive'
+        if end_hours<=24 and (old['turns']>=8 or old['corrections']>=3):
+            return 'restarted chat'
+        if start_hours<=24 and old.get('prompt') and old['prompt'].strip()==new.get('prompt','').strip():
+            return 'inconclusive'
     old_model,new_model,inferred = model_context(old,new)
     if old_model is None:
         return 'inconclusive'
@@ -240,7 +254,7 @@ def rebuild_similarity(db):
 
 
 def rebuild_edges(db, transaction=True):
-    rows = db.execute('MATCH (c:Conversation)-[about:ABOUT]->(t:TaskIntent) WHERE t.verified=true AND about.intent_verified=true RETURN c.id AS id,c.prompt AS prompt,c.created_at AS created_at,c.model AS model,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,coalesce(c.semantic_embedding,c.embedding) AS embedding,c.model_era AS model_era,c.intent_embedding AS intent_embedding,t.id AS task,coalesce(t.verified,false) AS intent_verified ORDER BY c.created_at,c.id')
+    rows = db.execute('MATCH (c:Conversation)-[about:ABOUT]->(t:TaskIntent) WHERE t.verified=true AND about.intent_verified=true RETURN c.id AS id,c.prompt AS prompt,c.created_at AS created_at,c.last_activity_at AS last_activity_at,c.model AS model,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,coalesce(c.semantic_embedding,c.embedding) AS embedding,c.model_era AS model_era,c.intent_embedding AS intent_embedding,t.id AS task,coalesce(t.verified,false) AS intent_verified ORDER BY c.created_at,c.id')
     groups = {}
     for row in rows:
         groups.setdefault(row['task'], []).append(row)
@@ -254,7 +268,7 @@ def rebuild_edges(db, transaction=True):
                 old_model,new_model,inferred = model_context(old,new)
                 props = {'days_apart':round(days,3),'model_changed':old_model!=new_model if old_model is not None else None,
                          'attribution_basis':'inferred era' if inferred else 'observed model' if old_model else 'unknown',
-                         'intent_verified':new['intent_verified'],'intent_similarity':cosine(old['intent_embedding'],new['intent_embedding']), 'similarity_basis':'English task summary' if new['intent_verified'] else 'initial prompt',
+                         'verdict_version':2,'intent_verified':new['intent_verified'],'intent_similarity':cosine(old['intent_embedding'],new['intent_embedding']), 'similarity_basis':'English task summary' if new['intent_verified'] else 'initial prompt',
                          'turns_delta':new['turns']-old['turns'],'correction_delta':new['corrections']-old['corrections'],
                          'similarity':score,'verdict':classify_pair(old,new,score)}
                 db.execute('MATCH (a:Conversation {id:$new}),(b:Conversation {id:$old}) CREATE (a)-[r:EVOLVED_FROM]->(b) SET r += $props', {'new':new['id'],'old':old['id'],'props':props})

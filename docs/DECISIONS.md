@@ -101,14 +101,16 @@ production imports continue to use LLM judgments. The demo builder uses the same
 embedding and graph pipeline and cannot overwrite an existing directory.
 
 Persist the chosen threshold in an AnalysisSettings node. An omitted threshold
-means reuse that setting (or .88 for a new store), including automatic ingestion
+means reuse that setting (or migrate the highest verified legacy task threshold,
+otherwise .88 for a new store), including automatic ingestion
 rebuilds. Read-only evolution/attribution queries explicitly require verified edges
 and tasks, so legacy missing flags cannot inflate results.
 
-A fresh chat within 24 hours after at least eight turns or three corrections is a
-restart when it uses no more than half as many turns. This conservative effort-drop
-condition avoids labeling every successive busy conversation as a restart. Restart
-has priority over improvement, without requiring model metadata. Identical requests
+A fresh chat within 24 hours of last activity after at least eight turns or three
+corrections is a restart regardless of the new chat length. Last message timestamps
+are preferred, followed by export updated_at and then creation time for older stores.
+Overlapping conversations cannot imply improvement. The latest adjacent restart
+overrides long-range endpoint improvement, without requiring model metadata. Identical requests
 within 24 hours never imply model/prompt improvement even below that threshold.
 
 Rank endpoint contrasts by meaningful verdict and changed corrections/turns; keep

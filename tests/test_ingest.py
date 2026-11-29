@@ -237,3 +237,14 @@ def test_restart_precedes_improvement_and_has_time_boundaries():
     assert classify_pair({**a,'turns':3,'corrections':0},b,1)=='inconclusive'
     assert classify_pair(a,{**b,'created_at':'2025-05-31T10:00:00Z'},1)=='inconclusive'
     assert classify_pair({**a,'model':'unknown'},{**b,'model':'unknown'},1)=='restarted chat'
+
+
+def test_restart_uses_last_activity_and_does_not_require_a_short_result():
+    old={'model':'old','turns':8,'corrections':3,'patterns':['one-liner'],'prompt':'Original request',
+         'created_at':'2025-05-01T00:00:00Z','last_activity_at':'2025-06-01T10:00:00Z'}
+    new={**old,'model':'new','turns':6,'corrections':1,'prompt':'Paraphrased request',
+         'created_at':'2025-06-01T11:00:00Z','last_activity_at':'2025-06-01T11:30:00Z'}
+    assert classify_pair(old,new,1)=='restarted chat'
+    assert classify_pair(old,{**new,'created_at':'2025-06-01T09:00:00Z'},1)=='inconclusive'
+    raw=fixture();raw['chat_messages'][-1]['created_at']='2024-02-01T12:00:00Z'
+    assert normalize(raw)['last_activity_at']=='2024-02-01T12:00:00+00:00'
