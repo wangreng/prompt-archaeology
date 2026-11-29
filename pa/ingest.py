@@ -253,14 +253,14 @@ def cosine(a,b):
 
 def rebuild_similarity(db):
     db.execute("CREATE VECTOR INDEX conversation_embeddings IF NOT EXISTS FOR (c:Conversation) ON (c.embedding) OPTIONS {indexConfig: {`vector.dimensions`:384, `vector.similarity_function`:'cosine'}}")
-    rows = db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.embedding AS embedding ORDER BY c.id')
+    rows = db.execute('MATCH(c:Conversation) WHERE c.embedding IS NOT NULL AND size(c.embedding)=384 AND EXISTS { MATCH(c)-[:CONTAINS]->(:Turn {position:0}) } RETURN c.id AS id,c.embedding AS embedding ORDER BY c.id')
     db.begin()
     try:
         db.execute('MATCH ()-[r:SIMILAR_TO]->() DELETE r')
         for c in rows:
             hits = db.execute("CALL db.index.vector.queryNodes('conversation_embeddings',4,$v) YIELD node,score WHERE node.id<>$id AND score>=0.80 RETURN node.id AS id,score ORDER BY score DESC,id LIMIT 3",{'v':c['embedding'],'id':c['id']})
             for hit in hits:
-                db.execute('MATCH(a:Turn {id:$a}),(b:Turn {id:$b}) CREATE (a)-[:SIMILAR_TO {score:$score}]->(b)',{'a':c['id']+':0','b':hit['id']+':0','score':hit['score']})
+                db.execute('MATCH(a:Conversation {id:$a})-[:CONTAINS]->(x:Turn),(b:Conversation {id:$b})-[:CONTAINS]->(y:Turn) WHERE x.position=0 AND y.position=0 MERGE(x)-[r:SIMILAR_TO]->(y) SET r.score=$score',{'a':c['id'],'b':hit['id'],'score':hit['score']})
         db.commit()
     except Exception:
         db.rollback()
@@ -312,6 +312,8 @@ def rebuild_edges(db, transaction=True):
                 count+=1
         from .local_agents import rebuild_local_edges
         count += rebuild_local_edges(db)
+        from .ontology import materialize_lexical
+        materialize_lexical(db)
         if transaction: db.commit()
     except Exception:
         if transaction: db.rollback()
@@ -330,9 +332,11 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
     processed = skipped = 0
     selected_ids = set()
     with Store(target) as db:
-        for label in ('Conversation','Turn','TaskIntent','Model','Pattern'):
-            db.execute(f'CREATE INDEX {label.lower()}_id IF NOT EXISTS FOR (n:{label}) ON (n.id)')
-        db.vector_index(384)
+        from .ontology import ensure_schema
+        from .profile import load_profile
+        saved_profile = load_profile(db)
+        profile_timezone = saved_profile['timezone'] if saved_profile else 'Asia/Shanghai'
+        ensure_schema(db)
         existing = {r['id']:r['fingerprint'] for r in db.execute('MATCH (c:Conversation) RETURN c.id AS id,c.fingerprint AS fingerprint')}
         tasks = db.execute('MATCH (t:TaskIntent) WHERE coalesce(t.verified,false)=false RETURN t.id AS id,t.label AS label,t.embedding AS embedding')
         def pending():
@@ -391,9 +395,12 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
         rebuild_similarity(db)
         consolidate_tasks(db, embedder)
         edges = rebuild_edges(db)
+        if offline:
+            from .profile import build_profile
+            build_profile(db,profile_timezone)
     result = {'processed':processed,'skipped':skipped,'history_edges':edges}
     if not offline:
         from .enrich import enrich
-        result['analysis'] = enrich(target,workers=workers,selected_ids=selected_ids)
+        result['analysis'] = enrich(target,workers=workers,selected_ids=selected_ids,timezone=profile_timezone)
         result['history_edges'] = result['analysis']['history_edges']
     return result

@@ -7,9 +7,11 @@ from .ingest import CredentialError
 def main():
     parser = argparse.ArgumentParser(prog='pa')
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ('status', 'serve', 'refresh', 'profile', 'pair'):
+    for name in ('status', 'serve', 'refresh', 'profile', 'pair', 'migrate'):
         sub = commands.add_parser(name)
         sub.add_argument('--store', default='demo/store')
+        if name == 'migrate':
+            sub.add_argument('--ontology', help='OGS YAML to store; requires RELATE_PREVIEW=ontology')
         if name == 'profile':
             sub.add_argument('--timezone', default='Asia/Shanghai')
         if name == 'serve':
@@ -30,7 +32,8 @@ def main():
     sub.add_argument('--offline', action='store_true')
     sub.add_argument('--workers', type=int, default=12)
     sub = commands.add_parser('query')
-    sub.add_argument('name', choices=('retries','revisits','corrections','profile'))
+    sub.add_argument('name', choices=('retries','revisits','corrections','profile','retry-chain','search'))
+    sub.add_argument('text', nargs='?')
     sub.add_argument('--store', default='demo/store')
     sub.add_argument('--task', default='')
     sub = commands.add_parser('enrich')
@@ -75,8 +78,15 @@ def main():
         return
     if args.command == 'query':
         from .query import run_query
+        if args.name == 'search' and not args.text:
+            parser.error('Search requires query text')
         with Store(args.store,read_only=True) as db:
-            print(json.dumps(run_query(db,args.name,args.task),ensure_ascii=False,indent=2))
+            if args.name == 'search':
+                from .search import search
+                rows = search(db,args.text)
+            else:
+                rows = run_query(db,args.name,args.task)
+            print(json.dumps(rows,ensure_ascii=False,indent=2))
         return
     if args.command == 'ingest':
         if args.limit is not None and args.limit < 1:
@@ -88,6 +98,10 @@ def main():
             print(json.dumps(ingest(args.files,args.store,args.since,args.limit,args.offline,args.workers)))
         except CredentialError as error:
             parser.error(str(error))
+        return
+    if args.command == 'migrate':
+        from .ontology import migrate
+        print(json.dumps(migrate(args.store,args.ontology)))
         return
     if args.command == 'pair':
         from .connectors.browser_extension import pairing_token

@@ -168,6 +168,8 @@ def _finish_session(db, sid, embedder):
     turns = db.execute('MATCH(s:Session {id:$id})-[:CONTAINS]->(t:Turn) RETURN t.id AS id,t.text AS text ORDER BY t.byte_offset', {'id': sid})
     if not turns:
         return
+    from .ontology import backfill_user_embeddings
+    backfill_user_embeddings(db, embedder, sid)
     fingerprint = sha256(json.dumps(turns, sort_keys=True).encode()).hexdigest()
     existing = db.execute('MATCH(s:Session {id:$id}) RETURN s.prompt AS prompt,s.embedding AS embedding,s.fingerprint AS fingerprint', {'id': sid})[0]
     if existing['fingerprint'] == fingerprint:
@@ -185,7 +187,7 @@ def _finish_session(db, sid, embedder):
         db.execute('MATCH(t:Turn {id:$id}) SET t.position=$position,t.is_correction=$correction,t.followup_kind=$kind,t.label_source="local heuristic"', {'id': turn['id'], 'position': i, 'correction': correction, 'kind': 'initial' if i == 0 else 'correction' if correction else 'unclassified'})
     db.execute('MATCH(s:Session {id:$id}) SET s:Conversation', {'id': sid})
     prompt = turns[0]['text']
-    vector = existing['embedding'] if existing['prompt'] == prompt and existing['embedding'] else list(next(iter(embedder.embed([prompt[:8000]]))))
+    vector = db.execute('MATCH(t:Turn {id:$id}) RETURN t.embedding AS vector', {'id': turns[0]['id']})[0]['vector']
     vector = [float(v) for v in vector]
     props = {'prompt': prompt, 'title': prompt[:120], 'summary': prompt[:240], 'turns': len(turns), 'user_chars': sum(len(t['text']) for t in turns), 'corrections': corrections, 'patterns': sorted(set(patterns(prompt) + (['correction-loop'] if corrections else []))), 'embedding': vector, 'activity_source': 'local log timestamps', 'label_source': 'local heuristic'}
     db.execute('MATCH(s:Session {id:$id}) SET s += $props,s.model=coalesce(s.model,"unknown"),s.started_at=s.created_at,s.fingerprint=$fingerprint', {'id': sid, 'props': props, 'fingerprint': fingerprint})
@@ -253,8 +255,8 @@ def sync(store, files=None, home=None, embedder=None):
             raise ValueError('Unsupported local-agents checkpoint version')
         result = {'files': 0, 'records': 0, 'malformed': 0, 'history_edges': 0}
         with Store(target) as db:
-            for label in ('Conversation', 'Session', 'Turn', 'Project', 'Tool', 'Model', 'LocalAgentFile'):
-                db.execute(f'CREATE INDEX {label.lower()}_id IF NOT EXISTS FOR (n:{label}) ON (n.id)')
+            from .ontology import ensure_schema
+            ensure_schema(db)
             for source, path in (files if files is not None else discover(home)):
                 path = Path(path).expanduser().resolve()
                 identity = path.with_name('transcript.jsonl') if source == 'antigravity' and path.name == 'transcript_full.jsonl' else path
@@ -327,6 +329,8 @@ def sync(store, files=None, home=None, embedder=None):
                         result['records'] += len(records)
                     state['files'][key] = {'parser_version': PARSER_VERSION, 'variant': variant, 'offset': offset, 'mtime_ns': stat.st_mtime_ns, 'signature': signature, 'hash': digest.hexdigest()}
             if result['files']:
+                from .ingest import rebuild_similarity
+                rebuild_similarity(db)
                 db.begin()
                 try:
                     refresh_cached_intents(db)

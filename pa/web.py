@@ -46,21 +46,49 @@ def create_app(store):
             secondary=selected_revisits[0] if selected_revisits else None
             by_id={c['id']:c for c in conversations}
             counts={name:db.execute(f'MATCH()-[r:{name}]->() WHERE r.intent_verified=true AND r.schema_version=3 RETURN count(r) AS n')[0]['n'] for name in ('RETRIED_AS','REVISITED_AS')}
+            total=db.execute('MATCH(c:Conversation) RETURN count(c) AS n')[0]['n']
             stale=db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN count(r) AS n')[0]['n']
         return render_template('index.html',tasks=tasks,task=task,recurring=recurring,unmatched=unmatched,
             conversations=conversations,by_id=by_id,primary=primary,secondary=secondary,retries=selected_retries,
-            profile=profile,counts=counts,stale=stale,total=sum(t['count'] for t in tasks),
+            profile=profile,counts=counts,stale=stale,total=total,
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
             queries={name:query_text(name) for name in NAMES})
+
+    @app.get('/conversation/<path:cid>')
+    def conversation(cid):
+        matched=request.args.get('turn')
+        with Store(store,read_only=True) as db:
+            rows=db.execute('MATCH(c:Conversation {id:$id}) RETURN c.title AS title,c.created_at AS created_at',{'id':cid})
+            if not rows: abort(404)
+            turns=db.execute('MATCH(:Conversation {id:$id})-[:CONTAINS]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN t.id AS id,t.text AS text,t.position AS position ORDER BY position,t.id',{'id':cid})
+            if matched and not any(t['id']==matched for t in turns): abort(404)
+            tasks=db.execute('MATCH(:Conversation {id:$id})-[:ABOUT]->(t:TaskIntent) RETURN DISTINCT t.id AS id,t.label AS label',{'id':cid})
+        return render_template('conversation.html',conversation=rows[0],turns=turns,matched=matched,tasks=tasks)
 
     @app.get('/api/graph')
     def graph():
         task=request.args.get('task','')
         with Store(store,read_only=True) as db:
-            if not db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.id AS id',{'id':task}): abort(404)
+            if task and not db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.id AS id',{'id':task}): abort(404)
+            ids = db.execute('MATCH(c:Conversation) WHERE $task="" OR EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent {id:$task}) } RETURN c.id AS id ORDER BY c.created_at DESC,c.id' + ('' if task else ' LIMIT 200'), {'task':task})
             cypher=files('pa').joinpath('queries','graph.cypher').read_text()
-            rows=db.execute(cypher,{'task':task})
-        return jsonify({'rows':rows,'cypher':cypher})
+            rows=db.execute(cypher,{'ids':[r['id'] for r in ids]})
+        return jsonify({'rows':rows,'cypher':cypher,'limit':None if task else 200})
+
+    @app.post('/api/search')
+    def search_api():
+        from .search import search
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or not isinstance(payload.get('q'),str):
+            return jsonify({'error':'Provide query text as JSON.'}),400
+        text = payload['q'].strip()
+        if len(text)>500: return jsonify({'error':'Use at most 500 characters.'}),400
+        with Store(store,read_only=True) as db:
+            try:
+                rows=search(db,text)
+            except ValueError as error:
+                return jsonify({'error':str(error)}),400
+        return jsonify({'rows':rows})
 
     @app.get('/api/query/<name>')
     def query(name):
