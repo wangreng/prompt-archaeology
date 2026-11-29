@@ -14,6 +14,10 @@ def main():
             sub.add_argument('--timezone', default='Asia/Shanghai')
         if name == 'serve':
             sub.add_argument('--port', type=int, default=8000)
+    sub = commands.add_parser('sync')
+    sub.add_argument('connector', choices=('local-agents',))
+    sub.add_argument('--store', default=str(__import__('pathlib').Path.home() / '.local/share/prompt-archaeology/store'))
+    sub.add_argument('--watch', action='store_true')
     sub = commands.add_parser('ingest')
     sub.add_argument('files', nargs='+')
     sub.add_argument('--store', required=True)
@@ -30,6 +34,16 @@ def main():
     sub.add_argument('--workers', type=int, default=24)
     sub.add_argument('--threshold', type=float, default=None)
     args = parser.parse_args()
+    if args.command == 'sync':
+        from .local_agents import sync, watch
+        if args.watch:
+            try:
+                watch(args.store, on_sync=lambda result: print(json.dumps(result), flush=True))
+            except KeyboardInterrupt:
+                pass
+        else:
+            print(json.dumps(sync(args.store)))
+        return
     if args.command == 'enrich':
         if not 1 <= args.workers <= 32:
             parser.error('--workers must be between 1 and 32')

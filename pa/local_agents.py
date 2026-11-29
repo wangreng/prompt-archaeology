@@ -1,0 +1,323 @@
+"""Keyless local JSONL connector. Raw tool arguments/results are never persisted."""
+from contextlib import contextmanager
+from hashlib import sha256
+from pathlib import Path
+import fcntl
+import json
+import re
+import threading
+from datetime import datetime, timezone
+
+import numpy as np
+
+from .ingest import CORRECTION, EMBED_MODEL, parse_date, patterns
+from .privacy import write_private
+from .store import Store
+
+SOURCES = {
+    'claude-code': ('.claude/projects', '**/*.jsonl'),
+    'codex': ('.codex/sessions', '**/rollout-*.jsonl'),
+    'antigravity': ('.gemini/antigravity-cli/brain', '*/.system_generated/logs/transcript*.jsonl'),
+}
+SECRET_PATTERNS = [
+    r'\b(?:sk\x2d[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{30,}|AKIA[A-Z0-9]{16}|xox[baprs]-[A-Za-z0-9-]+)\b',
+    r'(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+',
+    r'''(?i)(?:[\w-]*(?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential)[\w-]*|token)\s*["']?\s*[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|[^\s,;}]+)''',
+    r'-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----',
+    r'\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b',
+]
+
+
+def redact(text):
+    for pattern in SECRET_PATTERNS:
+        text = re.sub(pattern, '[REDACTED]', text)
+    return text
+
+
+def _text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return '\n'.join(c.get('text', '') for c in content if isinstance(c, dict) and c.get('type') in ('text', 'input_text', 'output_text') and isinstance(c.get('text'), str))
+    return ''
+
+
+def parse_record(source, raw):
+    """Return a small allowlist, stripping secrets before any graph/cache write."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {'timestamp': raw.get('timestamp') or raw.get('created_at'), 'tools': []}
+    kind = raw.get('type')
+    if source == 'claude-code':
+        out['project'] = raw.get('cwd')
+        message = raw.get('message')
+        if kind in ('user', 'assistant') and isinstance(message, dict):
+            out.update(role=message.get('role', kind), text=_text(message.get('content')), model=message.get('model'))
+            content = message.get('content')
+            if isinstance(content, list):
+                out['tools'] = [c['name'] for c in content if isinstance(c, dict) and c.get('type') == 'tool_use' and isinstance(c.get('name'), str)]
+            if not out['text'] and not out['tools']:
+                out.pop('role', None)  # tool results are not human follow-ups
+    elif source == 'codex':
+        payload = raw.get('payload')
+        if not isinstance(payload, dict):
+            return {}
+        if kind in ('session_meta', 'turn_context'):
+            out.update(project=payload.get('cwd'), model=payload.get('model'))
+        elif kind == 'response_item':
+            if payload.get('type') == 'message' and payload.get('role') in ('user', 'assistant'):
+                out.update(role=payload['role'], text=_text(payload.get('content')))
+            elif payload.get('type') in ('function_call', 'custom_tool_call'):
+                out.update(role='assistant', text='', tools=[payload.get('name')])
+        # event_msg mirrors response_item; do not count the same turn twice.
+    elif source == 'antigravity':
+        out.update(model=raw.get('model'), project=raw.get('cwd') or raw.get('workspace'))
+        if kind in ('USER_INPUT', 'PLANNER_RESPONSE'):
+            out.update(role='user' if kind == 'USER_INPUT' else 'assistant', text=_text(raw.get('content')))
+            calls = raw.get('tool_calls') or []
+            if isinstance(calls, list):
+                out['tools'] = [c.get('name') for c in calls if isinstance(c, dict)]
+        elif kind == 'SYSTEM_MESSAGE':
+            match = re.search(r'(?:Workspace|Working directory|cwd)\s*:\s*([^\n]+)', _text(raw.get('content')), re.I)
+            if match:
+                out['project'] = match[1].strip()
+    else:
+        raise ValueError('Unsupported local agent source')
+    out['tools'] = [redact(t) for t in out['tools'] if isinstance(t, str) and t]
+    return {k: redact(v) if isinstance(v, str) else v for k, v in out.items() if v is not None}
+
+
+def discover(home=None):
+    home = Path(home or Path.home()).expanduser()
+    for source, (directory, pattern) in SOURCES.items():
+        for path in sorted((home / directory).glob(pattern)):
+            if path.is_file():
+                yield source, path
+
+
+def state_path(store):
+    return Path(str(Path(store).expanduser().resolve()) + '.local-agents.json')
+
+
+@contextmanager
+def _lock(path):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with path.open('a') as handle:
+        path.chmod(0o600)
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
+def _digest(handle, length):
+    h = sha256()
+    while length:
+        chunk = handle.read(min(length, 1024 * 1024))
+        if not chunk:
+            break
+        h.update(chunk)
+        length -= len(chunk)
+    return h.hexdigest()
+
+
+def _date(value):
+    try:
+        return parse_date(value).isoformat() if value else None
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+def _apply(db, sid, source, record, offset):
+    date = _date(record.get('timestamp'))
+    db.execute('MERGE(s:Session {id:$id}) SET s.source=$source', {'id': sid, 'source': source})
+    if date:
+        db.execute('MATCH(s:Session {id:$id}) SET s.created_at=CASE WHEN s.created_at IS NULL OR s.created_at>$date THEN $date ELSE s.created_at END,s.last_activity_at=CASE WHEN s.last_activity_at IS NULL OR s.last_activity_at<$date THEN $date ELSE s.last_activity_at END', {'id': sid, 'date': date})
+    if record.get('model') and record['model'] not in ('unknown', '<synthetic>'):
+        db.execute('MATCH(s:Session {id:$id}) SET s.model=$model MERGE(m:Model {id:$model}) MERGE(s)-[:USED_MODEL]->(m)', {'id': sid, 'model': record['model']})
+    if record.get('project'):
+        project = record['project']
+        db.execute('MATCH(s:Session {id:$id}) MERGE(p:Project {id:$pid}) SET p.path=$path MERGE(s)-[:IN_PROJECT]->(p)', {'id': sid, 'pid': sha256(project.encode()).hexdigest(), 'path': project})
+    if record.get('role') not in ('user', 'assistant') or not (record.get('text') or record.get('tools')):
+        return
+    text = record.get('text', '')
+    tid = sid + ':byte:' + str(offset)
+    props = {'role': record['role'], 'text': text, 'length': len(text), 'byte_offset': offset, 'is_correction': False}
+    db.execute('MATCH(s:Session {id:$sid}) MERGE(t:Turn {id:$tid}) SET t += $props MERGE(s)-[:HAS_TURN]->(t)', {'sid': sid, 'tid': tid, 'props': props})
+    if record['role'] == 'user':
+        db.execute('MATCH(s:Session {id:$sid}),(t:Turn {id:$tid}) MERGE(s)-[:CONTAINS]->(t)', {'sid': sid, 'tid': tid})
+    for tool in record['tools']:
+        db.execute('MATCH(t:Turn {id:$tid}) MERGE(x:Tool {id:$name}) SET x.name=$name MERGE(t)-[:CALLED]->(x)', {'tid': tid, 'name': tool})
+
+
+def _finish_session(db, sid, embedder):
+    turns = db.execute('MATCH(s:Session {id:$id})-[:CONTAINS]->(t:Turn) RETURN t.id AS id,t.text AS text ORDER BY t.byte_offset', {'id': sid})
+    if not turns:
+        return
+    corrections = 0
+    for i, turn in enumerate(turns):
+        correction = bool(i and CORRECTION.search(turn['text'].strip()))
+        corrections += correction
+        db.execute('MATCH(t:Turn {id:$id}) SET t.position=$position,t.is_correction=$correction,t.followup_kind=$kind,t.label_source="local heuristic"', {'id': turn['id'], 'position': i, 'correction': correction, 'kind': 'initial' if i == 0 else 'correction' if correction else 'unclassified'})
+    db.execute('MATCH(s:Session {id:$id}) SET s:Conversation', {'id': sid})
+    prompt = turns[0]['text']
+    existing = db.execute('MATCH(s:Session {id:$id}) RETURN s.prompt AS prompt,s.embedding AS embedding', {'id': sid})[0]
+    vector = existing['embedding'] if existing['prompt'] == prompt and existing['embedding'] else list(next(iter(embedder.embed([prompt[:8000]]))))
+    vector = [float(v) for v in vector]
+    props = {'prompt': prompt, 'title': prompt[:120], 'summary': prompt[:240], 'turns': len(turns), 'user_chars': sum(len(t['text']) for t in turns), 'corrections': corrections, 'patterns': sorted(set(patterns(prompt) + (['correction-loop'] if corrections else []))), 'embedding': vector, 'activity_source': 'local log timestamps', 'label_source': 'local heuristic'}
+    db.execute('MATCH(s:Session {id:$id}) SET s += $props,s.model=coalesce(s.model,"unknown"),s.started_at=s.created_at,s.fingerprint=$fingerprint', {'id': sid, 'props': props, 'fingerprint': sha256(json.dumps(turns, sort_keys=True).encode()).hexdigest()})
+    db.execute('MATCH(t:Turn {id:$id}) SET t.embedding=$vector', {'id': turns[0]['id'], 'vector': vector})
+    # Reuse only already-cached exact-prompt intent assignments; never extract.
+    db.execute('MATCH(s:Session {id:$id}),(c:Conversation)-[a:ABOUT]->(t:TaskIntent) WHERE c.prompt=s.prompt AND c.id<>s.id MERGE(s)-[r:ABOUT]->(t) SET r.intent_verified=coalesce(a.intent_verified,false),r.source="cached exact prompt"', {'id': sid})
+    for tag in props['patterns']:
+        db.execute('MATCH(s:Session {id:$id}) MERGE(p:Pattern {id:$tag}) MERGE(s)-[:USES_PATTERN]->(p)', {'id': sid, 'tag': tag})
+
+
+def rebuild_local_edges(db):
+    """Nearest preceding initial prompt; heuristic links never claim verified intent."""
+    rows = db.execute('MATCH(c:Conversation) WHERE c.embedding IS NOT NULL AND c.created_at IS NOT NULL RETURN c.id AS id,c.source AS source,c.created_at AS date,c.last_activity_at AS end,c.embedding AS embedding,c.turns AS turns,c.corrections AS corrections ORDER BY c.created_at,c.id')
+    db.execute('MATCH()-[r:RETRIED_AS|REVISITED_AS]->() WHERE r.source="local-agents" DELETE r')
+    count = 0
+    vectors = {}
+    for row in rows:
+        vector = np.asarray(row['embedding'], dtype=float)
+        vectors[row['id']] = vector / max(float(np.linalg.norm(vector)), 1e-12)
+    for i, new in enumerate(rows):
+        candidates = []
+        for old in rows[:i]:
+            if not (new['source'] in SOURCES or old['source'] in SOURCES) or len(old['embedding']) != len(new['embedding']):
+                continue
+            gap = (parse_date(new['date']) - parse_date(old['end'] or old['date'])).total_seconds() / 60
+            if gap < 0:
+                continue
+            score = float((1 + np.dot(vectors[old['id']], vectors[new['id']])) / 2)
+            if score >= .97:
+                candidates.append((score, old['date'], old['id'], gap, old))
+        if not candidates:
+            continue
+        score, _, _, gap, old = max(candidates)
+        relation = 'RETRIED_AS' if gap <= 1440 else 'REVISITED_AS'
+        props = {'source': 'local-agents', 'intent_verified': False, 'schema_version': 3, 'similarity_basis': 'local initial-prompt embedding', 'prompt_similarity': score, 'gap_minutes': gap, 'gap_basis': 'last activity', 'turns_delta': (new['turns'] or 0) - (old['turns'] or 0), 'corrections_delta': (new['corrections'] or 0) - (old['corrections'] or 0)}
+        # Preserve any independently verified relation between this pair.
+        exists = db.execute(f'MATCH(a:Conversation {{id:$a}})-[r:{relation}]->(b:Conversation {{id:$b}}) RETURN count(r) AS n', {'a': old['id'], 'b': new['id']})[0]['n']
+        if not exists:
+            db.execute(f'MATCH(a:Conversation {{id:$a}}),(b:Conversation {{id:$b}}) CREATE(a)-[r:{relation}]->(b) SET r += $props', {'a': old['id'], 'b': new['id'], 'props': props})
+            count += 1
+    return count
+
+
+def sync(store, files=None, home=None, embedder=None):
+    target = Path(store).expanduser().resolve()
+    checkpoint = state_path(target)
+    with _lock(checkpoint.with_suffix('.lock')):
+        target.mkdir(parents=True, exist_ok=True, mode=0o700)
+        target.chmod(0o700)
+        state = json.loads(checkpoint.read_text()) if checkpoint.exists() else {'version': 1, 'files': {}}
+        if state.get('version') != 1:
+            raise ValueError('Unsupported local-agents checkpoint version')
+        result = {'files': 0, 'records': 0, 'malformed': 0, 'history_edges': 0}
+        with Store(target) as db:
+            for label in ('Conversation', 'Session', 'Turn', 'Project', 'Tool', 'Model'):
+                db.execute(f'CREATE INDEX {label.lower()}_id IF NOT EXISTS FOR (n:{label}) ON (n.id)')
+            for source, path in (files if files is not None else discover(home)):
+                path = Path(path).expanduser().resolve()
+                key = sha256((source + ':' + str(path)).encode()).hexdigest()
+                sid = 'local:' + key
+                previous = state['files'].get(key, {})
+                with path.open('rb') as handle:
+                    stat = path.stat()
+                    offset = previous.get('offset', 0)
+                    prefix = _digest(handle, offset)
+                    present = db.execute('MATCH(s:Session {id:$id}) RETURN count(s) AS n', {'id': sid})[0]['n']
+                    reset = not previous or stat.st_size < offset or prefix != previous.get('hash') or not present
+                    if reset:
+                        offset = 0
+                    handle.seek(offset)
+                    records = []
+                    while True:
+                        start = handle.tell()
+                        line = handle.readline()
+                        if not line or not line.endswith(b'\n'):
+                            break  # leave an incomplete write for the next poll
+                        offset = handle.tell()
+                        try:
+                            raw = json.loads(line)
+                            record = parse_record(source, raw)
+                        except (ValueError, UnicodeError):
+                            result['malformed'] += 1
+                            continue
+                        records.append((start, record))
+                    if records or reset:
+                        if embedder is None:
+                            from fastembed import TextEmbedding
+                            embedder = TextEmbedding(EMBED_MODEL, threads=2)
+                        db.begin()
+                        try:
+                            if reset:
+                                db.execute('MATCH(s:Session {id:$id})-[:HAS_TURN]->(t:Turn) DETACH DELETE t', {'id': sid})
+                                db.execute('MATCH(s:Session {id:$id}) DETACH DELETE s', {'id': sid})
+                            for start, record in records:
+                                _apply(db, sid, source, record, start)
+                            db.execute('MATCH(s:Session {id:$id}) SET s.created_at=coalesce(s.created_at,$fallback),s.last_activity_at=coalesce(s.last_activity_at,$fallback)', {'id': sid, 'fallback': datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()})
+                            _finish_session(db, sid, embedder)
+                            db.commit()
+                        except Exception:
+                            db.rollback()
+                            raise
+                        result['files'] += 1
+                        result['records'] += len(records)
+                    handle.seek(0)
+                    state['files'][key] = {'offset': offset, 'mtime_ns': stat.st_mtime_ns, 'hash': _digest(handle, offset)}
+            if result['files']:
+                db.begin()
+                try:
+                    result['history_edges'] = rebuild_local_edges(db)
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    raise
+            if result['files']:
+                try:
+                    from .profile import build_profile, load_profile
+                except ModuleNotFoundError as error:
+                    if error.name != 'pa.profile':
+                        raise
+                else:
+                    profile = load_profile(db)
+                    build_profile(db, timezone=profile['timezone'] if profile else 'UTC')
+        # Graph commits precede checkpoint writes; deterministic IDs make replay safe.
+        write_private(checkpoint, json.dumps(state, sort_keys=True))
+        return result
+
+
+def watch(store, home=None, interval=2., stop=None, on_sync=None):
+    """watchdog uses inotify on Linux; periodic polling also catches new roots."""
+    stop = stop or threading.Event()
+    changed = threading.Event()
+    observer = None
+    try:
+        try:
+            from watchdog.events import FileSystemEventHandler
+            from watchdog.observers import Observer
+            class Handler(FileSystemEventHandler):
+                def on_any_event(self, event):
+                    if event.event_type in ('created', 'modified', 'moved', 'deleted'):
+                        changed.set()
+            observer = Observer()
+            for directory, _ in SOURCES.values():
+                root = Path(home or Path.home()) / directory
+                if root.exists():
+                    observer.schedule(Handler(), str(root), recursive=True)
+            observer.start()
+        except (ImportError, OSError):
+            if observer is not None:
+                observer.stop()
+            observer = None
+        while not stop.is_set():
+            changed.clear()
+            result = sync(store, home=home)
+            if on_sync:
+                on_sync(result)
+            changed.wait(interval)
+    finally:
+        if observer is not None:
+            observer.stop()
+            observer.join()

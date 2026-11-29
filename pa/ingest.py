@@ -310,6 +310,8 @@ def rebuild_edges(db, transaction=True):
                     props['model_signal']='model-era improvement signal (inferred)' if hypothesis.startswith('model got better') and 'inferred' in hypothesis else 'model-change improvement signal' if hypothesis=='model got better' else 'no isolated model signal'
                 db.execute(f'MATCH(a:Conversation {{id:$old}}),(b:Conversation {{id:$new}}) CREATE(a)-[r:{relation}]->(b) SET r += $props',{'old':old['id'],'new':new['id'],'props':props})
                 count+=1
+        from .local_agents import rebuild_local_edges
+        count += rebuild_local_edges(db)
         if transaction: db.commit()
     except Exception:
         if transaction: db.rollback()
