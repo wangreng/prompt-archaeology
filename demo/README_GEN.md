@@ -22,8 +22,8 @@ Each of nine chains has eight conversations:
 - React fetching, feature specifications, and vendor follow-ups hold the model
   fixed while known constraints and examples are added to the initial prompt.
 - Paper summaries and travel planning remain iterative: no improvement is claimed.
-- Checkout API diagnosis repeats within 21 hours after correction-heavy chats;
-  each fresh retry is classified as a restart, never improvement.
+- Checkout API diagnosis includes short-gap retries and longer revisits, with
+  explicit no-improvement controls.
 
 These are controlled examples of the rules, not evaluations or historical model
 performance. Synthetic author annotations describe intent, structure and follow-up
@@ -33,8 +33,11 @@ pairwise similarity and complete-link clustering. It does not bypass similarity
 thresholds or force graph membership by broad family name. The graph labels its
 source as `authored synthetic fixture`; no provider verification is claimed.
 
-Endpoint verdicts: three model signals, three prompting signals, two inconclusive,
-one restart. Adjacent-pair totals differ: 21 model, seven prompting, 28 inconclusive,
-and seven restarts. A flat intermediate structure stays inconclusive even when effort
-falls. The default page picks a strong endpoint contrast instead of an unchanged
-intermediate pair. Answer quality is not scored.
+M7 retains all 72 IDs and nine groups, and overrides the eight checkout API chats
+with four retry pairs. The strongest is 19 turns/6 corrections → 25 minutes after
+last activity → 1 turn/0 corrections. Controls include 8/3 → 7/4 and 4/2 → 6/3;
+neither is labeled a reduction in back-and-forth. The final pair is 10/3 → 2/0.
+All eight omit model IDs to exercise inferred ModelEra nodes. Other fixture model
+labels remain synthetic. The graph has 4 retries, 59 revisits and no legacy edges.
+The default shows an actual adjacent retry, with a cross-era revisit below it.
+Answer quality is not scored.

@@ -146,3 +146,23 @@ unset, and embedding downloads disabled. CLI/HTTP checks and the full headless
 browser flow passed. Missing-key ingestion exits 2 with an offline suggestion and
 creates no store. The privacy scan passes. Both README screenshots in `docs/img/`
 are 1440x1000 captures of the synthetic demo and were visually inspected.
+
+## M7 verification
+
+52 tests pass with provider HTTP blocked and ambient credentials cleared.
+Relationship regression checks cover forward direction, exact 24-hour boundaries,
+last-activity gaps, overlap exclusion, deltas, atomic/idempotent migration,
+correction flags, ModelEra context, and verified intent isolation in all queries.
+
+The synthetic store contains 72 conversations in nine groups, four retries and
+59 revisits, with zero legacy edges. Headless Chrome at 1440×1000 checks the
+19/6 → 1/0 retry, non-improving control, cross-time comparison, graph/timeline
+selection, all three query tables, filtering, mobile overflow and browser errors.
+Screenshots: /tmp/m7-top.png, /tmp/m7-graph.png and /tmp/m7-full.png.
+The two README screenshots show only synthetic data and were visually inspected.
+
+Private migration used existing extracted graph properties, with a backup outside
+the checkout. It made no provider requests and read no credentials. Aggregate
+counts and five examples were printed to stdout only. The private loopback server
+responds HTTP 200 on port 8007. Missing last-activity timestamps use the labeled
+creation-time fallback; these gaps do not establish when the earlier chat ended.

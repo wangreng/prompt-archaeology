@@ -1,68 +1,47 @@
 # Prompt Archaeology
 
-**When a recurring task gets easier, did the model improve—or did your prompts?**
+**Where your AI chats break — and how you rescue them**
 
-Load a Claude export into a local [Relate](https://relatedb.ai) graph. Connect the
-same kind of work across time, inspect its earliest and latest prompts, and see
-simple, explainable signals about what changed.
+Load a Claude export into a local [Relate](https://relatedb.ai) graph. Follow a
+correction-heavy chat into a fresh retry, compare the back-and-forth, then inspect
+how the same intent reappears across time. Model-era improvement remains one signal.
 
-Everything is stored locally. Viewing the included synthetic demo needs **zero API
-keys**, no database service, and no embedding-model download.
+Everything stays in a local store. Viewing the included synthetic demo needs
+**zero API keys**, no database service, and no embedding-model download.
 
-![Before-and-after comparison of a recurring synthetic task](docs/img/compare.png)
-
-![Relate graph connecting conversations and prompt patterns](docs/img/graph.png)
-
-## What it finds
-
-- **Model got better:** similar requests across different models or inferred eras,
-  with fewer turns and no increase in corrections.
-- **You got better:** changed prompt text and structure within the same model or
-  inferred era, with fewer corrections.
-- **Restarted chat:** the same intent re-asked within 24 hours after a long or
-  correction-heavy chat. This takes precedence over apparent improvement.
-- **Inconclusive:** the evidence does not distinguish model changes from prompting
-  changes, or neither improvement signal applies.
-
-These are signals, not causal findings or quality scores. The Claude exports used
-here contain no model IDs: real-data model labels are **release eras inferred from
-conversation dates**, not recovered model identities. The demo uses explicitly
-synthetic model labels and authored histories.
+![Synthetic chat before and after a retry](docs/img/compare.png)
+![Forward retry and revisit relationships](docs/img/graph.png)
 
 ## Run the demo
-
-Clone this repository, enter its directory, then run:
 
 ```sh
 ./demo.sh
 ```
 
-Open **http://127.0.0.1:8000**. Uses Python 3.12 with `uv` (pinned in `.python-version`), or Python 3.11–3.14
-with the `venv` fallback. Requires an internet connection for
-first-time package installation. The script uses `uv` if installed, otherwise
-Python's `venv` and `pip`. Subsequent launches reuse the environment. Linux x86-64
-is verified; other systems depend on the availability of a Relate 1.4.0 wheel.
+Open **http://127.0.0.1:8000**. The launcher uses Python 3.12 with uv, or Python
+3.11–3.14 with its venv fallback. First-time package installation needs internet.
+Linux x86-64 is verified; other platforms depend on Relate 1.4.0 wheel availability.
 
-The committed `demo/store/` is a real persisted Relate database built from **72
-English synthetic conversations**, dated 2024–2026. Nine recurring tasks form nine verified chains of eight conversations (63 adjacent comparisons).
-The fixtures span several synthetic Claude model labels. These are illustrative fixtures, not
-benchmarks or claims about actual model capabilities or release dates.
+The committed Relate store contains **72 English synthetic conversations** across
+nine verified intent groups: **4 RETRIED_AS** and **59 REVISITED_AS** relationships.
+These authored examples are not benchmarks or measured model performance.
 
-The default opens a strong changed history. Single-conversation tasks live under a
-collapsed Unmatched section. Select a task in the left index. The page compares earliest and latest prompts,
-models, user-turn counts, detected corrections, patterns, and a verdict. The three
-expandable Cypher queries run against that same local graph. Their attribution
-split counts **adjacent pairs**, whereas the comparison shows **endpoints**; these
-are deliberately different views of the history. The nine endpoint stories comprise
-three model signals, three prompting signals, two inconclusive histories, and one
-restarted chat. Labels and conversations are explicitly authored synthetic examples,
-not measured model performance.
+The single page opens the strongest retry: **19 user turns / 6 corrections → a
+fresh conversation 25 minutes after last activity → 1 turn / 0 corrections**.
+Controls include a retry with fewer turns but more corrections, and one with more
+of both. No reduction is claimed for either. Select another retry or task to inspect
+its actual adjacent pair. Single-conversation tasks are collapsed under Unmatched.
 
-**Explore relationships** opens a lightweight SVG graph for the selected task:
-Conversation nodes, backward `EVOLVED_FROM` arrows, dashed `SIMILAR_TO` connections,
-and Pattern nodes linked by `USES_PATTERN`. Select a conversation for its date,
-model and turn count. The inspectable [graph query](pa/queries/graph.cypher) reads
-these relationships from Relate; nothing is inferred from the visible timeline.
+The timeline and graph share conversation selection. Solid green arrows show
+retries, dashed brown arrows show revisits; both point forward in time. Similar
+prompts, patterns and inferred ModelEra nodes provide context. Below the graph,
+the same page compares a cross-era revisit. Three expandable Cypher queries inspect
+the stored relationships.
+
+“Broke” is an observable proxy (at least 8 user turns or 3 corrections), not a
+verified failure. “Rescue” describes an attempt. **Back-and-forth went down** measures
+effort, not answer quality or causation. Unknown model IDs remain unknown; date-based
+release eras are always labeled **inferred**.
 
 ## Your own Claude export
 
@@ -105,7 +84,7 @@ analysis separately sends up to 8,000 initial-prompt characters and each follow-
 (up to 1,200 characters), in small batches. Candidate matching sends extracted
 intents and short prompt excerpts. Your configured provider receives this text.
 Serving and querying never call a provider. `--offline` uses coarse title labels;
-it does not create verified evolution chains. Embeddings run locally with
+it does not create verified history chains. Embeddings run locally with
 FastEmbed's `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions); weights
 download on first ingestion. Verified matching embeds English task intents to
 improve matching across languages.
@@ -140,77 +119,71 @@ Attribution based on it is explicitly suffixed **(inferred era)**. See
 
 ```mermaid
 flowchart LR
-    C[Conversation] -->|CONTAINS| U[Turn: user prompt + embedding]
-    C -->|USED_MODEL| M[Model]
-    C -->|ABOUT| T[TaskIntent]
+    C[Earlier Conversation] -->|CONTAINS| U[Turn: is_correction]
+    C -->|ABOUT| T[Verified TaskIntent]
     C -->|USES_PATTERN| P[Pattern]
-    U -->|SIMILAR_TO: score| U2[Turn]
-    C -->|EVOLVED_FROM: newer to older| C2[Earlier conversation]
+    C -->|USED_MODEL, when known| M[Model]
+    C -->|DURING_ERA, when model unknown| E[ModelEra: inferred]
+    U -->|SIMILAR_TO| U2[Turn]
+    C -->|RETRIED_AS: within 24h| C2[Later Conversation]
+    C -->|REVISITED_AS: after 24h| C3[Later Conversation]
 ```
 
-- **Conversation:** ID, title, UTC creation date, model, user turns, user characters,
-  initial prompt, summary, patterns, correction count, embedding, source fingerprint.
-- **Turn:** each nonempty user prompt, length, position, embedding, `is_correction`.
-- **TaskIntent:** a specific action, target, and deliverable. Every pair in a
-  verified cluster must pass both LLM intent matching and intent similarity ≥ 0.88.
-  Complete-link grouping prevents unrelated tasks joining through a shared neighbour.
-- **Pattern:** one-liner, constraints-list, few-shot, role/persona, correction-loop,
-  pasted-context. Verified initial patterns come from initial-prompt analysis only.
-- **EVOLVED_FROM:** adjacent conversations in the same verified task, ordered by timestamp
-  and ID; carries days apart, model change, turn delta, correction delta, prompt
-  similarity and verdict. Deltas are newer minus older.
+Every pair in a verified intent group must pass intent matching and similarity
+≥0.88; complete-link grouping prevents unrelated tasks joining through a neighbour.
+Online ingestion uses LLM labels for multilingual correction/refinement/new-question
+turns. M7 reuses existing extracted labels without provider calls.
 
-Relate cosine scores are rebounded to [0, 1]: orthogonal vectors score 0.5.
-The vector index uses exact top-k search, not approximate ANN. `SIMILAR_TO` stores
-up to three initial-prompt neighbours above 0.80 from a four-result Conversation-only search, excluding self.
+Both history relationships connect adjacent conversations in the same verified
+intent group and carry `gap_minutes`, `prompt_similarity`, `turns_delta` and
+`corrections_delta`. Deltas are later minus earlier. Retries include no-improvement
+controls, regardless of whether the earlier chat meets the “broke” proxy.
+Revisits additionally carry `inferred_era_from/to` and `eras_inferred=true`.
+Model-era improvement is a hypothesis based on similar requests, changing era,
+fewer turns and no increase in corrections; it cannot identify the actual model.
 
-## How the verdict works
+The gap uses earlier last activity when available. Older extracted stores use an
+explicitly labeled **creation-time fallback**; overlapping chats receive no history
+edge. Exactly 24 hours counts as a retry. Similarity uses initial task summaries;
+intent matching uses specific intents. Embedding recall and extracted labels can
+miss or misclassify matches. Similarity alone never creates a history edge.
 
-| Signal | Rule |
-| --- | --- |
-| Restarted chat | Same verified intent re-asked within 24 hours of last activity after ≥8 user turns or ≥3 corrections |
-| Model got better | Known models (or inferred eras) different, prompt similarity ≥ 0.92, fewer user turns, no increase in corrections |
-| You got better | Same known model (or inferred era), changed prompt text and structure, fewer corrections |
-| Inconclusive | Everything else, including unverified tasks and single-conversation tasks |
+`SIMILAR_TO` retains up to three initial-prompt neighbours above 0.80. Relate
+cosine scores are rebounded to [0,1], with orthogonal vectors at 0.5. Vector search
+is exact top-k. Pattern and turn data remain available for inspection.
 
-Restart detection takes precedence over improvement attribution, even when model
-metadata is missing. Identical prompts within 24 hours cannot count as model or
-prompting improvement. A restart signals a fresh conversation, not proven success or abandonment.
-Message activity timestamps are used when present; older stores fall back to creation
-time until reimported. Overlapping conversations cannot signal improvement. The latest
-adjacent restart overrides any apparent earliest-to-latest improvement. All evolution and attribution queries exclude unverified
-edges and tasks; missing verification flags count as false. Older stored verdicts are excluded until
-you run `pa refresh --store DIR` with the server stopped. This local-only command
-rebuilds verified edges with current rules, without a key or provider calls.
+### Upgrade an existing extracted store without a provider
 
-These are **signals, not causal findings**. Task difficulty, user preferences,
-completion quality, and model settings are uncontrolled. Fewer turns do not prove
-better answers. Verified follow-ups are individually labeled by the LLM as correction, refinement,
-or new-question, including Chinese prompts. Initial-task analysis is isolated from
-follow-ups. Labels and translated summaries can still be wrong. Similarity is
-computed on initial summaries for attribution and on specific intents for clustering.
-Truncation and embedding recall can miss matches. Release eras cannot establish which
-model was selected. Inspect actual prompts before drawing conclusions.
-
-## Three queries
-
-The files under [`queries/`](queries/) are also shipped in the Python package.
+Stop its server first, back up the store, then run:
 
 ```sh
-.venv/bin/pa query evolution --store demo/store
-.venv/bin/pa query attribution --store demo/store
-.venv/bin/pa query patterns --store demo/store
+.venv/bin/pa refresh --store "$HOME/pa-private/store"
 ```
 
-1. [`evolution.cypher`](queries/evolution.cypher): chronological task chains,
-   model changes, effort deltas, and verdicts. `--task` accepts an ID or exact label;
-   omit it for all tasks.
-2. [`attribution.cypher`](queries/attribution.cypher): counts of model, prompting,
-   and inconclusive signals across adjacent pairs.
-3. [`patterns.cypher`](queries/patterns.cypher): prompt-pattern counts by month.
+This atomic migration reuses persisted extraction output: it replaces legacy
+EVOLVED_FROM edges, marks correction turns, and adds inferred ModelEra context
+where model IDs are absent. It needs no key, raw export, embedding download or
+provider request. It preserves verified intent membership and its similarity
+constraints. Repeated refreshes produce the same relationships.
 
-Only these named queries are exposed by the local page; it does not execute
-arbitrary user-supplied Cypher. The server binds to loopback.
+## Three multi-hop queries
+
+```sh
+.venv/bin/pa query retries --store demo/store
+.venv/bin/pa query revisits --store demo/store
+.venv/bin/pa query corrections --store demo/store
+```
+
+1. [retries](queries/retries.cypher): verified intent → earlier chat → retry →
+   same intent, restricted to “broke” proxies, with effort deltas.
+2. [revisits](queries/revisits.cypher): the same intent loop across inferred eras,
+   with optional ModelEra nodes and model-era context.
+3. [corrections](queries/corrections.cypher): correction Turn ← earlier chat →
+   retry → shared intent; aggregates phrases and subsequent effort deltas.
+
+All accept `--task` with an ID or exact label; omit it for all tasks. Missing
+verification flags exclude an edge. Only named queries are exposed by the
+loopback-bound local server, never arbitrary user Cypher.
 
 ## Development and reproducibility
 
@@ -230,7 +203,7 @@ python3 demo/gen.py
 ```
 
 The output directory must not exist. The builder uses the same local embeddings,
-complete-link similarity checks, graph writes and attribution logic as production,
+complete-link similarity checks, graph writes and history rules as production,
 with disclosed synthetic-author intent/turn annotations instead of a provider.
 It refuses inputs that differ from the authored requests. Real imports continue to
 use LLM matching; coarse offline labels do not become verified comparisons. The
@@ -240,7 +213,7 @@ Tests exercise real Relate persistence, vector retrieval, ingestion transactions
 rerun deduplication and updates, chronological edges, missing-model behavior,
 attribution boundaries, the three queries, HTML escaping, and HTTP routes.
 GitHub Actions runs tests, the privacy scan, and demo CLI/HTTP smoke checks.
-Headed Chrome desktop/mobile verification is recorded in
+Headless Chrome desktop/mobile verification is recorded in
 [`docs/VERIFICATION.md`](docs/VERIFICATION.md).
 
 ## Relate capabilities and AI tools

@@ -57,12 +57,12 @@ def test_enrichment_labels_all_turns_and_rebuilds_verified_graph(tmp_path):
         def match(self,batch):
             return [pair for pair,_,_ in batch]
     result=enrich(store,embedder=TinyEmbedder(),analyst=Analyst(),workers=2)
-    assert result['clusters']==1 and result['evolution_edges']==1
+    assert result['clusters']==1 and result['history_edges']==1
     with Store(store) as db:
         assert db.execute('MATCH(t:Turn) WHERE t.followup_kind IS NULL RETURN count(t) AS n')[0]['n']==0
         assert db.execute('MATCH(c:Conversation {id:"old"}) RETURN c.corrections AS n')[0]['n']==1
-        edge=db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN r.verdict AS verdict,r.intent_verified AS verified')[0]
-        assert edge=={'verdict':'model got better (inferred era)','verified':True}
+        edge=db.execute('MATCH()-[r:REVISITED_AS]->() RETURN r.model_signal AS signal,r.intent_verified AS verified')[0]
+        assert edge=={'signal':'model-era improvement signal (inferred)','verified':True}
     assert enrich(store,embedder=TinyEmbedder(),analyst=Analyst(),workers=2)['processed']==0
 
 
@@ -114,8 +114,8 @@ def test_failed_reanalysis_invalidates_previous_claims(tmp_path):
         enrich(store,analyst=Failing(),embedder=TinyEmbedder())
     with Store(store) as db:
         assert db.execute('MATCH(t:TaskIntent) WHERE t.verified=true RETURN count(t) AS n')[0]['n']==0
-        assert db.execute('MATCH()-[e:EVOLVED_FROM]->() RETURN count(e) AS n')[0]['n']==0
-    assert enrich(store,analyst=TinyAnalyst(),embedder=TinyEmbedder())['evolution_edges']==1
+        assert db.execute('MATCH()-[e:RETRIED_AS|REVISITED_AS]->() RETURN count(e) AS n')[0]['n']==0
+    assert enrich(store,analyst=TinyAnalyst(),embedder=TinyEmbedder())['history_edges']==1
 
 
 def test_scoped_enrichment_does_not_send_other_offline_records(tmp_path):
@@ -177,13 +177,13 @@ def test_online_unchanged_and_incremental_imports_reuse_threshold(tmp_path,monke
     p=tmp_path/'input.json';p.write_text(json.dumps([fixture('first'),fixture('second')]))
     store=tmp_path/'graph'
     ingestion.ingest([p],store,embedder=Vectors())
-    assert enrichment.enrich(store,threshold=.95,analyst=IntentAnalyst(),embedder=Vectors())['evolution_edges']==0
+    assert enrichment.enrich(store,threshold=.95,analyst=IntentAnalyst(),embedder=Vectors())['history_edges']==0
     # Simulate a pre-M5 store: custom task thresholds but no global settings node.
     with Store(store) as db:
         db.execute('MATCH(s:AnalysisSettings) DETACH DELETE s')
     assert ingestion.ingest([p],store,embedder=Vectors())['processed']==0
     with Store(store,read_only=True) as db:
-        assert db.execute('MATCH()-[e:EVOLVED_FROM]->() RETURN count(e) AS n')[0]['n']==0
+        assert db.execute('MATCH()-[e:RETRIED_AS|REVISITED_AS]->() RETURN count(e) AS n')[0]['n']==0
     p.write_text(json.dumps([fixture('first'),fixture('second'),fixture('third')]))
     ingestion.ingest([p],store,embedder=Vectors())
     with Store(store,read_only=True) as db:

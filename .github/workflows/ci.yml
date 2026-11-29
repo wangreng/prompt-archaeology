@@ -19,7 +19,7 @@ jobs:
       - name: Demo smoke test (no keys, no embedding model)
         run: |
           uv run pa status --store demo/store
-          uv run pa query attribution --store demo/store
+          uv run pa query retries --store demo/store
           uv run pa serve --store demo/store > /tmp/pa-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid"' EXIT
@@ -27,5 +27,5 @@ jobs:
             if curl -fsS http://127.0.0.1:8000 > /tmp/pa.html; then break; fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:8000/api/query/attribution
+          curl -fsS http://127.0.0.1:8000/api/query/retries
           python3 -c "from pathlib import Path; assert 'Initial prompt' in Path('/tmp/pa.html').read_text()"

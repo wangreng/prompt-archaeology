@@ -130,3 +130,13 @@ Offline mode never inspects credential files. Provider URL/model remain configur
 M6 makes no LLM calls and does not access any previously configured credential file.
 Tests block provider HTTP and use synthetic values. README screenshots come from
 the existing public demo; model-era inference is disclosed beside the four verdicts.
+
+## M7: retry-first history
+
+Forward RETRIED_AS (≤24h) and REVISITED_AS (>24h) replace EVOLVED_FROM.
+Both connect adjacent members of existing tightly verified intent groups.
+The gap uses last activity, with an explicit creation-time fallback for older stores;
+overlaps are excluded. Retry membership does not imply lower friction or success.
+Missing model IDs use inferred ModelEra nodes. Atomic refresh reuses persisted
+extraction output and makes no provider requests. Primary and secondary UI panels
+show actual stored adjacent pairs, with shared timeline/graph selection.

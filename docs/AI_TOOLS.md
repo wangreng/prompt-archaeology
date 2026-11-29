@@ -22,3 +22,7 @@ not included in the repository.
 M6 made no LLM requests. Tests block provider HTTP, and screenshots and launch
 checks use only the existing synthetic demo. These development credits are not
 claims that an LLM independently verified correctness or measured model quality.
+
+M7 made no provider requests and accessed no credentials. Private migration reused
+persisted extracted properties; synthetic changes use authored annotations and
+local embeddings. Review used local inspection and tests, without additional agents.

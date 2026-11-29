@@ -1,6 +1,6 @@
 from importlib.resources import files
 
-NAMES = ('evolution', 'attribution', 'patterns')
+NAMES = ('retries', 'revisits', 'corrections')
 
 
 def query_text(name):
@@ -10,4 +10,4 @@ def query_text(name):
 
 
 def run_query(db, name, task=''):
-    return db.execute(query_text(name), {'task':task} if name == 'evolution' else {})
+    return db.execute(query_text(name), {'task':task})
