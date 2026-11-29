@@ -214,4 +214,7 @@ def read_wiki(db,page='profile',query=''):
         f['evidence']=evidence[f['id']]
         f['links']=[r for r in links if f['id'] in (r['a'],r['b'])]
         f['superseded']=f.get('active') is False or any(r['kind']=='SUPERSEDED_BY' and r['a']==f['id'] for r in f['links'])
-    return {'pages':pages,'facts':facts,'links':links}
+    data={'pages':pages,'facts':facts,'links':links}
+    from .wiki_view import present_wiki
+    data['presentation']=present_wiki(data)
+    return data
