@@ -1,55 +1,33 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prompt Archaeology</title>
-<link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
-<script src="{{ url_for('static',filename='app.js') }}" defer></script>
-</head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prompt Archaeology</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"><script src="{{url_for('static',filename='app.js')}}" defer></script></head>
 <body>
+{% macro pair_cards(pair,kind) %}
+{% set old=by_id[pair.earlier_id] %}{% set new=by_id[pair.later_id] %}
+<div class="comparison" data-pair-kind="{{kind}}">
+{% for c,label in [(old,'Before the retry' if kind=='retry' else 'Earlier'),(new,'Fresh conversation' if kind=='retry' else 'Revisited later')] %}
+<article class="conversation" data-conversation="{{c.id}}"><div class="column-heading"><h3>{{label}}</h3><time class="mono">{{c.created_at[:16]|replace('T',' · ')}}</time></div>
+<dl class="metrics"><div class="model-row"><dt>{{'Model era' if c.model=='unknown' else 'Model'}}</dt><dd>{% if c.model=='unknown' %}{{c.model_era}} <small>(inferred)</small>{% else %}{{c.model}}{% endif %}</dd></div><div><dt>User turns</dt><dd class="mono">{{c.turns}}</dd></div><div><dt>Corrections</dt><dd class="mono">{{c.corrections}}</dd></div></dl>
+<div class="prompt-heading">Initial prompt</div><div class="prompt-text">{{c.prompt}}</div><div class="pattern-line"><span>Patterns</span><div>{% for pattern in c.patterns %}<span class="pattern">{{pattern}}</span>{% endfor %}</div></div></article>
+{% endfor %}</div>
+<section class="verdict"><span class="verdict-label">Observed change</span><div><h3>{{pair.signal|capitalize}}</h3><p>{% if kind=='retry' %}Same verified intent, re-asked {{'%g'|format(pair.gap_minutes)}} minutes later ({{pair.gap_basis}}).{% else %}Same verified intent across inferred release eras. {{pair.model_signal|capitalize}}; actual model choices may be unknown.{% endif %} Fewer turns or corrections do not establish answer quality or causation.</p></div><span class="delta mono">{{'%+d'|format(pair.turns_delta)}} user turns<br>{{'%+d'|format(pair.corrections_delta)}} corrections</span></section>
+{% endmacro %}
 <header><a class="brand" href="/">Prompt Archaeology<span class="brand-rule"> / </span><span class="brand-note">A conversation fieldbook</span></a><span class="local">Local graph · Relate</span></header>
-<div class="workspace">
-<aside aria-label="Recurring tasks">
-<div class="aside-heading"><h2>Task index</h2><span class="mono">{{ recurring|length }}</span></div>
-<label class="sr-only" for="filter">Filter tasks</label><input id="filter" type="search" placeholder="Filter tasks" autocomplete="off">
-<p class="aside-note">Same kind of work, across time.</p>
-<nav id="tasks">{% for t in recurring %}<a class="taskrow {% if task and t.id==task.id %}selected{% endif %}" href="/?task={{t.id}}" {% if task and t.id==task.id %}aria-current="page"{% endif %}><span>{{t.label}}</span><span class="mono count">{{t.count}}</span></a>{% endfor %}</nav>
-{% if unmatched %}<details class="unmatched" {% if task and task.count==1 %}open{% endif %}><summary>Unmatched <span class="mono">{{unmatched|length}}</span></summary>{% for t in unmatched %}<a class="taskrow {% if task and t.id==task.id %}selected{% endif %}" href="/?task={{t.id}}"><span>{{t.label}}</span><span class="mono">1</span></a>{% endfor %}</details>{% endif %}
-<div class="aside-footer"><span class="mono">{{total}}</span> conversations<br>Stored on this computer</div>
-</aside>
-<main>
-<div class="intro"><div><p class="eyebrow">Prompt history / Comparison</p><h1>Did the model get better,<br>or did you?</h1></div><p class="intro-note">Trace the same task through time.<br>Compare the prompt. Examine the evidence.{% if old and old.label_source=="authored synthetic fixture" %}<br><span class="muted">Synthetic histories · illustrative signals</span>{% endif %}</p></div>
+<div class="workspace"><aside aria-label="Recurring tasks"><div class="aside-heading"><h2>Task index</h2><span class="mono">{{recurring|length}}</span></div><label class="sr-only" for="filter">Filter tasks</label><input id="filter" type="search" placeholder="Filter tasks" autocomplete="off"><p class="aside-note">Retries, revisits, and what changed.</p>
+<nav id="tasks">{% for t in recurring %}<a class="taskrow {% if task and t.id==task.id %}selected{% endif %}" href="/?task={{t.id}}"><span>{{t.label}}</span><span class="mono">{{t.count}}</span></a>{% endfor %}</nav>
+{% if unmatched %}<details class="unmatched" {% if task and task.count==1 %}open{% endif %}><summary>Unmatched <span>{{unmatched|length}}</span></summary>{% for t in unmatched %}<a class="taskrow" href="/?task={{t.id}}">{{t.label}}</a>{% endfor %}</details>{% endif %}
+<div class="aside-footer">{{total}} conversations<br>Stored on this computer</div></aside><main>
+<div class="intro"><div><p class="eyebrow">Prompt history / Retries & revisits</p><h1>Where your AI chats break —<br>and how you rescue them</h1></div><p class="intro-note">Trace the retry. Compare the cost.<br>{% if synthetic %}Synthetic histories · not a benchmark{% else %}Observed patterns, not causal conclusions{% endif %}</p></div>
+{% if stale %}<p class="caveat">This store needs a local relationship migration. Stop this server and run <code>pa refresh --store DIR</code>. No provider or key is needed.</p>{% endif %}
 {% if task %}
-<a class="graph-jump" href="#relationship-graph">Explore relationships ↓</a>
-<section class="taskheading"><div><h2>{{task.label}}</h2><p>{{task.count}} conversations · {{task.first[:10]}} to {{task.last[:10]}}</p></div><span class="mono span-days">{{days}} days apart</span></section>
-<div class="timeline" aria-label="Conversation timeline">{% for c in conversations %}<span class="timeline-point {% if loop.first or loop.last %}endpoint{% endif %}" title="{{c.created_at[:10]}} · {{c.model}}"><i></i><span>{{c.created_at[:7]}}</span></span>{% endfor %}</div>
-<div class="comparison">
-{% for c,label in [(old,'Earliest'),(new,'Latest')] %}
-<article class="conversation"><div class="column-heading"><h3>{{label}}</h3><time class="mono">{{c.created_at[:10]}}</time></div>
-<dl class="metrics"><div class="model-row"><dt>Model</dt><dd>{% if c.model=='unknown' and c.model_era %}{{c.model_era}} <small>(inferred)</small>{% else %}{{c.model}}{% endif %}</dd></div><div><dt>User turns</dt><dd class="mono">{{c.turns}}</dd></div><div><dt>Corrections detected</dt><dd class="mono">{{c.corrections}}</dd></div></dl>
-<div class="prompt-heading">Initial prompt</div><div class="prompt-text">{{c.prompt}}</div>
-<div class="pattern-line"><span>Patterns</span><div>{% for pattern in c.patterns %}<span class="pattern">{{pattern}}</span>{% else %}<span class="muted">None detected</span>{% endfor %}</div></div>
-</article>
-{% endfor %}
-</div>
-<section class="verdict"><span class="verdict-label">Reading the evidence</span><div><h3>{{verdict|capitalize}}</h3><p>{{explanation}}</p></div>{% if conversations|length>1 %}<span class="delta mono">{{'%+d'|format(new.turns-old.turns)}} user turns<br>{{'%+d'|format(new.corrections-old.corrections)}} corrections</span>{% endif %}</section>
-<p class="caveat">A signal, not a causal conclusion. Turns and corrections approximate friction, not answer quality. Task clustering can be wrong. {% if old and old.label_source %}Follow-ups are labeled by {{old.label_source}}; similarity compares English task summaries.{% else %}This baseline store uses conservative English correction heuristics.{% endif %}</p>
-<section id="relationship-graph" class="graph-panel" data-task="{{task.id}}" aria-labelledby="graph-title">
-<div class="section-heading"><div><h2 id="graph-title">How this task connects</h2><p>Conversation history and prompt patterns, read directly from Relate.</p></div><span class="muted mono">{{task.count}} conversations</span></div>
-<div class="graph-legend"><span class="evolution-key">EVOLVED_FROM ←</span><span class="similarity-key">SIMILAR_TO</span><span class="pattern-key">USES_PATTERN</span></div>
-<div class="graph-scroll"><svg id="task-graph" role="img" aria-label="Conversations connected by evolution, similarity and prompt patterns"></svg></div>
-<p class="graph-status" aria-live="polite">Loading relationships…</p>
-<details class="graph-query"><summary>Inspect graph query <span class="mono">Cypher</span></summary><pre><code id="graph-cypher"></code></pre></details>
-</section>
-{% else %}
-<section class="empty"><h2>No conversations yet</h2><p>Ingest a Claude export into this store to begin comparing recurring tasks.</p><code>pa ingest conversations.json --store DIR</code></section>
-{% endif %}
-<section class="query-panel"><div class="section-heading"><div><h2>Ask the graph</h2><p>Three queries. The same evidence, another angle.</p></div><span class="muted mono">Cypher / read only</span></div>
-{% if stale %}<p class="caveat">{{stale}} stored comparisons use older rules and are excluded. Stop this server and run <code>pa refresh --store DIR</code> to rebuild verified comparisons locally, without a key.</p>{% endif %}
-<div class="split">{% for row in split %}<span>{{row.verdict}} <strong class="mono">{{row.pairs}}</strong></span>{% else %}<span>No evolution pairs yet</span>{% endfor %}<span class="muted">Adjacent pairs across all tasks</span></div>
-{% for name,sql in queries.items() %}<details class="query"><summary><span><span class="query-number mono">0{{loop.index}}</span>{{ {'evolution':'Evolution chains','attribution':'Model vs. prompting signals','patterns':'Pattern shifts over time'}[name] }}</span><span class="mono">View query</span></summary><pre><code>{{sql}}</code></pre><button class="run-query" data-query="{{name}}" data-task="{{task.id if task else ''}}">Run query <span aria-hidden="true">↗</span></button><div class="query-result" aria-live="polite"></div></details>{% endfor %}
-</section>
-<footer>Prompt Archaeology <span>Claude history → task connections → explainable signals</span></footer>
-</main>
-</div>
-</body></html>
+<section class="taskheading"><div><p class="eyebrow">01 / Broke → retried</p><h2>{{task.label}}</h2><p>{{task.count}} conversations · {{task.first[:10]}} to {{task.last[:10]}}</p></div><a class="graph-jump" href="#relationship-graph">Explore relationships ↓</a></section>
+<div class="timeline" aria-label="Linked conversation timeline">{% for c in conversations %}<button class="timeline-point" data-conversation="{{c.id}}" title="{{c.created_at}} · {{c.turns}} turns"><i></i><span>{{c.created_at[:10]}}</span></button>{% endfor %}</div>
+{% if primary %}{{pair_cards(primary,'retry')}}{% else %}<p class="empty">No verified retry after a high-friction chat in this task. A single chat or unverified grouping is not evidence of improvement.</p>{% if conversations|length==1 %}<div class="prompt-text">{{conversations[0].prompt}}</div>{% endif %}{% endif %}
+{% if retries|length>1 %}<div class="retry-options"><span class="muted">Other retries, including controls</span>{% for pair in retries %}<a href="/?task={{task.id}}&amp;from={{pair.earlier_id}}" class="{% if primary and pair.earlier_id==primary.earlier_id %}active{% endif %}">{{pair.later[:10]}} · {{'%+d'|format(pair.turns_delta)}} turns / {{'%+d'|format(pair.corrections_delta)}} corrections</a>{% endfor %}</div>{% endif %}
+<p class="caveat">“Broke” means at least 8 user turns or 3 corrections, not a verified failure. “Rescue” describes the attempt. We measure back-and-forth, not answer quality. ModelEra nodes and date-based model labels are always inferred.</p>
+<section id="relationship-graph" class="graph-panel" data-task="{{task.id}}" aria-labelledby="graph-title"><div class="section-heading"><div><h2 id="graph-title">Follow the retry. Then follow the revisit.</h2><p>Select a node or timeline date to highlight the same conversation.</p></div><span class="mono">Relate / relationships</span></div><div class="graph-legend"><span class="retry-key">RETRIED_AS →</span><span class="revisit-key">REVISITED_AS →</span><span class="similarity-key">SIMILAR_TO</span><span class="pattern-key">USES_PATTERN</span></div><div class="graph-scroll"><svg id="task-graph" role="img" aria-label="Linked retry and revisit history, patterns and inferred eras"></svg></div><p class="graph-status" aria-live="polite">Loading relationships…</p><details class="graph-query"><summary>Inspect graph query <span>Cypher</span></summary><pre><code id="graph-cypher"></code></pre></details></section>
+<section class="revisit-panel"><div class="section-heading"><div><p class="eyebrow">02 / Across time</p><h2>The same intent, revisited later</h2></div><span class="mono">REVISITED_AS</span></div>{% if secondary %}{{pair_cards(secondary,'revisit')}}{% else %}<p class="empty">No verified cross-era revisit in this task. We do not manufacture a model-era comparison.</p>{% endif %}</section>
+{% else %}<section class="empty"><h2>No conversations yet</h2><p>Ingest a Claude export to trace retries and revisits.</p></section>{% endif %}
+<section class="query-panel"><div class="section-heading"><div><h2>Ask the graph</h2><p>Three multi-hop queries, using task, turn and era context.</p></div><span class="mono">Cypher / read only</span></div><div class="split">{% for name,count in counts.items() %}<span>{{name}} <strong>{{count}}</strong></span>{% endfor %}<span class="muted">Adjacent pairs across verified intents</span></div>
+{% for name,sql in queries.items() %}<details class="query"><summary><span><span class="query-number mono">0{{loop.index}}</span>{{ {'retries':'Chats that broke, then were retried','revisits':'Intents revisited across inferred eras','corrections':'Correction phrases before a retry'}[name] }}</span><span>View query</span></summary><pre><code>{{sql}}</code></pre><button class="run-query" data-query="{{name}}" data-task="{{task.id if task else ''}}">Run query ↗</button><div class="query-result" aria-live="polite"></div></details>{% endfor %}</section>
+<footer>Prompt Archaeology <span>Same intent → retries and revisits → observed cost</span></footer></main></div></body></html>

@@ -1,1 +1,0 @@
-../pa/queries/patterns.cypher

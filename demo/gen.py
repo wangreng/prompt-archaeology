@@ -547,6 +547,31 @@ for family,title,original,signal in FAMILIES:
         DEMO_ANALYSIS[det_uuid('conv:'+spec['id'])]={'intent':title.lower(),'summary':base['prompt'],
             'patterns':patterns,'labels':['refinement' if j in REFINEMENTS[family] else 'correction' for j in range(count)],'family':family,'base_prompt':base['prompt']}
 
+# Retry-first scenario, including two controls with no reduction in friction.
+retry_specs=[s for s in ALL_SPECS if s['id'].startswith('log-')]
+retry_counts=[(19,6),(1,0),(8,3),(7,4),(4,2),(6,3),(10,3),(2,0)]
+retry_dates=['2024-03-20T09:00:00Z',None,'2025-02-25T09:00:00Z',None,'2025-10-20T09:00:00Z',None,'2026-11-22T09:00:00Z',None]
+retry_corrections=[
+    'That contradicts the earlier explanation. Please correct the timeout ordering.',
+    'No, the application is not crashing. The requests never reach its logs.',
+    'The proposed timeout values still contradict the stated rule.',
+    'That fix omits the headers timeout. Correct the configuration.',
+    'The diagnosis still confuses upstream and downstream connections.',
+    'The answer repeats the same contradiction. Please check the reasoning again.',
+]
+for i,spec in enumerate(retry_specs):
+    turns,corrections=retry_counts[i]
+    if retry_dates[i]: spec['date']=retry_dates[i]
+    else:
+        previous_end=build_conversation(retry_specs[i-1])['updated_at']
+        spec['date']=iso_z(datetime.fromisoformat(previous_end.replace('Z','+00:00'))+timedelta(minutes=25 if i==1 else 30))
+    spec['model']='unknown'  # Explicit synthetic missing-ID case exercises ModelEra.
+    prompts=retry_corrections[:corrections]+[f'Expand the same diagnostic checklist with more detail on check {j+1}.' for j in range(turns-1-corrections)]
+    spec['corrections']=[(text,'Revised the diagnostic checklist for the same checkout API.') for text in prompts]
+    spec['first_reply']='Check the load balancer and upstream connection timeouts; this synthetic answer is intentionally incomplete.' if turns>1 else 'Check the upstream keep-alive timeout and verify the diagnosis against the load balancer logs.'
+    a=DEMO_ANALYSIS[det_uuid('conv:'+spec['id'])]
+    a['labels']=['correction']*corrections+['refinement']*(turns-1-corrections)
+
 
 def main() -> None:
     out_dir = Path(__file__).resolve().parent

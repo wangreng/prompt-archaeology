@@ -20,7 +20,7 @@ def main():
     sub.add_argument('--offline', action='store_true')
     sub.add_argument('--workers', type=int, default=12)
     sub = commands.add_parser('query')
-    sub.add_argument('name', choices=('evolution','attribution','patterns'))
+    sub.add_argument('name', choices=('retries','revisits','corrections'))
     sub.add_argument('--store', default='demo/store')
     sub.add_argument('--task', default='')
     sub = commands.add_parser('enrich')
@@ -56,7 +56,7 @@ def main():
     if args.command == 'refresh':
         from .ingest import rebuild_edges
         with Store(args.store) as db:
-            print(json.dumps({'evolution_edges':rebuild_edges(db)}))
+            print(json.dumps({'history_edges':rebuild_edges(db)}))
         return
     if args.command == 'status':
         with Store(args.store, read_only=True) as db:

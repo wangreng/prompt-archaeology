@@ -29,17 +29,14 @@ def test_committed_graph_reopens_with_verified_comparisons():
         assert db.execute('MATCH(c:Conversation) RETURN count(c) AS n')[0]['n']==72
         tasks=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.verified AS verified,count(c) AS n')
         assert len(tasks)==9 and all(t['verified'] and t['n']==8 for t in tasks)
-        split={r['verdict']:r['pairs'] for r in run_query(db,'attribution')}
-        assert set(split)=={'model got better','you got better','restarted chat','inconclusive'}
-        rows=run_query(db,'evolution')
-        assert len(rows)==63 and all(row['intent_verified'] for row in rows)
-        from pa.ingest import classify_pair,cosine
-        verdicts=[]
-        for task in tasks:
-            chain=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent {id:$id}) RETURN c.prompt AS prompt,c.created_at AS created_at,c.model AS model,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,c.semantic_embedding AS embedding ORDER BY c.created_at,c.id',{'id':task['id']})
-            verdicts.append(classify_pair(chain[0],chain[-1],cosine(chain[0]['embedding'],chain[-1]['embedding'])))
-        from collections import Counter
-        assert Counter(verdicts)=={'model got better':3,'you got better':3,'inconclusive':2,'restarted chat':1}
+        assert db.execute('MATCH()-[r:RETRIED_AS]->() RETURN count(r) AS n')[0]['n']==4
+        assert db.execute('MATCH()-[r:REVISITED_AS]->() RETURN count(r) AS n')[0]['n']==59
+        assert db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN count(r) AS n')[0]['n']==0
+        retries=run_query(db,'retries')
+        strongest=min(retries,key=lambda r:r['turns_delta'])
+        assert (strongest['earlier_turns'],strongest['earlier_corrections'],strongest['later_turns'],strongest['gap_minutes'])==(19,6,1,25.)
+        assert any(r['signal']=='no reduction in back-and-forth' for r in retries)
+        assert run_query(db,'revisits') and run_query(db,'corrections')
 
 
 def test_git_tracked_demo_is_self_contained(tmp_path):
@@ -59,7 +56,7 @@ def test_authored_labels_distinguish_refinements_and_worked_examples():
     fixture=runpy.run_path(str(ROOT/'demo/gen.py'))
     annotations=fixture['DEMO_ANALYSIS']
     specs={s['id']:s for s in fixture['ALL_SPECS']}
-    for identifier,index in [('trp-01',1),('pap-01',1),('eml-01',2),('log-01',1)]:
+    for identifier,index in [('trp-01',1),('pap-01',1),('eml-01',2)]:
         a=annotations[fixture['det_uuid']('conv:'+identifier)]
         assert a['labels'][index]=='refinement'
     final=specs['eml-08']['prompt']

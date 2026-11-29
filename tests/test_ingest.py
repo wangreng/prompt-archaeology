@@ -79,10 +79,10 @@ def test_ingestion_idempotence_and_evolution_order(tmp_path):
     from pa.enrich import enrich
     enrich(store,embedder=TinyEmbedder(),analyst=TinyAnalyst())
     result=ingest([path],store,offline=True,embedder=TinyEmbedder())
-    assert result=={'processed':0,'skipped':2,'evolution_edges':1}
+    assert result=={'processed':0,'skipped':2,'history_edges':1}
     with Store(store) as db:
-        row=db.execute('MATCH (a)-[r:EVOLVED_FROM]->(b) RETURN a.id AS newer,b.id AS older,r.days_apart AS days,r.verdict AS verdict')[0]
-        assert row=={'newer':'late','older':'early','days':366.,'verdict':'model got better'}
+        row=db.execute('MATCH (a)-[r:REVISITED_AS]->(b) RETURN b.id AS newer,a.id AS older,r.gap_minutes AS minutes,r.model_signal AS signal')[0]
+        assert row=={'newer':'late','older':'early','minutes':527040.,'signal':'model-change improvement signal'}
         assert db.execute('MATCH (t:Turn) RETURN count(t) AS n')[0]['n']==3
     # A changed source updates rather than duplicating a conversation and its turns.
     late['chat_messages'].append({'sender':'human','text':'No, make it shorter.'})
@@ -218,7 +218,7 @@ def test_unverified_offline_groups_do_not_create_evolution_edges(tmp_path):
     p=tmp_path/'export.json';p.write_text(json.dumps([fixture('a'),fixture('b')]))
     ingest([p],tmp_path/'graph',offline=True,embedder=TinyEmbedder())
     with Store(tmp_path/'graph') as db:
-        assert db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN count(r) AS n')[0]['n']==0
+        assert db.execute('MATCH()-[r:RETRIED_AS|REVISITED_AS]->() RETURN count(r) AS n')[0]['n']==0
 
 
 def test_identical_prompt_cannot_signal_better_prompting():

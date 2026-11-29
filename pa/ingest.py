@@ -268,29 +268,51 @@ def rebuild_similarity(db):
 
 
 def rebuild_edges(db, transaction=True):
-    rows = db.execute('MATCH (c:Conversation)-[about:ABOUT]->(t:TaskIntent) WHERE t.verified=true AND about.intent_verified=true RETURN c.id AS id,c.prompt AS prompt,c.created_at AS created_at,c.last_activity_at AS last_activity_at,c.model AS model,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,coalesce(c.semantic_embedding,c.embedding) AS embedding,c.model_era AS model_era,c.intent_embedding AS intent_embedding,t.id AS task,coalesce(t.verified,false) AS intent_verified ORDER BY c.created_at,c.id')
+    """Keyless, atomic migration of cached analysis into forward retry/revisit links."""
+    from .enrich import infer_era
+    rows = db.execute('MATCH (c:Conversation)-[about:ABOUT]->(t:TaskIntent) WHERE t.verified=true AND about.intent_verified=true RETURN c.id AS id,c.prompt AS prompt,c.created_at AS created_at,c.last_activity_at AS last_activity_at,c.model AS model,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,coalesce(c.semantic_embedding,c.embedding) AS embedding,c.model_era AS model_era,c.intent_embedding AS intent_embedding,t.id AS task ORDER BY c.created_at,c.id')
     groups = {}
     for row in rows:
         groups.setdefault(row['task'], []).append(row)
+    count=0
     if transaction: db.begin()
     try:
-        db.execute('MATCH ()-[r:EVOLVED_FROM]->() DELETE r')
+        for relation in ('EVOLVED_FROM','RETRIED_AS','REVISITED_AS'):
+            db.execute(f'MATCH ()-[r:{relation}]->() DELETE r')
+        db.execute('MATCH(t:Turn) SET t.is_correction=CASE WHEN t.followup_kind IS NULL THEN coalesce(t.is_correction,false) ELSE t.followup_kind="correction" END')
+        all_chats=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.created_at AS date,c.model AS model')
+        for c in all_chats:
+            era=infer_era(c['date'])
+            db.execute('MATCH(c:Conversation {id:$id}) SET c.model_era=$era,c.model_inferred=$inferred',{'id':c['id'],'era':era['label'],'inferred':c['model']=='unknown'})
+            db.execute('MATCH(c:Conversation {id:$id})-[r:DURING_ERA]->() DELETE r',{'id':c['id']})
+            if c['model']=='unknown':
+                db.execute('MATCH(c:Conversation {id:$id})-[r:USED_MODEL]->() DELETE r',{'id':c['id']})
+                db.execute('MATCH(c:Conversation {id:$id}) MERGE(e:ModelEra {id:$era}) SET e.label=$era,e.inferred=true,e.source=$source MERGE(c)-[:DURING_ERA {inferred:true}]->(e)',{'id':c['id'],'era':era['label'],'source':era['source']})
+        db.execute('MATCH(m:Model {id:"unknown"}) DETACH DELETE m')
         for group in groups.values():
             for old,new in zip(group,group[1:]):
-                days = (parse_date(new['created_at'])-parse_date(old['created_at'])).total_seconds()/86400
-                score = cosine(old['embedding'],new['embedding'])
-                old_model,new_model,inferred = model_context(old,new)
-                props = {'days_apart':round(days,3),'model_changed':old_model!=new_model if old_model is not None else None,
-                         'attribution_basis':'inferred era' if inferred else 'observed model' if old_model else 'unknown',
-                         'verdict_version':2,'intent_verified':new['intent_verified'],'intent_similarity':cosine(old['intent_embedding'],new['intent_embedding']), 'similarity_basis':'English task summary' if new['intent_verified'] else 'initial prompt',
-                         'turns_delta':new['turns']-old['turns'],'correction_delta':new['corrections']-old['corrections'],
-                         'similarity':score,'verdict':classify_pair(old,new,score)}
-                db.execute('MATCH (a:Conversation {id:$new}),(b:Conversation {id:$old}) CREATE (a)-[r:EVOLVED_FROM]->(b) SET r += $props', {'new':new['id'],'old':old['id'],'props':props})
+                gap=(parse_date(new['created_at'])-parse_date(old.get('last_activity_at') or old['created_at'])).total_seconds()/60
+                if gap<0:
+                    continue  # Overlap does not establish a fresh retry after this chat.
+                score=cosine(old['embedding'],new['embedding'])
+                turns=new['turns']-old['turns']; corrections=new['corrections']-old['corrections']
+                relation='RETRIED_AS' if gap<=1440 else 'REVISITED_AS'
+                signal='back-and-forth went down' if turns<0 and corrections<=0 else 'corrections went down' if turns==0 and corrections<0 else 'no reduction in back-and-forth'
+                props={'gap_minutes':round(gap,3),'prompt_similarity':score,'turns_delta':turns,'corrections_delta':corrections,
+                       'intent_verified':True,'schema_version':3,'broke_before':old['turns']>=8 or old['corrections']>=3,
+                       'gap_basis':'last activity' if old.get('last_activity_at') else 'creation time fallback',
+                       'similarity_basis':'initial task summary','friction_signal':signal}
+                if relation=='REVISITED_AS':
+                    props.update(inferred_era_from=infer_era(old['created_at'])['label'],inferred_era_to=infer_era(new['created_at'])['label'],eras_inferred=True)
+                    hypothesis=classify_pair(old,new,score)
+                    props['model_signal']='model-era improvement signal (inferred)' if hypothesis.startswith('model got better') and 'inferred' in hypothesis else 'model-change improvement signal' if hypothesis=='model got better' else 'no isolated model signal'
+                db.execute(f'MATCH(a:Conversation {{id:$old}}),(b:Conversation {{id:$new}}) CREATE(a)-[r:{relation}]->(b) SET r += $props',{'old':old['id'],'new':new['id'],'props':props})
+                count+=1
         if transaction: db.commit()
     except Exception:
         if transaction: db.rollback()
         raise
-    return sum(max(0,len(g)-1) for g in groups.values())
+    return count
 
 
 def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embedder=None):
@@ -363,9 +385,9 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
         rebuild_similarity(db)
         consolidate_tasks(db, embedder)
         edges = rebuild_edges(db)
-    result = {'processed':processed,'skipped':skipped,'evolution_edges':edges}
+    result = {'processed':processed,'skipped':skipped,'history_edges':edges}
     if not offline:
         from .enrich import enrich
         result['analysis'] = enrich(target,workers=workers,selected_ids=selected_ids)
-        result['evolution_edges'] = result['analysis']['evolution_edges']
+        result['history_edges'] = result['analysis']['history_edges']
     return result

@@ -190,7 +190,8 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
         try:
             db.execute('MATCH(t:TaskIntent) SET t.verified=false')
             db.execute('MATCH()-[r:ABOUT]->() SET r.intent_verified=false')
-            db.execute('MATCH()-[r:EVOLVED_FROM]->() DELETE r')
+            for relation in ('EVOLVED_FROM','RETRIED_AS','REVISITED_AS'):
+                db.execute(f'MATCH()-[r:{relation}]->() DELETE r')
             db.commit()
         except Exception:
             db.rollback()
@@ -238,7 +239,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
                         print(json.dumps({'phase':'multilingual-labels','processed':processed}),flush=True)
         records=db.execute('MATCH(c:Conversation) WHERE c.analysis_version=$version RETURN c.id AS id,c.intent AS intent,c.summary AS summary,c.prompt AS prompt,c.intent_embedding AS embedding ORDER BY c.created_at,c.id',{'version':ANALYSIS_VERSION})
         if not records:
-            return {'processed':0,'clusters':0,'evolution_edges':0}
+            return {'processed':0,'clusters':0,'history_edges':0}
         matrix=np.asarray([c['embedding'] for c in records],dtype=np.float32)
         matrix/=np.maximum(np.linalg.norm(matrix,axis=1,keepdims=True),1e-12)
         similarity=(1+matrix@matrix.T)/2
@@ -272,4 +273,4 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
         except Exception:
             db.rollback()
             raise
-    return {'processed':processed,'clusters':len(groups),'candidate_pairs':len(candidates),'verified_pairs':len(approved),'evolution_edges':edges}
+    return {'processed':processed,'clusters':len(groups),'candidate_pairs':len(candidates),'verified_pairs':len(approved),'history_edges':edges}
