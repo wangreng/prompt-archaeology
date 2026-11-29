@@ -215,6 +215,8 @@ nodes:
         type: STRING
       evidence_count:
         type: INTEGER
+      active:
+        type: BOOLEAN
     constraints:
       fact_key:
         type: UNIQUE
@@ -236,6 +238,22 @@ nodes:
         type: UNIQUE
         properties:
         - slug
+  WikiEvidence:
+    label: WikiEvidence
+    description: Immutable conversation metadata and user-turn snapshot used by compiled
+      facts.
+    properties:
+      id:
+        type: STRING
+      cid:
+        type: STRING
+      payload:
+        type: STRING
+    constraints:
+      wiki_evidence_key:
+        type: UNIQUE
+        properties:
+        - id
 relationships:
   CONTAINS:
     type: CONTAINS
@@ -393,3 +411,9 @@ relationships:
     properties:
       reason:
         type: STRING
+  EVIDENCE_VERSION:
+    type: EVIDENCE_VERSION
+    from:
+      node: Fact
+    to:
+      node: WikiEvidence

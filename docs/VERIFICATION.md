@@ -293,7 +293,7 @@ fixture verifies that the topic wins. Video v2 final recording is held for M13.
 
 ## M15 — compiled self-wiki
 
-- 136 Python tests pass; extension parser checks and public-tree/demo privacy scan
+- 139 Python tests pass; extension parser checks and public-tree/demo privacy scan
   pass. New tests prove distinct evidence counts, the three-conversation habit gate,
   ties and half-year thresholds, same-period source conflicts, supersession,
   append-preserved statements, deterministic reruns, and read-only HTTP behavior.
@@ -320,3 +320,8 @@ fixture verifies that the topic wins. Video v2 final recording is held for M13.
 - Reverted source records create a new observation revision rather than a
   supersession cycle. Wiki searches retain disagreeing peers even when only one
   statement matches. Both behaviors were reproduced with failing tests, then fixed.
+- Import→compile→edited import retains all three evidence links and opens the
+  original saved prompt. Period splits link old annual observations to both halves;
+  new ties retire old dominance claims. Regression tests were RED→GREEN.
+- Search expansion follows actual CONTRADICTS components, so separate historical
+  disputes sharing a metric/period are not grouped together. Regression test passes.

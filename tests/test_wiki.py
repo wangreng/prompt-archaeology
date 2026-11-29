@@ -90,3 +90,49 @@ def test_wiki_search_keeps_disagreeing_peer_visible(tmp_path):
         compile_wiki(db)
         result=read_wiki(db,query='Most chats: one-shot')
         assert any(f['value']=='back-and-forth' and f['status']=='conflict' for f in result['facts'])
+
+
+def test_reimport_preserves_compiled_evidence_versions(tmp_path):
+    import json
+    from pa.ingest import ingest
+    from test_ingest import fixture as chat,TinyEmbedder
+    from pa.web import create_app
+    path=tmp_path/'store';source=tmp_path/'input.json'
+    records=[chat(str(i)) for i in range(3)]
+    source.write_text(json.dumps(records));ingest([source],path,offline=True,embedder=TinyEmbedder())
+    with Store(path) as db:
+        fact=db.execute('MATCH(f:Fact) WHERE f.metric="conversation_count" RETURN f.id AS id')[0]['id']
+    records[0]['name']='Revised title';records[0]['chat_messages'][0]['content'][0]['text']='Changed synthetic prompt'
+    source.write_text(json.dumps(records));ingest([source],path,offline=True,embedder=TinyEmbedder())
+    with Store(path) as db:
+        assert db.execute('MATCH(f:Fact {id:$id})-[:EVIDENCED_BY]->(c:Conversation) RETURN count(c) AS n',{'id':fact})[0]['n']==3
+    response=create_app(path).test_client().get('/conversation/0',query_string={'fact':fact})
+    assert b'Summarize the release.' in response.data and b'Changed synthetic prompt' not in response.data
+
+
+def test_period_split_and_tie_retire_old_observations(tmp_path):
+    with Store(tmp_path/'s') as db:
+        for i in range(11):
+            db.execute('CREATE(:Conversation {id:$id,created_at:$date,turns:1})',{'id':str(i),'date':f'2025-{1 if i<6 else 8:02}-01T09:00:00Z'})
+        compile_wiki(db)
+        old=db.execute('MATCH(f:Fact) WHERE f.metric="conversation_count" RETURN f.id AS id')[0]['id']
+        db.execute('CREATE(:Conversation {id:"split",created_at:"2025-08-01T09:00:00Z",turns:1})')
+        compile_wiki(db)
+        assert db.execute('MATCH(f:Fact {id:$id}) RETURN f.status AS status',{'id':old})[0]['status']=='superseded'
+        assert db.execute('MATCH(f:Fact {id:$id})-[:SUPERSEDED_BY]->() RETURN count(*) AS n',{'id':old})[0]['n']==2
+        ids=[r['id'] for r in db.execute('MATCH(f:Fact) WHERE f.metric="chat_style" RETURN f.id AS id')]
+        db.execute('MATCH(c:Conversation) WHERE c.id IN ["0","1","2","6","7","8"] SET c.turns=2')
+        compile_wiki(db)
+        assert not db.execute('MATCH(f:Fact) WHERE f.id IN $ids AND f.status="current" RETURN f.id',{'ids':ids})
+
+
+def test_search_only_expands_actual_conflict_component(tmp_path):
+    with Store(fixture(tmp_path)) as db:
+        compile_wiki(db)
+        db.execute('MATCH(c:Conversation) WHERE c.source="alpha" SET c.created_at=replace(c.created_at,"09:00","11:00")')
+        db.execute('MATCH(c:Conversation) WHERE c.source="beta" SET c.created_at=replace(c.created_at,"09:00","12:00")')
+        compile_wiki(db)
+        # An isolated historical dispute with identical metadata must stay separate.
+        db.execute('CREATE(a:Fact {id:"historic-a",page:"habits",metric:"peak_hour",period_start:"2025-01-01",period_end:"2025-12-31",statement:"Peak hour: 07:00",value:"07:00",status:"conflict",source:"source: first"}) CREATE(b:Fact {id:"historic-b",page:"habits",metric:"peak_hour",period_start:"2025-01-01",period_end:"2025-12-31",statement:"Peak hour: 08:00",value:"08:00",status:"conflict",source:"source: second"}) CREATE(a)-[:CONTRADICTS]->(b) WITH a,b MATCH(p:WikiPage {slug:"habits"}) CREATE(p)-[:HAS_FACT]->(a) CREATE(p)-[:HAS_FACT]->(b)')
+        result=read_wiki(db,query='Peak hour: 07:00')
+        assert {f['value'] for f in result['facts']}=={'07:00','08:00'}

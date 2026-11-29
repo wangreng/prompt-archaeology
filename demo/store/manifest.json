@@ -1,29 +1,29 @@
 {
   "format_version": 6,
-  "next_node_id": 668,
-  "next_rel_id": 3694,
-  "checkpoint_lsn": 170,
-  "commit_ts": 174,
+  "next_node_id": 740,
+  "next_rel_id": 4476,
+  "checkpoint_lsn": 172,
+  "commit_ts": 176,
   "node_parts": [
     {
-      "path": "nodes/0-262144-a8ff41278903759bde4627c70bf445ae.parquet",
+      "path": "nodes/0-262144-7d4ef60fb2e0b5b6bd4365b040d76e22.parquet",
       "id_lo": 0,
       "id_hi": 262144,
-      "rows": 588,
-      "bytes": 3073088
+      "rows": 660,
+      "bytes": 3096424
     }
   ],
   "rel_parts": [
     {
-      "path": "relationships/0-262144-e631a64b0d430214d4b67a8a5db30292.parquet",
+      "path": "relationships/0-262144-2643bbcc9d3211ff2791e483662eec76.parquet",
       "id_lo": 0,
       "id_hi": 262144,
-      "rows": 2295,
-      "bytes": 30430
+      "rows": 3077,
+      "bytes": 36834
     }
   ],
-  "bytes_per_node": 6260.258544684901,
-  "bytes_per_rel": 14.18955165268989,
+  "bytes_per_node": 5460.217959622874,
+  "bytes_per_rel": 13.05796318274622,
   "codec": "parquet",
   "indexes": [
     {
@@ -120,6 +120,11 @@
       "name": "user_turn_text",
       "label": "SearchTurn",
       "property": "text#FULLTEXT#user_turn_text"
+    },
+    {
+      "name": "wiki_evidence_key",
+      "label": "WikiEvidence",
+      "property": "id#RANGE#wiki_evidence_key"
     },
     {
       "name": "wiki_page_key",
@@ -262,6 +267,16 @@
       "name": "turn_key",
       "relationship": false,
       "label": "Turn",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "wiki_evidence_key",
+      "relationship": false,
+      "label": "WikiEvidence",
       "properties": [
         "id"
       ],
@@ -504,6 +519,17 @@
         ],
         "with_properties": []
       },
+      "wiki_evidence_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "WikiEvidence"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
       "wiki_page_key": {
         "kind": "Range",
         "relationship": false,
@@ -654,6 +680,7 @@
           }
         }
       },
+      "wiki_evidence_key": {},
       "wiki_page_key": {}
     },
     "graph_types": {},
@@ -665,7 +692,7 @@
     },
     "derived_constraints": {}
   },
-  "ontology_path": "ontology/714f7a22daa2f4a3cad63bc6ef6fa086.json",
+  "ontology_path": "ontology/6e44bc918971bc34c606100f640aabb8.json",
   "query_engine": "in-memory",
   "write_engine": "local"
 }

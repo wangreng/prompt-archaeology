@@ -36,7 +36,7 @@ Fact content IDs include period, scope, value and evidence; exact reruns are ide
 If retired content reappears after a source edit, it receives a new revision ID;
 supersession never points backwards to the retired node.
 Changed evidence within a period creates a new fact and a supersession edge.
-Status is the only mutable Fact field. Conflict takes precedence in the status
+Status and the active-compilation flag are the only mutable Fact fields. Conflict takes precedence in the status
 property; a fact with an outgoing SUPERSEDED_BY is also displayed dimmed/struck.
 Thus an old source disagreement remains available even after later observations.
 
@@ -46,3 +46,12 @@ incorrect extraction. Recompile after modifying source data. Compilation is atom
 profile rebuilding is a preceding transaction. Facts retain conversation links,
 so they are private when the underlying archive is private. Only synthetic demo
 facts and authorized aggregate counts belong in public artifacts.
+
+Facts no longer emitted after a tie or period split become historical/superseded,
+even without a replacement claim. Repartitioned periods link to their new periods.
+EVIDENCE_VERSION points to immutable WikiEvidence snapshots of conversation metadata
+and retained user turns. Evidence links open that saved version in the conversation
+reader, explicitly labeled as saved evidence. Reimporting a Conversation can replace
+its node; compilation restores EVIDENCED_BY links by stable ID while preserving the
+original snapshot. Old facts never silently cite revised prompt text as their proof.
+Snapshots remain local/private and increase storage as source revisions accumulate.

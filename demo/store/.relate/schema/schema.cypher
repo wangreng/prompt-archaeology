@@ -17,4 +17,5 @@ CREATE CONSTRAINT `taskintent_key` FOR (n:`TaskIntent`) REQUIRE (n.`id`) IS UNIQ
 CREATE CONSTRAINT `tool_key` FOR (n:`Tool`) REQUIRE (n.`id`) IS UNIQUE;
 CREATE CONSTRAINT `topic_key` FOR (n:`Topic`) REQUIRE (n.`id`) IS UNIQUE;
 CREATE CONSTRAINT `turn_key` FOR (n:`Turn`) REQUIRE (n.`id`) IS UNIQUE;
+CREATE CONSTRAINT `wiki_evidence_key` FOR (n:`WikiEvidence`) REQUIRE (n.`id`) IS UNIQUE;
 CREATE CONSTRAINT `wiki_page_key` FOR (n:`WikiPage`) REQUIRE (n.`slug`) IS UNIQUE;

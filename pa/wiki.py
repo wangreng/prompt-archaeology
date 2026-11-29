@@ -15,7 +15,11 @@ def compile_wiki(db):
     profile=load_profile(db)
     timezone=profile['timezone'] if profile else 'UTC'
     tz=ZoneInfo(timezone)
-    chats=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.created_at AS created_at,c.turns AS turns,c.corrections AS corrections,c.source AS source,c.platform AS platform,c.model AS model,c.patterns AS patterns ORDER BY id')
+    chats=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.title AS title,c.created_at AS created_at,c.turns AS turns,c.corrections AS corrections,c.source AS source,c.platform AS platform,c.model AS model,c.patterns AS patterns ORDER BY id')
+    snapshots={c['id']:{'conversation':dict(c),'turns':[]} for c in chats}
+    for row in db.execute('MATCH(c:Conversation)-[:CONTAINS]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN c.id AS cid,t.id AS id,t.text AS text,t.position AS position ORDER BY cid,position,id'):
+        snapshots[row.pop('cid')]['turns'].append(row)
+    versions={cid:(_id(payload),json.dumps(payload,sort_keys=True,ensure_ascii=False)) for cid,payload in snapshots.items()}
     valid=[]
     for c in chats:
         try:
@@ -104,8 +108,11 @@ def compile_wiki(db):
     slots=defaultdict(list)
     for f in facts.values():slots[(f['page'],f['metric'],f['source'],f['period_start'],f['period_end'])].append(f)
     for f in old_by_id.values():
-        if f['id'] in facts or f['id'] not in active:continue
-        for new in slots.get((f['page'],f['metric'],f['source'],f['period_start'],f['period_end']),[]):supersedes.add((f['id'],new['id'],new['period_start']))
+        if f['id'] in facts:continue
+        replacements=slots.get((f['page'],f['metric'],f['source'],f['period_start'],f['period_end']),[])
+        if not replacements:
+            replacements=[n for n in facts.values() if all(n[k]==f[k] for k in ('page','metric','source')) and n['period_start']<=f['period_end'] and n['period_end']>=f['period_start']]
+        for new in replacements:supersedes.add((f['id'],new['id'],new['period_start']))
     chains=defaultdict(list)
     for f in facts.values():chains[(f['page'],f['metric'],f['source'])].append(f)
     for group in chains.values():
@@ -124,16 +131,26 @@ def compile_wiki(db):
     try:
         db.execute('CREATE CONSTRAINT wiki_page_key IF NOT EXISTS FOR (p:WikiPage) REQUIRE p.slug IS UNIQUE')
         db.execute('CREATE CONSTRAINT fact_key IF NOT EXISTS FOR (f:Fact) REQUIRE f.id IS UNIQUE')
+        db.execute('CREATE CONSTRAINT wiki_evidence_key IF NOT EXISTS FOR (e:WikiEvidence) REQUIRE e.id IS UNIQUE')
         for slug,title in pages.items():db.execute('MERGE(p:WikiPage {slug:$slug}) SET p.title=$title,p.active_facts=$ids',{'slug':slug,'title':title,'ids':sorted(f['id'] for f in facts.values() if f['page']==slug)})
         db.execute('MATCH(p:WikiPage {slug:"profile"}) SET p.payload=$payload',{'payload':json.dumps(profile,ensure_ascii=False) if profile else None})
         for fid,f in facts.items():
             if fid not in old_by_id:
                 props={k:v for k,v in f.items() if k!='evidence'}
                 db.execute('CREATE(f:Fact) SET f += $props WITH f MATCH(p:WikiPage {slug:$page}) CREATE(p)-[:HAS_FACT]->(f) WITH f UNWIND $ids AS id MATCH(c:Conversation {id:id}) CREATE(f)-[:EVIDENCED_BY]->(c)',{'props':props,'page':f['page'],'ids':f['evidence']})
+        # Snapshots retain the exact user turns and metadata supporting each fact.
+        # Live Conversation nodes may be replaced by importers; version nodes are not.
+        for cid,(vid,payload) in versions.items():
+            db.execute('MERGE(e:WikiEvidence {id:$id}) ON CREATE SET e.cid=$cid,e.payload=$payload',{'id':vid,'cid':cid,'payload':payload})
+        for fid,f in facts.items():
+            if fid in old_by_id and db.execute('MATCH(:Fact {id:$id})-[:EVIDENCE_VERSION]->(e:WikiEvidence) RETURN e.id LIMIT 1',{'id':fid}):continue
+            for cid in f['evidence']:
+                db.execute('MATCH(f:Fact {id:$fid}),(e:WikiEvidence {id:$vid}) MERGE(f)-[:EVIDENCE_VERSION]->(e)',{'fid':fid,'vid':versions[cid][0]})
+        db.execute('MATCH(f:Fact)-[:EVIDENCE_VERSION]->(e:WikiEvidence),(c:Conversation) WHERE c.id=e.cid MERGE(f)-[:EVIDENCED_BY]->(c)')
         for a,b,at in sorted(supersedes):db.execute('MATCH(a:Fact {id:$a}),(b:Fact {id:$b}) MERGE(a)-[r:SUPERSEDED_BY]->(b) SET r.at=$at',{'a':a,'b':b,'at':at})
         for a,b in sorted(contradictions):db.execute('MATCH(a:Fact {id:$a}),(b:Fact {id:$b}) MERGE(a)-[r:CONTRADICTS]->(b) SET r.reason="Same period, different observed source distributions; not a causal or personality claim."',{'a':a,'b':b})
         # Lifecycle fields may change; statements, values and evidence never do.
-        db.execute('MATCH(f:Fact) SET f.status="current"')
+        db.execute('MATCH(f:Fact) SET f.active=f.id IN $ids,f.status=CASE WHEN f.id IN $ids THEN "current" ELSE "superseded" END',{'ids':list(facts)})
         db.execute('MATCH(f:Fact)-[:SUPERSEDED_BY]->() SET f.status="superseded"')
         db.execute('MATCH(a:Fact)-[:CONTRADICTS]->(b:Fact) SET a.status="conflict",b.status="conflict"')
         db.commit()
@@ -141,7 +158,7 @@ def compile_wiki(db):
         db.rollback();raise
     return {key:db.execute(query)[0]['n'] for key,query in {
         'facts':'MATCH(f:Fact) RETURN count(f) AS n',
-        'superseded':'MATCH(f:Fact)-[:SUPERSEDED_BY]->() RETURN count(DISTINCT f) AS n',
+        'superseded':'MATCH(f:Fact) WHERE f.active=false OR EXISTS { MATCH(f)-[:SUPERSEDED_BY]->() } RETURN count(f) AS n',
         'conflicts':'MATCH(f:Fact) WHERE f.status="conflict" RETURN count(f) AS n'}.items()}
 
 
@@ -150,21 +167,35 @@ def compiled_profile(db):
     return json.loads(rows[0]['payload']) if rows and rows[0]['payload'] else None
 
 
+def conflict_component(ids,links):
+    neighbors=defaultdict(set)
+    for edge in links:
+        if edge['kind']=='CONTRADICTS':
+            neighbors[edge['a']].add(edge['b']);neighbors[edge['b']].add(edge['a'])
+    found=set(ids);pending=list(ids)
+    while pending:
+        for peer in neighbors[pending.pop()]-found:
+            found.add(peer);pending.append(peer)
+    return found
+
+
 def read_wiki(db,page='profile',query=''):
     pages=db.execute('MATCH(p:WikiPage) RETURN p.slug AS slug,p.title AS title ORDER BY slug')
     rows=db.execute('MATCH(p:WikiPage)-[:HAS_FACT]->(f:Fact) WHERE ($q="" AND p.slug=$page) OR ($q<>"" AND (toLower(f.statement) CONTAINS toLower($q) OR toLower(p.title) CONTAINS toLower($q))) RETURN properties(f) AS fact ORDER BY f.period_start DESC,f.metric,f.source,f.id',{'page':page,'q':query.strip()})
     facts=[r['fact'] for r in rows]
     if query.strip():
-        groups=[{key:f[key] for key in ('page','metric','period_start','period_end')} for f in facts if f['status']=='conflict']
-        peers=db.execute('UNWIND $groups AS g MATCH(f:Fact) WHERE f.status="conflict" AND f.page=g.page AND f.metric=g.metric AND f.period_start=g.period_start AND f.period_end=g.period_end RETURN DISTINCT properties(f) AS fact',{'groups':groups})
+        edges=db.execute('MATCH(a:Fact)-[:CONTRADICTS]->(b:Fact) RETURN a.id AS a,b.id AS b,"CONTRADICTS" AS kind')
+        peers=db.execute('MATCH(f:Fact) WHERE f.id IN $ids RETURN properties(f) AS fact',{'ids':sorted(conflict_component([f['id'] for f in facts],edges))})
         facts=list({f['id']:f for f in facts+[r['fact'] for r in peers]}.values())
         facts.sort(key=lambda f:(f['period_start'],f['metric'],f['source'],f['id']),reverse=True)
     ids=[f['id'] for f in facts]
     evidence=defaultdict(list)
-    for r in db.execute('MATCH(f:Fact)-[:EVIDENCED_BY]->(c:Conversation) WHERE f.id IN $ids RETURN f.id AS fid,c.id AS id,c.title AS title,c.created_at AS date ORDER BY date,id',{'ids':ids}):evidence[r.pop('fid')].append(r)
+    for r in db.execute('MATCH(f:Fact)-[:EVIDENCE_VERSION]->(e:WikiEvidence) WHERE f.id IN $ids RETURN f.id AS fid,e.cid AS id,e.payload AS payload ORDER BY e.cid',{'ids':ids}):
+        saved=json.loads(r['payload'])['conversation']
+        evidence[r['fid']].append({'id':r['id'],'title':saved['title'],'date':saved['created_at'],'fact':r['fid']})
     links=db.execute('MATCH(a:Fact)-[r:SUPERSEDED_BY|CONTRADICTS]->(b:Fact) WHERE a.id IN $ids OR b.id IN $ids RETURN a.id AS a,b.id AS b,type(r) AS kind,r.reason AS reason,r.at AS at,a.value AS old,b.value AS new,a.period_start AS earlier,b.period_start AS later',{'ids':ids})
     for f in facts:
         f['evidence']=evidence[f['id']]
         f['links']=[r for r in links if f['id'] in (r['a'],r['b'])]
-        f['superseded']=any(r['kind']=='SUPERSEDED_BY' and r['a']==f['id'] for r in f['links'])
+        f['superseded']=f.get('active') is False or any(r['kind']=='SUPERSEDED_BY' and r['a']==f['id'] for r in f['links'])
     return {'pages':pages,'facts':facts,'links':links}
