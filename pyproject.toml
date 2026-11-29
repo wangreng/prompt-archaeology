@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "prompt-archaeology"
+version = "0.1.0"
+description = "Explore how recurring tasks and prompts evolve in a local Relate graph"
+requires-python = ">=3.11"
+dependencies = ["relate-db==1.4.0", "ijson>=3.3,<4", "fastembed>=0.7,<1", "flask>=3.1,<4", "requests>=2.32,<3"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "playwright>=1.50,<2"]
+
+[project.scripts]
+pa = "pa.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pa"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
