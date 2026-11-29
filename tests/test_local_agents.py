@@ -116,3 +116,114 @@ def test_watch_polling_detects_new_session(tmp_path,monkeypatch):
             stop.set()
     local.watch(tmp_path/'graph',home=tmp_path,interval=.001,stop=stop,on_sync=observed)
     assert results[0]['records']==0 and results[1]['records']==6
+
+def test_real_injected_envelopes_are_not_prompts():
+    def codex(text):
+        return parse_record('codex',{'type':'response_item','payload':{'type':'message','role':'user','content':[{'type':'input_text','text':text}]}})
+    assert not codex('<environment_context>\n<cwd>/private/path</cwd>\n</environment_context>').get('role')
+    assert not codex('# AGENTS.md instructions for /private/project\n\n<INSTRUCTIONS>internal rules</INSTRUCTIONS>').get('role')
+    assert codex('<environment_context>metadata</environment_context>\nFix this parser')['text']=='Fix this parser'
+    result=parse_record('antigravity',{'type':'USER_INPUT','content':'<USER_REQUEST>Fix this parser</USER_REQUEST><ADDITIONAL_METADATA>private attachment location</ADDITIONAL_METADATA>'})
+    assert result['text']=='Fix this parser'
+    assert 'private' not in json.dumps(result)
+
+def test_antigravity_full_and_compact_are_one_session(tmp_path):
+    from pa.local_agents import discover
+    root=tmp_path/'.gemini/antigravity-cli/brain/session/.system_generated/logs'
+    root.mkdir(parents=True)
+    compact=root/'transcript.jsonl';full=root/'transcript_full.jsonl'
+    compact.write_bytes((FIXTURES/'antigravity.jsonl').read_bytes())
+    sync(tmp_path/'graph',home=tmp_path,embedder=Embedder())
+    full.write_bytes(compact.read_bytes())
+    assert list(discover(tmp_path))==[('antigravity',full)]
+    sync(tmp_path/'graph',home=tmp_path,embedder=Embedder())
+    with Store(tmp_path/'graph') as db:
+        assert db.execute('MATCH(s:Session) RETURN count(s) AS n')[0]['n']==1
+        assert db.execute('MATCH(s:Conversation) RETURN s.turns AS n')[0]['n']==1
+
+def test_idle_sync_does_not_read_source_bytes(tmp_path,monkeypatch):
+    path=tmp_path/'log.jsonl';path.write_bytes((FIXTURES/'codex.jsonl').read_bytes())
+    sync(tmp_path/'graph',files=[('codex',path)],embedder=Embedder())
+    original=Path.open
+    def guarded(self,*args,**kwargs):
+        if self==path and args and args[0]=='rb':
+            raise AssertionError('unchanged logs must not be reread')
+        return original(self,*args,**kwargs)
+    monkeypatch.setattr(Path,'open',guarded)
+    assert sync(tmp_path/'graph',files=[('codex',path)],embedder=Embedder())['records']==0
+
+
+def test_crash_after_append_then_truncate_to_old_checkpoint(tmp_path):
+    path=tmp_path/'log.jsonl';base=(FIXTURES/'claude.jsonl').read_bytes();path.write_bytes(base)
+    store=tmp_path/'graph'
+    sync(store,files=[('claude-code',path)],embedder=Embedder())
+    old_state=state_path(store).read_bytes()
+    with path.open('ab') as handle:
+        handle.write(b'{"type":"user","message":{"role":"user","content":"Fix the appended mistake"}}\n')
+    sync(store,files=[('claude-code',path)],embedder=Embedder())
+    state_path(store).write_bytes(old_state)  # crash before publishing the second checkpoint
+    path.write_bytes(base)  # source subsequently reverted to the exact old prefix
+    sync(store,files=[('claude-code',path)],embedder=Embedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(s:Session) RETURN s.turns AS n')[0]['n']==2
+
+
+def test_mutation_during_commit_is_reconciled(tmp_path,monkeypatch):
+    import pa.local_agents as local
+    path=tmp_path/'log.jsonl';base=(FIXTURES/'claude.jsonl').read_text();path.write_text(base)
+    apply=local._apply
+    changed=False
+    def mutate(*args):
+        nonlocal changed
+        apply(*args)
+        if not changed:
+            path.write_text(base.replace('Debug','Check'));changed=True
+    monkeypatch.setattr(local,'_apply',mutate)
+    store=tmp_path/'graph'
+    sync(store,files=[('claude-code',path)],embedder=Embedder())
+    sync(store,files=[('claude-code',path)],embedder=Embedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(s:Session) RETURN s.prompt AS p')[0]['p'].startswith('Check')
+
+def test_secret_cli_headers_and_structured_metadata():
+    text='--api-key "cli-sensitive-value" Authorization: Basic YWxhZGRpbjpvcGVuc2VzYW1l'
+    assert 'cli-sensitive-value' not in redact(text)
+    assert 'YWxhZGRpbjpvcGVuc2VzYW1l' not in redact(text)
+    record=parse_record('antigravity',{'type':'USER_INPUT','content':'hello','model':{'token':'sensitive'},'workspace':{'token':'sensitive'}})
+    assert 'model' not in record and 'project' not in record
+
+
+def test_ambiguous_cached_intent_is_not_copied(tmp_path):
+    with Store(tmp_path/'graph') as db:
+        for i in ('one','two'):
+            db.execute('CREATE(c:Conversation {id:$id,prompt:"Debug this parser",created_at:"2026-01-01T00:00:00Z"}) CREATE(t:TaskIntent {id:$id}) CREATE(c)-[:ABOUT {intent_verified:true}]->(t)',{'id':i})
+    sync(tmp_path/'graph',files=[('codex',FIXTURES/'codex.jsonl')],embedder=Embedder())
+    with Store(tmp_path/'graph') as db:
+        assert db.execute('MATCH(:Session)-[:ABOUT]->(:TaskIntent) RETURN count(*) AS n')[0]['n']==0
+
+
+def test_unambiguous_cache_is_associated_without_verified_claim(tmp_path):
+    with Store(tmp_path/'graph') as db:
+        db.execute('CREATE(c:Conversation {id:"cached",prompt:"Debug this parser",created_at:"2026-01-01T00:00:00Z"}) CREATE(t:TaskIntent {id:"task"}) CREATE(c)-[:ABOUT {intent_verified:true}]->(t)')
+    sync(tmp_path/'graph',files=[('codex',FIXTURES/'codex.jsonl')],embedder=Embedder())
+    with Store(tmp_path/'graph') as db:
+        assert db.execute('MATCH(:Session)-[r:ABOUT]->(:TaskIntent) RETURN r.intent_verified AS v')==[{'v':False}]
+
+
+def test_metadata_only_session_has_started_at(tmp_path):
+    path=tmp_path/'log.jsonl';path.write_text('{"type":"session_meta","timestamp":"2026-01-01T00:00:00Z","payload":{}}\n')
+    sync(tmp_path/'graph',files=[('codex',path)],embedder=Embedder())
+    with Store(tmp_path/'graph') as db:
+        assert db.execute('MATCH(s:Session) RETURN s.started_at AS d')[0]['d']=='2026-01-01T00:00:00+00:00'
+
+def test_sync_rebuilds_profile_and_preserves_timezone(tmp_path):
+    from pa.profile import build_profile,load_profile
+    store=tmp_path/'graph'
+    sync(store,files=[('codex',FIXTURES/'codex.jsonl')],embedder=Embedder())
+    with Store(store) as db:
+        assert load_profile(db)['total']==1
+        build_profile(db,timezone='Asia/Shanghai')
+    sync(store,files=[('antigravity',FIXTURES/'antigravity.jsonl')],embedder=Embedder())
+    with Store(store) as db:
+        profile=load_profile(db)
+        assert profile['total']==2 and profile['timezone']=='Asia/Shanghai'

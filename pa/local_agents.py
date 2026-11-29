@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 import fcntl
 import json
+import os
 import re
 import threading
 from datetime import datetime, timezone
@@ -14,6 +15,8 @@ from .ingest import CORRECTION, EMBED_MODEL, parse_date, patterns
 from .privacy import write_private
 from .store import Store
 
+PARSER_VERSION = 4
+
 SOURCES = {
     'claude-code': ('.claude/projects', '**/*.jsonl'),
     'codex': ('.codex/sessions', '**/rollout-*.jsonl'),
@@ -21,7 +24,8 @@ SOURCES = {
 }
 SECRET_PATTERNS = [
     r'\b(?:sk\x2d[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{30,}|AKIA[A-Z0-9]{16}|xox[baprs]-[A-Za-z0-9-]+)\b',
-    r'(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+',
+    r'(?i)\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+',
+    r'''(?i)--[\w-]*(?:api-key|api_key|token|secret|password|credential)[\w-]*\s+(?:"[^"\n]*"|'[^'\n]*'|[^\s]+)''',
     r'''(?i)(?:[\w-]*(?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential)[\w-]*|token)\s*["']?\s*[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|[^\s,;}]+)''',
     r'-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----',
     r'\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b',
@@ -66,7 +70,13 @@ def parse_record(source, raw):
             out.update(project=payload.get('cwd'), model=payload.get('model'))
         elif kind == 'response_item':
             if payload.get('type') == 'message' and payload.get('role') in ('user', 'assistant'):
-                out.update(role=payload['role'], text=_text(payload.get('content')))
+                text = _text(payload.get('content'))
+                if payload['role'] == 'user':
+                    if text.lstrip().startswith('# AGENTS.md instructions for '):
+                        return out
+                    text = re.sub(r'<environment_context>[\s\S]*?</environment_context>', '', text).strip()
+                if text:
+                    out.update(role=payload['role'], text=text)
             elif payload.get('type') in ('function_call', 'custom_tool_call'):
                 out.update(role='assistant', text='', tools=[payload.get('name')])
         # event_msg mirrors response_item; do not count the same turn twice.
@@ -74,6 +84,10 @@ def parse_record(source, raw):
         out.update(model=raw.get('model'), project=raw.get('cwd') or raw.get('workspace'))
         if kind in ('USER_INPUT', 'PLANNER_RESPONSE'):
             out.update(role='user' if kind == 'USER_INPUT' else 'assistant', text=_text(raw.get('content')))
+            if kind == 'USER_INPUT':
+                request = re.search(r'<USER_REQUEST>([\s\S]*?)</USER_REQUEST>', out['text'])
+                if request:
+                    out['text'] = request[1].strip()
             calls = raw.get('tool_calls') or []
             if isinstance(calls, list):
                 out['tools'] = [c.get('name') for c in calls if isinstance(c, dict)]
@@ -84,13 +98,15 @@ def parse_record(source, raw):
     else:
         raise ValueError('Unsupported local agent source')
     out['tools'] = [redact(t) for t in out['tools'] if isinstance(t, str) and t]
-    return {k: redact(v) if isinstance(v, str) else v for k, v in out.items() if v is not None}
+    return {k: redact(v) if isinstance(v, str) else v for k, v in out.items() if isinstance(v, str) or k == 'tools'}
 
 
 def discover(home=None):
     home = Path(home or Path.home()).expanduser()
     for source, (directory, pattern) in SOURCES.items():
         for path in sorted((home / directory).glob(pattern)):
+            if source == 'antigravity' and path.name == 'transcript.jsonl' and path.with_name('transcript_full.jsonl').exists():
+                continue
             if path.is_file():
                 yield source, path
 
@@ -116,7 +132,7 @@ def _digest(handle, length):
             break
         h.update(chunk)
         length -= len(chunk)
-    return h.hexdigest()
+    return h
 
 
 def _date(value):
@@ -166,7 +182,10 @@ def _finish_session(db, sid, embedder):
     db.execute('MATCH(s:Session {id:$id}) SET s += $props,s.model=coalesce(s.model,"unknown"),s.started_at=s.created_at,s.fingerprint=$fingerprint', {'id': sid, 'props': props, 'fingerprint': sha256(json.dumps(turns, sort_keys=True).encode()).hexdigest()})
     db.execute('MATCH(t:Turn {id:$id}) SET t.embedding=$vector', {'id': turns[0]['id'], 'vector': vector})
     # Reuse only already-cached exact-prompt intent assignments; never extract.
-    db.execute('MATCH(s:Session {id:$id}),(c:Conversation)-[a:ABOUT]->(t:TaskIntent) WHERE c.prompt=s.prompt AND c.id<>s.id MERGE(s)-[r:ABOUT]->(t) SET r.intent_verified=coalesce(a.intent_verified,false),r.source="cached exact prompt"', {'id': sid})
+    cached = db.execute('MATCH(s:Session {id:$id}),(c:Conversation)-[:ABOUT]->(t:TaskIntent) WHERE c.prompt=s.prompt AND c.id<>s.id RETURN DISTINCT t.id AS id', {'id': sid})
+    db.execute('MATCH(s:Session {id:$id})-[r:ABOUT]->(:TaskIntent) WHERE r.source="cached exact prompt" DELETE r', {'id': sid})
+    if len(cached) == 1:
+        db.execute('MATCH(s:Session {id:$id}),(t:TaskIntent {id:$task}) MERGE(s)-[r:ABOUT]->(t) SET r.intent_verified=false,r.source="cached exact prompt"', {'id': sid, 'task': cached[0]['id']})
     for tag in props['patterns']:
         db.execute('MATCH(s:Session {id:$id}) MERGE(p:Pattern {id:$tag}) MERGE(s)-[:USES_PATTERN]->(p)', {'id': sid, 'tag': tag})
 
@@ -215,21 +234,29 @@ def sync(store, files=None, home=None, embedder=None):
             raise ValueError('Unsupported local-agents checkpoint version')
         result = {'files': 0, 'records': 0, 'malformed': 0, 'history_edges': 0}
         with Store(target) as db:
-            for label in ('Conversation', 'Session', 'Turn', 'Project', 'Tool', 'Model'):
+            for label in ('Conversation', 'Session', 'Turn', 'Project', 'Tool', 'Model', 'LocalAgentFile'):
                 db.execute(f'CREATE INDEX {label.lower()}_id IF NOT EXISTS FOR (n:{label}) ON (n.id)')
             for source, path in (files if files is not None else discover(home)):
                 path = Path(path).expanduser().resolve()
-                key = sha256((source + ':' + str(path)).encode()).hexdigest()
+                identity = path.with_name('transcript.jsonl') if source == 'antigravity' and path.name == 'transcript_full.jsonl' else path
+                key = sha256((source + ':' + str(identity)).encode()).hexdigest()
                 sid = 'local:' + key
                 previous = state['files'].get(key, {})
+                stat = path.stat()
+                signature = [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
+                marker = db.execute('MATCH(f:LocalAgentFile {id:$id}) RETURN f.offset AS offset,f.hash AS hash', {'id': key})
+                consistent = bool(marker and marker[0]['offset'] == previous.get('offset') and marker[0]['hash'] == previous.get('hash'))
+                if consistent and previous.get('signature') == signature and previous.get('parser_version') == PARSER_VERSION:
+                    continue
                 with path.open('rb') as handle:
-                    stat = path.stat()
+                    stat = os.fstat(handle.fileno())
+                    signature = [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
                     offset = previous.get('offset', 0)
-                    prefix = _digest(handle, offset)
-                    present = db.execute('MATCH(s:Session {id:$id}) RETURN count(s) AS n', {'id': sid})[0]['n']
-                    reset = not previous or stat.st_size < offset or prefix != previous.get('hash') or not present
+                    digest = _digest(handle, offset)
+                    reset = previous.get('parser_version') != PARSER_VERSION or stat.st_size < offset or digest.hexdigest() != previous.get('hash') or not consistent
                     if reset:
                         offset = 0
+                        digest = sha256()
                     handle.seek(offset)
                     records = []
                     while True:
@@ -238,6 +265,7 @@ def sync(store, files=None, home=None, embedder=None):
                         if not line or not line.endswith(b'\n'):
                             break  # leave an incomplete write for the next poll
                         offset = handle.tell()
+                        digest.update(line)
                         try:
                             raw = json.loads(line)
                             record = parse_record(source, raw)
@@ -245,27 +273,34 @@ def sync(store, files=None, home=None, embedder=None):
                             result['malformed'] += 1
                             continue
                         records.append((start, record))
-                    if records or reset:
+                    if records or reset or offset != previous.get('offset'):
                         if embedder is None:
                             from fastembed import TextEmbedding
                             embedder = TextEmbedding(EMBED_MODEL, threads=2)
                         db.begin()
                         try:
+                            if identity != path:
+                                legacy_key = sha256((source + ':' + str(path)).encode()).hexdigest()
+                                legacy_id = 'local:' + legacy_key
+                                db.execute('MATCH(s:Session {id:$id})-[:HAS_TURN]->(t:Turn) DETACH DELETE t', {'id': legacy_id})
+                                db.execute('MATCH(s:Session {id:$id}) DETACH DELETE s', {'id': legacy_id})
+                                state['files'].pop(legacy_key, None)
                             if reset:
                                 db.execute('MATCH(s:Session {id:$id})-[:HAS_TURN]->(t:Turn) DETACH DELETE t', {'id': sid})
                                 db.execute('MATCH(s:Session {id:$id}) DETACH DELETE s', {'id': sid})
                             for start, record in records:
                                 _apply(db, sid, source, record, start)
                             db.execute('MATCH(s:Session {id:$id}) SET s.created_at=coalesce(s.created_at,$fallback),s.last_activity_at=coalesce(s.last_activity_at,$fallback)', {'id': sid, 'fallback': datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()})
+                            db.execute('MATCH(s:Session {id:$id}) SET s.started_at=s.created_at', {'id': sid})
                             _finish_session(db, sid, embedder)
+                            db.execute('MERGE(f:LocalAgentFile {id:$id}) SET f.offset=$offset,f.hash=$hash', {'id': key, 'offset': offset, 'hash': digest.hexdigest()})
                             db.commit()
                         except Exception:
                             db.rollback()
                             raise
                         result['files'] += 1
                         result['records'] += len(records)
-                    handle.seek(0)
-                    state['files'][key] = {'offset': offset, 'mtime_ns': stat.st_mtime_ns, 'hash': _digest(handle, offset)}
+                    state['files'][key] = {'parser_version': PARSER_VERSION, 'offset': offset, 'mtime_ns': stat.st_mtime_ns, 'signature': signature, 'hash': digest.hexdigest()}
             if result['files']:
                 db.begin()
                 try:

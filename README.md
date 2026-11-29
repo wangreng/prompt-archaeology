@@ -295,13 +295,18 @@ installed it uses filesystem events (inotify on Linux); otherwise it polls every
 two seconds. Polling also discovers newly created source directories.
 
 No LLM calls or credentials are used. FastEmbed embeds the first user prompt
-locally; its model may download on first use. Each source file becomes a
+locally; its model may download on first use. Each source file becomes a session (Antigravity full/compact siblings share one
+identity, preferring the full transcript). Sessions with user prompts become
 `Session:Conversation`, linked to `Project`, `Turn`, `Tool`, and actual `Model`
 IDs where available. `HAS_TURN` includes assistant/tool-call turns; `CONTAINS`
 contains user turns for compatibility with existing conversation metrics and
-profiles. Tool arguments, tool output, reasoning, and system text are not stored.
+profiles. Injected Codex context and Antigravity metadata wrappers are excluded
+from user prompts. Sync rebuilds the cached profile, preserving its timezone.
+Projects are linked only when explicitly logged; artifact URLs are not project
+evidence. Tool arguments, tool output, reasoning, and system text are not stored.
 Correction labels are an explicit lexical heuristic. Task intents are reused
-only from existing exact-prompt graph assignments, never generated.
+only from an unambiguous existing exact-prompt graph assignment, never generated
+or promoted to a verified relationship.
 
 Cross-source nearest-prior prompt matches at normalized cosine similarity ≥0.97
 produce heuristic `RETRIED_AS` (within 24 hours of previous activity) or
@@ -310,10 +315,13 @@ verified-intent query results; `pa refresh` preserves/rebuilds them. Matching do
 not establish that two tasks are identical or that a model improved.
 
 A private `<store>.local-agents.json` checkpoint beside the store records each
-file's hashed identity, byte offset, mtime, and consumed-prefix SHA-256. Only new
+file's hashed identity, byte offset, mtime, stat signature, and consumed-prefix
+SHA-256. Unchanged files are skipped without reading their contents. Only new
 complete lines are parsed. The prefix hash detects replacement/truncation;
 changed files replace their own session. Graph writes commit before atomic
-checkpoint writes, with replay-safe IDs and a process lock. Source deletion does
+checkpoint writes, with replay-safe IDs, a transactionally stored graph checkpoint, and a process
+lock. The digest covers the exact bytes consumed, so concurrent rewrites are
+reconciled on the next scan. Source deletion does
 not delete imported history. Malformed complete lines are counted and skipped;
 incomplete trailing lines wait for the next sync.
 
