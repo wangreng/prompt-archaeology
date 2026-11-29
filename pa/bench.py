@@ -71,6 +71,7 @@ def trajectory(path):
             for line in handle:
                 try: record = json.loads(line)
                 except ValueError: continue
+                if not isinstance(record,dict): continue
                 chunks.append(json.dumps(record, ensure_ascii=False))
                 payload = record.get('payload', {})
                 if isinstance(payload,dict):
@@ -98,12 +99,16 @@ def checkpoints(raw):
     for line in raw.splitlines():
         try: record=json.loads(line)
         except ValueError: continue
+        if not isinstance(record,dict): continue
         payload=record.get('payload',{})
         events=[]
         if isinstance(payload,dict):
             if payload.get('type')=='function_call':
-                try: args=json.loads(payload.get('arguments','{}'))
-                except ValueError: args={}
+                args=payload.get('arguments',{})
+                if isinstance(args,str):
+                    try: args=json.loads(args)
+                    except ValueError: args={}
+                if not isinstance(args,dict): args={}
                 events.append(('call',payload.get('call_id'),args,False))
             elif payload.get('type')=='function_call_output':
                 events.append(('result',payload.get('call_id'),payload.get('output',''),False))

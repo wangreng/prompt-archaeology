@@ -247,3 +247,12 @@ def test_oracle_independent_of_host_umask(case,tmp_path,mask):
     task=export_task(store,mine(store,sources=[])[0]['id'],tmp_path/'out')
     result=subprocess.run(['python3',str(task/'validate.py')],capture_output=True,preexec_fn=lambda:os.umask(mask))
     assert result.returncode==0,result.stdout+result.stderr
+
+
+def test_malformed_log_records_do_not_abort_mining(tmp_path):
+    from pa.bench import trajectory,checkpoints
+    path=tmp_path/'log.jsonl'
+    path.write_text('[]\n'+json.dumps({'payload':{'type':'function_call','arguments':None}})+'\n')
+    raw,commands=trajectory(path)
+    assert commands==[]
+    assert checkpoints(raw)==([], '')
