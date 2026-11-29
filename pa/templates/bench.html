@@ -1,6 +1,14 @@
-<section class="revisit-panel" aria-labelledby="bench-title">
-<div class="section-heading"><div><p class="eyebrow">FROM YOUR OWN WORK</p><h2 id="bench-title">Personal bench</h2><p>So you can finally answer: did the model get better, or did you?</p></div><p style="white-space:nowrap">{{bench_tasks|length|quantity("candidate")}}</p></div>
-{% if bench_tasks %}{% set b = bench_tasks[0] %}
-<article><h3>{{b.title}}</h3><p>{{b.status|replace('-', ' ')}} · <a href="{{url_for('conversation',cid=b.session)}}">DERIVED_FROM · source session ↗</a></p><p>Review the task and verifier before comparing models.</p><pre><code>pa bench export {{b.id}} --store {{bench_store}} --out ~/pa-private/bench</code></pre></article>
+<section class="revisit-panel bench-panel" aria-labelledby="bench-title">
+<div class="section-heading"><div><p class="eyebrow">FROM YOUR OWN WORK</p><h2 id="bench-title">Personal bench</h2><p>So you can finally answer: did the model get better, or did you?</p></div><p>{{bench_tasks|length|quantity("candidate")}}</p></div>
+{% if bench_tasks %}<div class="bench-grid">{% for b in bench_tasks %}
+<article class="bench-card">
+<div class="bench-meta"><span class="bench-status {{b.availability}}">{{'Runnable' if b.availability=='runnable' else 'Review-only'}}</span><span>{{b.difficulty|capitalize}}</span></div>
+<h3>{{b.title}}</h3><p class="bench-reason">{{b.reason}}</p>
+<p class="bench-baseline">Baseline model <strong>{{b.models|join(', ') or 'Not recorded'}}</strong></p>
+<div class="bench-sources"><span>DERIVED_FROM</span>{% for s in b.sessions %}<a href="{{url_for('conversation',cid=s.id)}}">{{s.title}} ↗</a>{% endfor %}</div>
+<details class="bench-export"><summary>Export command</summary><pre><code>pa bench export {{b.id}} --store {{bench_store}} --out ~/pa-private/bench</code></pre></details>
+</article>{% endfor %}</div>
+<p class="bench-note">Review the verifier before comparing models. {% if synthetic %}Authored synthetic sessions and model labels; no model performance is measured.{% endif %}</p>
 {% else %}<p>Turn a difficult local agent session into a reproducible task.</p><pre><code>pa bench mine --store {{bench_store}} --dry-run</code></pre>{% endif %}
+<p class="bench-checkpoint"><strong>Make the next session reproducible.</strong> Save a clean Git checkpoint before the first edit, and record <code>git rev-parse HEAD</code> in the agent transcript. After tests pass, commit the fix and record HEAD again.</p>
 </section>

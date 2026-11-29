@@ -29,7 +29,7 @@ def test_committed_graph_reopens_with_verified_comparisons():
         assert db.execute('MATCH(c:Conversation) RETURN count(c) AS n')[0]['n']==72
         tasks=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.verified AS verified,count(c) AS n')
         assert len(tasks)==9 and all(t['verified'] and t['n']==8 for t in tasks)
-        assert db.execute('MATCH()-[r:RETRIED_AS]->() RETURN count(r) AS n')[0]['n']==4
+        assert db.execute('MATCH(:Conversation)-[r:RETRIED_AS]->(:Conversation) RETURN count(r) AS n')[0]['n']==4
         assert db.execute('MATCH()-[r:REVISITED_AS]->() RETURN count(r) AS n')[0]['n']==59
         assert db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN count(r) AS n')[0]['n']==0
         retries=run_query(db,'retries')

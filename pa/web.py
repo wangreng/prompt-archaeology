@@ -106,11 +106,11 @@ def create_app(store):
             evidence=json.loads(saved[0]['payload'])
             return render_template('conversation.html',conversation=evidence['conversation'],turns=evidence['turns'],matched=None,tasks=[],snapshot=True)
         with Store(store,read_only=True) as db:
-            rows=db.execute('MATCH(c:Conversation {id:$id}) RETURN c.title AS title,c.created_at AS created_at',{'id':cid})
+            rows=db.execute('MATCH(c {id:$id}) WHERE c:Conversation OR c:Session RETURN coalesce(c.title,c.prompt) AS title,c.created_at AS created_at',{'id':cid})
             if not rows: abort(404)
-            turns=db.execute('MATCH(:Conversation {id:$id})-[:CONTAINS]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN t.id AS id,t.text AS text,t.position AS position ORDER BY position,t.id',{'id':cid})
+            turns=db.execute('MATCH(c {id:$id})-[:CONTAINS]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN t.id AS id,t.text AS text,t.position AS position ORDER BY position,t.id',{'id':cid})
             if matched and not any(t['id']==matched for t in turns): abort(404)
-            tasks=db.execute('MATCH(:Conversation {id:$id})-[:ABOUT]->(t:TaskIntent) RETURN DISTINCT t.id AS id,t.label AS label',{'id':cid})
+            tasks=db.execute('MATCH(c {id:$id})-[:ABOUT]->(t:TaskIntent) RETURN DISTINCT t.id AS id,t.label AS label',{'id':cid})
         return render_template('conversation.html',conversation=rows[0],turns=turns,matched=matched,tasks=tasks)
 
     @app.get('/api/graph')

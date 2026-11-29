@@ -11,6 +11,7 @@ import subprocess
 import base64
 
 from .bench import git, redact
+from .bench_fixtures import repository
 
 
 def snapshot(repo, rev):
@@ -74,6 +75,11 @@ with tempfile.TemporaryDirectory() as temporary:
 
 
 def emit(row, out):
+    with repository(row['repo']) as repo:
+        return _emit(row, out, repo)
+
+
+def _emit(row, out, repo):
     out = Path(out).expanduser().resolve()
     target = out / row['id']
     if target.exists(): raise ValueError('Export target already exists')
@@ -89,15 +95,15 @@ def emit(row, out):
             write('README.md', 'Needs evidence: no bounded, identifiable before/after commit pair.\nNo runnable benchmark was fabricated.\n')
         else:
             if row.get('final_diff'):
-                before,after=patched_snapshot(row['repo'],row['base_commit'],row['final_diff'])
+                before,after=patched_snapshot(repo,row['base_commit'],row['final_diff'])
                 patch=row['final_diff']
             else:
-                before=snapshot(row['repo'],row['base_commit'])
-                after=snapshot(row['repo'],row['final_commit'])
-                names=git(row['repo'],'diff','--name-only','-z',row['base_commit'],row['final_commit']).decode().strip('\0').split('\0')
+                before=snapshot(repo,row['base_commit'])
+                after=snapshot(repo,row['final_commit'])
+                names=git(repo,'diff','--name-only','-z',row['base_commit'],row['final_commit']).decode().strip('\0').split('\0')
                 if any(name not in before and name not in after for name in names):
                     raise ValueError('Unscreened export-ignore file in final diff; private export refused')
-                patch=git(row['repo'],'diff','--binary',row['base_commit'],row['final_commit']).decode()
+                patch=git(repo,'diff','--binary',row['base_commit'],row['final_commit']).decode()
             changed = {p: after.get(p) for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
             if not changed or len(changed)>20: raise ValueError('No bounded final diff')
             if redact(patch)!=patch: raise ValueError('Potential secret in patch')
