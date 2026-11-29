@@ -27,6 +27,8 @@ def create_app(store):
     store=Path(store).expanduser().resolve()
     from .connectors.browser_extension import register
     register(app,store)
+    from .ontology_routes import register as register_ontology
+    register_ontology(app,store)
 
     @app.after_request
     def privacy_headers(response):
