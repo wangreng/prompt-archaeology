@@ -264,6 +264,38 @@ commands are replayed; other shell commands are deliberately not executed.
 Snapshots containing detected credentials, symlinks, binaries or oversized files
 are refused. Keep exports private: redaction is not anonymization.
 
+In the M16 private-store audit, all 226 exported candidates were **review-only**:
+the real trajectories mostly lacked a recorded starting checkpoint commit and a
+matched final checkpoint. A retry or a passing test alone cannot reconstruct the
+starting repository. The synthetic demo below illustrates what complete evidence
+looks like; it does not imply the private archive already contains runnable tasks.
+
+For future sessions, use this checkpoint habit (or an equivalent local Git hook):
+review and commit the intended starting files before the agent edits them, then
+ask the agent to execute `git rev-parse HEAD` as a standalone tool command. After
+the fix and tests pass, commit only the intended changed files and record
+`git rev-parse HEAD` again. Keep both commits reachable in the local repository.
+Record the test command and result in the same trajectory. Do not merely paste
+hashes into prose: the miner accepts matched Git tool calls/results. If the work
+cannot be committed, a recorded base plus `git diff --binary HEAD` after the fix
+can preserve the final patch; stash-only state is not currently mined.
+
+The committed demo store has three authored local-agent candidates: a failed
+checkout investigation (review-only), its bounded gateway-retry recovery, and a
+quoted-CSV importer repair (both runnable exports). Cards show every candidate,
+source sessions, baseline model label, status reason and export command. The
+model label is synthetic; these fixtures are not measured model results.
+Their tiny repositories and behavioral tests live in `demo/bench/`. Stable
+`synthetic:` references rebuild the Git checkpoints in temporary directories on
+mining/export, so no machine-specific repository path is required. Run from a
+source checkout; these demo fixtures are not bundled into an installed wheel.
+
+Rebuild just these demo sessions with
+`uv run python demo/build_bench.py --store demo/store`, or export the committed
+ones with `pa bench export --all --store demo/store --out /tmp/pa-demo-bench`.
+Run each runnable bundle's `validate.py`: the broken base fails and the recorded
+repair passes, including checkout retry-budget and CSV quoting tests.
+
 ```cypher
 MATCH (b:BenchTask)-[:DERIVED_FROM]->(s:Session),
       (b)-[:IN_PROJECT]->(p:Project)

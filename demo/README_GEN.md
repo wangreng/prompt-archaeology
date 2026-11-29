@@ -48,3 +48,11 @@ to illustrate source disagreement in 2026. These are constructed contexts, not
 real platform observations. Existing dates, prompts and 72 IDs remain unchanged.
 Recorded model and habit changes provide supersession examples. No new generator
 or provider is used.
+
+M16b adds three Session nodes (separate from the 72 Conversation histories):
+checkout attempt A, its recovery B, and a quoted-CSV importer fix. The recovery
+BenchTask has DERIVED_FROM links to both checkout sessions; each task retains a
+synthetic baseline model label. Two runnable candidates have portable authored
+base/final source trees in bench/, and one lacks a final checkpoint and remains
+review-only. The extra Session retry is not part of the four Conversation retry
+comparisons above. Rebuild these with build_bench.py; build_store.py includes them.

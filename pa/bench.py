@@ -5,6 +5,8 @@ import json
 import re
 import subprocess
 import shlex
+from contextlib import ExitStack
+from .bench_fixtures import repository, transcript
 
 from .local_agents import discover, redact
 from .store import Store
@@ -139,17 +141,19 @@ def checkpoints(raw):
 
 def mine(store, dry_run=False, sources=None):
     paths = source_map(sources)
-    with Store(store, read_only=dry_run) as db:
-        sessions = db.execute('MATCH(s:Session)-[:IN_PROJECT]->(p:Project) RETURN s.id AS sid,s.prompt AS prompt,s.corrections AS corrections,s.base_commit AS base,s.final_commit AS final,s.final_diff AS final_diff,p.id AS project,p.path AS repo')
+    with Store(store, read_only=dry_run) as db, ExitStack() as stack:
+        sessions = db.execute('MATCH(s:Session)-[:IN_PROJECT]->(p:Project) RETURN s.id AS sid,s.prompt AS prompt,s.title AS title,s.corrections AS corrections,s.base_commit AS base,s.final_commit AS final,s.final_diff AS final_diff,p.id AS project,p.path AS repo')
         retries = db.execute('MATCH(a:Session)-[:RETRIED_AS]->(b:Session) RETURN a.id AS a,b.id AS b')
         models = db.execute('MATCH(s:Session)-[:USED_MODEL]->(m:Model) RETURN s.id AS sid,m.id AS model')
         called = {r['sid'] for r in db.execute('MATCH(s:Session)-[:HAS_TURN]->(:Turn)-[:CALLED]->(:Tool) RETURN DISTINCT s.id AS sid')}
-        candidates = []
+        candidates = []; repos = {}
         for s in sessions:
             if not clean(s['prompt']):
                 continue
-            raw, commands = trajectory(paths.get(s['sid']))
-            repo = str(Path(s['repo']).expanduser())
+            reference=s['repo']
+            raw, commands = trajectory(paths.get(s['sid']) or transcript(reference,s['sid']))
+            if reference not in repos:repos[reference]=stack.enter_context(repository(reference))
+            repo = repos[reference]
             base, final = commit(repo, s['base']), commit(repo, s['final'])
             reasons = []
             try:
@@ -189,7 +193,7 @@ def mine(store, dry_run=False, sources=None):
             if retry and changed: reasons.append('retry followed by a recorded patch (recovery candidate)')
             if (s['corrections'] or 0) >= 3 and changed: reasons.append('high corrections followed by a recorded patch')
             corrections = db.execute('MATCH(:Session {id:$id})-[:CONTAINS]->(t:Turn) WHERE t.is_correction=true RETURN t.text AS text ORDER BY t.position,t.id', {'id':s['sid']})
-            row = dict(id='bench-' + sha256(s['sid'].encode()).hexdigest()[:16], title=clean(s['prompt']).splitlines()[0][:100], instruction=clean(s['prompt']), difficulty='hard' if retry or (s['corrections'] or 0)>=3 else 'medium', category='software-engineering', status='candidate' if bounded else 'needs-evidence', repo=repo, base_commit=base, final_commit=final, final_diff=final_diff if not final else '', session=s['sid'], project=s['project'], score=20*is_repo+25*bool(changed)+15*bounded+10*bool(commands)+25*(retry and bool(changed))+min(s['corrections'] or 0,5)*3, reasons=reasons, commands=commands, hidden_requirements=[clean(r['text']) for r in corrections], models=[m['model'] for m in models if m['sid']==s['sid']])
+            row = dict(id='bench-' + sha256(s['sid'].encode()).hexdigest()[:16], title=clean(s.get('title') or s['prompt']).splitlines()[0][:100], instruction=clean(s['prompt']), difficulty='hard' if retry or (s['corrections'] or 0)>=3 else 'medium', category='software-engineering', status='candidate' if bounded else 'needs-evidence', repo=reference, base_commit=base, final_commit=final, final_diff=final_diff if not final else '', session=s['sid'], project=s['project'], score=20*is_repo+25*bool(changed)+15*bounded+10*bool(commands)+25*(retry and bool(changed))+min(s['corrections'] or 0,5)*3, reasons=reasons, commands=commands, hidden_requirements=[clean(r['text']) for r in corrections], models=[m['model'] for m in models if m['sid']==s['sid']])
             candidates.append(row)
         candidates.sort(key=lambda r:(-r['score'],r['id'],r['project']))
         # A session can visit several working directories; keep its strongest evidence.
@@ -203,9 +207,12 @@ def mine(store, dry_run=False, sources=None):
                     props = {k:row[k] for k in ('id','title','difficulty','category','status','repo','base_commit','score')}
                     props['evidence'] = json.dumps(row,ensure_ascii=False)
                     db.execute('MERGE(b:BenchTask {id:$id}) SET b += $props', {'id':row['id'],'props':props})
-                    db.execute('MATCH(b:BenchTask {id:$id})-[r:IN_PROJECT]->() DELETE r',{'id':row['id']})
+                    db.execute('MATCH(b:BenchTask {id:$id})-[r:IN_PROJECT|DERIVED_FROM]->() DELETE r',{'id':row['id']})
                     db.execute('MATCH(b:BenchTask {id:$id}),(s:Session {id:$sid}),(p:Project {id:$pid}) MERGE(b)-[:DERIVED_FROM]->(s) MERGE(b)-[:IN_PROJECT]->(p)', {'id':row['id'],'sid':row['session'],'pid':row['project']})
                     db.execute('MATCH(b:BenchTask {id:$id})-[r:BASELINE_MODEL]->() DELETE r', {'id':row['id']})
+                    for prior in retries:
+                        if prior['b']==row['session']:
+                            db.execute('MATCH(b:BenchTask {id:$id}),(s:Session {id:$sid}) MERGE(b)-[:DERIVED_FROM]->(s)',{'id':row['id'],'sid':prior['a']})
                     for model in row['models']:
                         db.execute('MATCH(b:BenchTask {id:$id}),(m:Model {id:$model}) MERGE(b)-[:BASELINE_MODEL]->(m)', {'id':row['id'],'model':model})
                 db.commit()
@@ -224,4 +231,15 @@ def export_task(store, task_id, out):
 
 
 def cards(db):
-    return db.execute('MATCH(b:BenchTask)-[:DERIVED_FROM]->(s:Session) RETURN b.id AS id,b.title AS title,b.status AS status,b.score AS score,s.id AS session ORDER BY score DESC,id')
+    rows=db.execute('MATCH(b:BenchTask) RETURN b.id AS id,b.title AS title,b.status AS status,b.difficulty AS difficulty,b.score AS score,b.evidence AS evidence ORDER BY score DESC,id')
+    sources=db.execute('MATCH(b:BenchTask)-[:DERIVED_FROM]->(s:Session) RETURN b.id AS id,s.id AS session,coalesce(s.title,s.prompt,s.id) AS title ORDER BY session')
+    models=db.execute('MATCH(b:BenchTask)-[:BASELINE_MODEL]->(m:Model) RETURN b.id AS id,m.id AS model ORDER BY model')
+    for row in rows:
+        evidence=json.loads(row.pop('evidence') or '{}')
+        row['sessions']=[{'id':s['session'],'title':s['title']} for s in sources if s['id']==row['id']]
+        row['session']=next((s['id'] for s in row['sessions']),None)
+        row['models']=[m['model'] for m in models if m['id']==row['id']]
+        runnable=row['status']=='candidate'
+        row['availability']='runnable' if runnable else 'review-only'
+        row['reason']=('Bounded base/final patch; '+('recorded passing tests.' if evidence.get('commands') else 'exact-file verifier; behavioral tests need review.')) if runnable else 'Missing a bounded before/after checkpoint pair; exports evidence for review.'
+    return rows

@@ -45,5 +45,8 @@ def main():
         from pa.wiki import wiki_stats
         print(json.dumps(wiki_stats(db)))
 
+    from build_bench import build
+    build(target)
+
 
 if __name__=='__main__': main()
