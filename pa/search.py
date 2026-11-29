@@ -1,0 +1,26 @@
+"""Read-only hybrid recall: local embeddings, native SEARCH and Cypher RRF."""
+from functools import lru_cache
+from importlib.resources import files
+from .ingest import EMBED_MODEL
+from .local_agents import redact
+
+
+@lru_cache(maxsize=1)
+def local_embedder():
+    from fastembed import TextEmbedding
+    return TextEmbedding(EMBED_MODEL, threads=2)
+
+
+def search(db, text, limit=10, embedder=None):
+    text = redact(text.strip())
+    if not text:
+        return []
+    if len(text) > 500 or not 1 <= limit <= 50:
+        raise ValueError('Search accepts up to 500 characters and 1–50 results')
+    vector = [float(v) for v in next(iter((embedder or local_embedder()).embed([text])))]
+    query = files('pa').joinpath('queries', 'hybrid_search.cypher').read_text()
+    rows = db.execute(query, {'text': text, 'vector': vector, 'candidates': max(30, limit * 3), 'limit': limit})
+    for row in rows:
+        row['tasks'] = [task for task in row['tasks'] if task['id'] is not None]
+        row['neighbors'] = [neighbor for neighbor in row['neighbors'] if neighbor['id'] is not None]
+    return rows

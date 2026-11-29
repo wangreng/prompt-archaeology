@@ -100,12 +100,14 @@ def build_profile(db, timezone='Asia/Shanghai', now=None):
     intents = db.execute('MATCH(t:TaskIntent) RETURN t.id AS id,t.label AS label,t.embedding AS embedding ORDER BY t.id')
     membership = db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN c.id AS cid,t.id AS tid ORDER BY t.id')
     mapping, topics = cluster_intents(intents)
+    unclustered = [t for t in intents if t['id'] not in mapping]
+    mapping.update({t['id']: 'topic-unclustered' for t in unclustered})
     assignment = {}
     for row in membership:
         if row['tid'] in mapping:
             assignment.setdefault(row['cid'], mapping[row['tid']])
-    if any(c['id'] not in assignment for c in chats):
-        topics.append({'id':'topic-unclustered','label':'Unclustered','full_label':'Unclustered — no intent embedding','intent_count':0})
+    if unclustered or any(c['id'] not in assignment for c in chats):
+        topics.append({'id':'topic-unclustered','label':'Unclustered','full_label':'Unclustered — no intent embedding','intent_count':len(unclustered)})
     topic_by_id = {t['id']:t for t in topics}
     heatmap = [[0]*24 for _ in range(7)]
     dates = [datetime.fromisoformat(c['created_at'].replace('Z','+00:00')).astimezone(tz) for c in chats]
@@ -137,6 +139,7 @@ def build_profile(db, timezone='Asia/Shanghai', now=None):
         t.update(count=len(group), broken_count=broken, broken_share=broken/len(group) if group else 0, corrections=corrections, followups=denominator,
                  correction_rate=corrections/denominator if denominator else 0,
                  median_turns=median(c['turns'] or 0 for c in group) if group else 0)
+    taxonomy_topics = topics[:]
     topics = [t for t in topics if t['count']]
     topics.sort(key=lambda t:(-t['broken_share'],-t['median_turns'],t['label']))
     followups={name:0 for name in ('correction','refinement','new-question','unknown')}
@@ -154,20 +157,32 @@ def build_profile(db, timezone='Asia/Shanghai', now=None):
        'median_prompt_chars':median(len(c['prompt'] or '') for c in chats) if n else 0,
        'one_shot_share':sum(c['turns']==1 for c in chats)/n if n else 0,
        'retry_share':retry_count/n if n else 0,'retry_chats':retry_count,'followups':followups}
-    habits=[('median_first_prompt_characters',p['median_prompt_chars'],n),
-            ('one_shot_share',p['one_shot_share'],n),
-            ('retry_share',p['retry_share'],n),
-            ('followup_mix',json.dumps(followups),sum(followups.values()))]
+    pattern_counts = Counter(tag for c in chats for tag in set(c['patterns'] or []))
+    p['recurring_patterns'] = [{'name': tag, 'evidence_count': count} for tag, count in sorted(pattern_counts.items()) if count >= 3]
+    retry_ids = {r['id'] for r in db.execute('MATCH()-[:RETRIED_AS]->(c:Conversation) RETURN DISTINCT c.id AS id')}
+    habits = [
+        ('median_first_prompt_characters', p['median_prompt_chars'], [c['id'] for c in chats]),
+        ('one_shot_share', p['one_shot_share'], [c['id'] for c in chats if c['turns'] == 1]),
+        ('retry_share', p['retry_share'], sorted(retry_ids)),
+        ('followup_mix', json.dumps(followups), [c['id'] for c in chats if (c['turns'] or 0) > 1]),
+    ]
+    habits = [(name, value, sorted(set(ids))) for name, value, ids in habits if len(set(ids)) >= 3]
+    p['habits'] = [{'name': name, 'evidence_count': len(ids)} for name, _, ids in habits]
+    from .ontology import ensure_schema, materialize_lexical
+    ensure_schema(db)
     db.begin()
     try:
         invalidate_profile(db)
+        materialize_lexical(db)
         db.execute('CREATE(p:Profile {id:"local",timezone:$tz,payload:$payload,conversation_count:$n})',{'tz':timezone,'payload':json.dumps(p,ensure_ascii=False),'n':n})
-        for t in topics:
+        for t in taxonomy_topics:
             db.execute('CREATE(t:Topic) SET t += $props',{'props':t})
-        for cid, tid in assignment.items():
-            db.execute('MATCH(c:Conversation {id:$cid}),(t:Topic {id:$tid}) CREATE(c)-[:ABOUT {source:"local intent clustering"}]->(t)',{'cid':cid,'tid':tid})
-        for name,value,evidence in habits:
-            db.execute('MATCH(p:Profile {id:"local"}) CREATE(p)-[:HAS_HABIT]->(h:Habit {name:$name,value:$value,evidence_count:$evidence})',{'name':name,'value':value,'evidence':evidence})
+        for tid, topic in mapping.items():
+            db.execute('MATCH(t:TaskIntent {id:$id}),(p:Topic {id:$topic}) CREATE(t)-[:IN_TOPIC]->(p)', {'id':tid,'topic':topic})
+        for topic in topics:
+            db.execute('MATCH(p:Profile {id:"local"}),(t:Topic {id:$id}) CREATE(p)-[:FOCUSES_ON {share:$share,correction_rate:$rate}]->(t)', {'id':topic['id'],'share':topic['count']/n if n else 0,'rate':topic['correction_rate']})
+        for name,value,ids in habits:
+            db.execute('MATCH(p:Profile {id:"local"}) CREATE(p)-[:HAS_HABIT]->(h:Habit {name:$name,value:$value,evidence_count:$evidence,denominator:$n}) WITH h UNWIND $ids AS id MATCH(c:Conversation {id:id}) CREATE(h)-[:EVIDENCED_BY]->(c)', {'name':name,'value':value,'evidence':len(ids),'n':n,'ids':ids})
         db.commit()
     except Exception:
         db.rollback()
@@ -184,6 +199,7 @@ def profile_view(profile):
     for i,t in enumerate(p['topics']):
         t['color']=colors[i%len(colors)]
     # Heatmap normalizes cells, not hourly totals.
+    p['break_topics']=[t for t in p['topics'] if t['broken_count']>=3]
     p['peak_hour']=max(1,max(max(day) for day in p['heatmap']))
     p['peak_month']=max(1,max((m['count'] for m in p['monthly']),default=0))
     points=[f"{5+i*530/max(len(p['monthly'])-1,1):.2f},{140-m['count']*110/p['peak_month']:.2f}" for i,m in enumerate(p['monthly'])]

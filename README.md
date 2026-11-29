@@ -25,8 +25,8 @@ Build or refresh a profile from an already imported store, with its server stopp
 Use any IANA timezone, such as UTC or America/New_York. Asia/Shanghai is the
 default. The command uses existing local intent embeddings and extraction labels;
 it needs no provider, key or model download. Serving reads the saved snapshot.
-Imports, enrichment and relationship refresh invalidate it; rerun `pa profile`
-afterward. The committed synthetic demo already includes its profile.
+Imports and enrichment rebuild it locally. Relationship-only refresh invalidates
+it; rerun `pa profile` afterward. The committed synthetic demo already includes its profile.
 
 Topics use deterministic spherical k-means (up to 10 groups), with the nearest
 original intent text as each label. Missing embeddings remain explicitly
@@ -61,8 +61,8 @@ Lower back-and-forth measures effort, not answer quality or causation.
 - **Revisits:** follow the same question across time through REVISITED_AS.
 - **Model eras:** inspect date-based release context, always labeled inferred;
   an era cannot identify the actual model or establish why effort changed.
-- **Three Cypher queries:** find chats that broke then were re-asked, intents
-  revisited across eras, and correction phrases that precede a retry.
+- **Cypher inspection:** retries, revisits, correction phrases, grounded habits,
+  bounded retry chains, and hybrid text/meaning search.
 
 The timeline and graph share conversation selection. Solid green RETRIED_AS arrows
 and dashed brown REVISITED_AS arrows point forward in time. Similar prompts and
@@ -445,3 +445,127 @@ notices, full licenses and source revisions are in THIRD_PARTY_NOTICES.md.
 Offline parsing adaptations credit [convoviz](https://github.com/mohamed-chs/convoviz)
 and [gemini-chat-exporter](https://github.com/davidmalko87/gemini-chat-exporter).
 Full MIT licenses and source revisions are in THIRD_PARTY_NOTICES.md.
+
+## Design: taxonomy → ontology → knowledge graph
+
+The **taxonomy** classifies resolved `TaskIntent` nodes under broad `Topic` nodes.
+The **ontology** defines labels, property types, relationship endpoints and stable
+keys in [Ontology Graph Spec 1.1.0 YAML](docs/ontology.yaml). The **knowledge graph**
+is the actual conversation history and its evidence. This follows Neo4j's
+lexical/domain graph vocabulary: raw turns retain provenance; concepts and
+behaviors link back to those observations.
+
+```mermaid
+flowchart LR
+  subgraph Lexical[Lexical graph: provenance and text]
+    C[Conversation / Session] -->|CONTAINS| T[Turn]
+    T -->|NEXT| T2[Next turn]
+    T -.->|SIMILAR_TO| OT[Turn in another conversation]
+    C -->|RETRIED_AS / REVISITED_AS| C2[Later conversation]
+  end
+  subgraph Taxonomy[Taxonomy: controlled hierarchy]
+    TI[TaskIntent] -->|IN_TOPIC| TOP[Topic]
+  end
+  subgraph Domain[Domain graph: descriptive profile]
+    P[Profile] -->|FOCUSES_ON: share, correction_rate| TOP
+    P -->|HAS_HABIT| H[Habit: at least 3 conversations]
+    H -->|EVIDENCED_BY| C
+    C -->|USES_PATTERN| PAT[Pattern]
+    C -->|USED_MODEL / DURING_ERA| M[Model / inferred ModelEra]
+  end
+  C -->|ABOUT| TI
+```
+
+`Conversation → ABOUT → TaskIntent → IN_TOPIC → Topic` is the taxonomy bridge;
+there are no parallel `Conversation → ABOUT → Topic` shortcuts. Conversations
+without cached intent assignments remain unclustered. `NEXT` orders user turns
+for exports and the full recorded turn sequence for agent sessions. Community
+IDs come from deterministic weakly connected components of `SIMILAR_TO`, ignoring
+edge direction. A component is a similarity neighborhood, **not** a verified
+shared task or a Louvain/modularity claim. Task intents receive their members'
+most frequent community, with deterministic ties.
+
+A materialized `Habit` requires **three distinct corroborating conversations**.
+One-shot and retry habits cite the conversations exhibiting that behavior;
+follow-up mix cites conversations with follow-ups; prompt-length statistics cite
+the whole sample. `evidence_count` is never a count of turns. Raw profile statistics
+remain visible at smaller sample sizes, but recurring pattern highlights and
+ranked breakdown insights require three conversations that actually exhibit
+a breakdown, retaining all topic chats in the rate denominator. `FOCUSES_ON` stores
+shares and correction rates; `EVIDENCED_BY` makes each habit's support inspectable.
+
+Upgrade an existing store locally (stop its writer/server first):
+
+```sh
+uv run pa migrate --store /path/to/store
+RELATE_PREVIEW=ontology uv run pa migrate --store /path/to/store --ontology docs/ontology.yaml
+uv run pa query search "checkout API errors" --store demo/store
+uv run pa query retry-chain --store demo/store
+```
+
+Migration is idempotent. It checks for duplicate primary keys before replacing
+plain ID indexes with uniqueness constraints, and refuses to silently merge
+conflicting data. Import and sync paths maintain the lexical graph and rebuild
+profiles. `pa refresh` remains the relationship-only operation; run `pa profile`
+after it to republish the profile and taxonomy.
+
+Hybrid recall executes [one Cypher statement](pa/queries/hybrid_search.cypher):
+local 384-dimensional query embedding → native vector and full-text `SEARCH` over
+retained user turns →
+reciprocal-rank fusion (`1/(60+rank)` per channel) → strongest matching turn per
+conversation → one-hop task and retry/revisit context. It reads persisted indexes
+without writing the store. Search may download the local FastEmbed model once;
+there are no LLM requests or keys. Ranking is exact within each candidate list,
+not a claim of sub-100ms latency or approximate-nearest-neighbor indexing.
+
+The graph offers date-range sliders, community colors, and keyboard-accessible
+edge inspection with exact gap, turn delta, correction delta and similarity.
+“All communities” shows up to 200 recent conversations; sliders filter that
+loaded set in either scope. Heuristic local-session links are identified separately from verified
+intent matches. The bounded retry-chain query uses native quantified paths and
+`SHORTEST 1`, with verification filtered **inside** the path expansion.
+
+### Inspect with Relate CLI or MCP
+
+```sh
+relate info --database ./demo/store --json
+relate query 'CALL db.schema.nodeTypeProperties()' --database ./demo/store --read-only
+relate serve --mcp stdio --database ./demo/store --read-only
+```
+
+The last command runs a local JSON-RPC MCP server for an MCP client, exposing
+schema and read-Cypher tools. Read the loaded schema before composing queries:
+
+```sh
+RELATE_PREVIEW=ontology relate query 'CALL db.ontology.get()' --database ./demo/store --read-only
+relate query 'MATCH(h:Habit)-[:EVIDENCED_BY]->(c:Conversation) RETURN h.name,count(c) AS evidence' --database ./demo/store --read-only
+```
+
+[Engine verification](docs/M13-CAPABILITIES.md) records which features were tested
+on the pinned `relate-db==1.4.0`. Ontology preview set/get works and the demo stores
+the YAML; it is not merely a proposed spec. Runtime enforcement uses explicit
+uniqueness constraints. We do **not** automatically apply the entire preview
+schema as a restrictive graph type to evolving connector records.
+
+## References
+
+- [Nowledge Mem](https://mem.nowledge.co/) inspired preview-first sync as a design
+  principle, the “3 is a pattern” evidence gate, and timeline exploration. This
+  milestone implements the evidence gate and date sliders; the current `pa sync`
+  command still applies imports directly, so preview-first sync is a design
+  reference rather than an implemented default.
+- [Chat Memo](https://chatmemo.ai/en/) inspired a local, searchable archive across
+  AI services and visible provenance. These are product inspirations, not copied
+  parser or interface code.
+- [Neo4j taxonomy, ontology and knowledge graph framing](https://neo4j.com/blog/knowledge-graph/taxonomy-vs-ontology-vs-knowledge-graph/)
+  and [Ontology Graph Spec 1.1.0](https://neo4j.com/docs/ontology-graph-spec/)
+  inform the schema terminology and YAML format.
+- [Relate hybrid search](https://relatedb.ai/docs/guides/cypher/full-text-and-hybrid-search/)
+  and [ontology preview](https://relatedb.ai/docs/guides/cypher/ontology/) document
+  the native primitives verified here.
+
+Our focus is a **human-facing self-profile**, with zero-LLM operation for
+connectors, recall, migration and profile calculation, and **Relate embedded** in
+one local process. Optional provider-backed enrichment remains explicit; the
+legacy Claude `ingest` command needs `--offline` for keyless extraction. We do not
+claim to implement an agent-memory service or automated memory distillation.

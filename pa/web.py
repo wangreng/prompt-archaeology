@@ -46,10 +46,11 @@ def create_app(store):
             secondary=selected_revisits[0] if selected_revisits else None
             by_id={c['id']:c for c in conversations}
             counts={name:db.execute(f'MATCH()-[r:{name}]->() WHERE r.intent_verified=true AND r.schema_version=3 RETURN count(r) AS n')[0]['n'] for name in ('RETRIED_AS','REVISITED_AS')}
+            total=db.execute('MATCH(c:Conversation) RETURN count(c) AS n')[0]['n']
             stale=db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN count(r) AS n')[0]['n']
         return render_template('index.html',tasks=tasks,task=task,recurring=recurring,unmatched=unmatched,
             conversations=conversations,by_id=by_id,primary=primary,secondary=secondary,retries=selected_retries,
-            profile=profile,counts=counts,stale=stale,total=sum(t['count'] for t in tasks),
+            profile=profile,counts=counts,stale=stale,total=total,
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
             queries={name:query_text(name) for name in NAMES})
 
@@ -57,10 +58,26 @@ def create_app(store):
     def graph():
         task=request.args.get('task','')
         with Store(store,read_only=True) as db:
-            if not db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.id AS id',{'id':task}): abort(404)
+            if task and not db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.id AS id',{'id':task}): abort(404)
+            ids = db.execute('MATCH(c:Conversation) WHERE $task="" OR EXISTS { MATCH(c)-[:ABOUT]->(:TaskIntent {id:$task}) } RETURN c.id AS id ORDER BY c.created_at DESC,c.id LIMIT 200', {'task':task})
             cypher=files('pa').joinpath('queries','graph.cypher').read_text()
-            rows=db.execute(cypher,{'task':task})
-        return jsonify({'rows':rows,'cypher':cypher})
+            rows=db.execute(cypher,{'ids':[r['id'] for r in ids]})
+        return jsonify({'rows':rows,'cypher':cypher,'limit':200})
+
+    @app.post('/api/search')
+    def search_api():
+        from .search import search
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or not isinstance(payload.get('q'),str):
+            return jsonify({'error':'Provide query text as JSON.'}),400
+        text = payload['q'].strip()
+        if len(text)>500: return jsonify({'error':'Use at most 500 characters.'}),400
+        with Store(store,read_only=True) as db:
+            try:
+                rows=search(db,text)
+            except ValueError as error:
+                return jsonify({'error':str(error)}),400
+        return jsonify({'rows':rows})
 
     @app.get('/api/query/<name>')
     def query(name):

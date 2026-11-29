@@ -171,7 +171,7 @@ class Analyst(Extractor):
         return [pair for (pair,_,_),match in zip(batch,result['matches']) if match]
 
 
-def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_ids=None):
+def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_ids=None,timezone=None):
     if threshold is not None and not .8<=threshold<=1:
         raise ValueError('Similarity threshold must be between 0.8 and 1')
     store=Path(store).expanduser().resolve()
@@ -181,6 +181,9 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
         embedder=TextEmbedding(EMBED_MODEL,threads=2)
     processed=0
     with Store(store) as db:
+        from .profile import load_profile
+        saved_profile=load_profile(db)
+        profile_timezone=timezone or (saved_profile['timezone'] if saved_profile else 'Asia/Shanghai')
         settings=db.execute('MATCH(s:AnalysisSettings {id:"analysis"}) RETURN s.threshold AS threshold')
         if threshold is None:
             legacy=db.execute('MATCH(t:TaskIntent) WHERE t.verified=true AND t.similarity_threshold IS NOT NULL RETURN max(t.similarity_threshold) AS threshold')
@@ -280,4 +283,6 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
         except Exception:
             db.rollback()
             raise
+        from .profile import build_profile
+        build_profile(db,profile_timezone)
     return {'processed':processed,'clusters':len(groups),'candidate_pairs':len(candidates),'verified_pairs':len(approved),'history_edges':edges}

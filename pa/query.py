@@ -1,6 +1,6 @@
 from importlib.resources import files
 
-NAMES = ('retries', 'revisits', 'corrections', 'profile')
+NAMES = ('retries', 'revisits', 'corrections', 'profile', 'retry-chain')
 
 
 def query_text(name):

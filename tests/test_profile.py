@@ -25,13 +25,13 @@ def test_profile_timezone_denominators_and_idempotence(tmp_path):
         assert len(p['monthly'])==2
         assert sorted(t['correction_rate'] for t in p['topics'])==[0,.5]
         assert sum(t['count'] for t in p['topics'])==2
-        assert len(run_query(db,'profile'))==4
+        assert run_query(db,'profile')==[]
         assert load_profile(db)==p
         build_profile(db,'UTC')
         assert load_profile(db)['heatmap'][6][18]==1
         assert db.execute('MATCH(p:Profile) RETURN count(p) AS n')[0]['n']==1
         assert db.execute('MATCH()-[r:ABOUT]->(:TaskIntent) RETURN count(r) AS n')[0]['n']==2
-        assert db.execute('MATCH()-[r:ABOUT]->(:Topic) RETURN count(r) AS n')[0]['n']==2
+        assert db.execute('MATCH()-[r:IN_TOPIC]->(:Topic) RETURN count(r) AS n')[0]['n']==2
 
 def test_profile_empty_invalid_timezone_and_missing_vectors(tmp_path):
     with Store(tmp_path/'empty') as db:

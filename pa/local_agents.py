@@ -253,8 +253,8 @@ def sync(store, files=None, home=None, embedder=None):
             raise ValueError('Unsupported local-agents checkpoint version')
         result = {'files': 0, 'records': 0, 'malformed': 0, 'history_edges': 0}
         with Store(target) as db:
-            for label in ('Conversation', 'Session', 'Turn', 'Project', 'Tool', 'Model', 'LocalAgentFile'):
-                db.execute(f'CREATE INDEX {label.lower()}_id IF NOT EXISTS FOR (n:{label}) ON (n.id)')
+            from .ontology import ensure_schema
+            ensure_schema(db)
             for source, path in (files if files is not None else discover(home)):
                 path = Path(path).expanduser().resolve()
                 identity = path.with_name('transcript.jsonl') if source == 'antigravity' and path.name == 'transcript_full.jsonl' else path
@@ -327,6 +327,8 @@ def sync(store, files=None, home=None, embedder=None):
                         result['records'] += len(records)
                     state['files'][key] = {'parser_version': PARSER_VERSION, 'variant': variant, 'offset': offset, 'mtime_ns': stat.st_mtime_ns, 'signature': signature, 'hash': digest.hexdigest()}
             if result['files']:
+                from .ingest import rebuild_similarity
+                rebuild_similarity(db)
                 db.begin()
                 try:
                     refresh_cached_intents(db)
