@@ -198,9 +198,13 @@ def conflict_component(ids,links):
 
 def read_wiki(db,page='profile',query=''):
     pages=db.execute('MATCH(p:WikiPage) RETURN p.slug AS slug,p.title AS title ORDER BY slug')
-    rows=db.execute('MATCH(p:WikiPage)-[:HAS_FACT]->(f:Fact) WHERE ($q="" AND p.slug=$page) OR ($q<>"" AND (toLower(f.statement) CONTAINS toLower($q) OR toLower(p.title) CONTAINS toLower($q))) RETURN properties(f) AS fact ORDER BY f.period_start DESC,f.metric,f.source,f.id',{'page':page,'q':query.strip()})
+    rows=db.execute('MATCH(p:WikiPage)-[:HAS_FACT]->(f:Fact) WHERE ($q="" AND p.slug=$page) OR $q<>"" RETURN properties(f) AS fact ORDER BY f.period_start DESC,f.metric,f.source,f.id',{'page':page,'q':query.strip()})
     facts=[r['fact'] for r in rows]
+    mixed_timezones=len({f.get('timezone') for f in facts})>1
     if query.strip():
+        from .wiki_view import prose
+        titles={p['slug']:p['title'] for p in pages};needle=query.strip().casefold()
+        facts=[f for f in facts if any(needle in text.casefold() for text in (f['statement'],prose(f),titles.get(f['page'],'')))]
         edges=db.execute('MATCH(a:Fact)-[:CONTRADICTS]->(b:Fact) RETURN a.id AS a,b.id AS b,"CONTRADICTS" AS kind')
         peers=db.execute('MATCH(f:Fact) WHERE f.id IN $ids RETURN properties(f) AS fact',{'ids':sorted(conflict_component([f['id'] for f in facts],edges))})
         facts=list({f['id']:f for f in facts+[r['fact'] for r in peers]}.values())
@@ -214,4 +218,7 @@ def read_wiki(db,page='profile',query=''):
         f['evidence']=evidence[f['id']]
         f['links']=[r for r in links if f['id'] in (r['a'],r['b'])]
         f['superseded']=f.get('active') is False or any(r['kind']=='SUPERSEDED_BY' and r['a']==f['id'] for r in f['links'])
-    return {'pages':pages,'facts':facts,'links':links}
+    data={'pages':pages,'facts':facts,'links':links,'mixed_timezones':mixed_timezones}
+    from .wiki_view import present_wiki
+    data['presentation']=present_wiki(data)
+    return data
