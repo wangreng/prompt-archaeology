@@ -329,3 +329,5 @@ page when available. Curves represent shared evidence, existing relationships,
 or labeled centroid similarity; they are not causal claims. The default dark
 panel was selected after comparing both palettes; `?theme=light` retains the
 light comparison. Keyboard navigation and reduced-motion preferences are supported.
+
+Export retrospective monthly evidence snapshots to glassbrain JSON with `uv run python scripts/export_glassbrain.py --store demo/store --output /tmp/pa-snapshots` (current grouping, not historical database backups).
