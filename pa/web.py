@@ -130,6 +130,23 @@ def create_app(store):
         review_only=len(bench_tasks)-runnable
         return render_template('bench.html',bench_tasks=bench_tasks,bench_store=__import__("shlex").quote(str(store)),
             runnable_count=runnable,review_only_count=review_only,synthetic=synthetic,has_lineage=has_lineage)
+    @app.get('/why')
+    @app.get('/api/why')
+    def why():
+        from .causal import analyze, read_features
+        time = request.args.get('time', 'quarter')
+        if time not in ('quarter', 'none'):
+            abort(400)
+        with Store(store, read_only=True) as db:
+            rows = read_features(db)
+        try:
+            data = analyze(rows, request.args.get('outcome', 'correction_loops'),
+                           time == 'quarter', request.args.get('older'), request.args.get('newer'))
+        except ValueError:
+            abort(400)
+        if request.path.startswith('/api/'):
+            return jsonify(data)
+        return render_template('why.html', data=data, active_nav='why')
 
     @app.get('/api/wiki')
     @app.get('/wiki')

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why · Prompt Archaeology</title>
+<link rel="stylesheet" href="{{url_for('static',filename='style.css')}}">
+<link rel="stylesheet" href="{{url_for('static',filename='why.css')}}">
+<script defer src="{{url_for('static',filename='why.js')}}"></script></head><body>
+{% include '_header.html' %}
+<main class="why-page">
+<div class="why-heading"><div><p class="eyebrow">Field note  /  Causal comparisons</p><h1>Did the model get better,<br>or did you?</h1><p class="why-deck">Separate changes in the model from changes in how you ask.<br>A local, deterministic look at your conversation history.</p></div>
+<aside class="why-caveat"><strong>Observational, not proof. Small sample.</strong><p>Matching can reduce measured differences between groups. It cannot remove hidden confounding or prove that either change caused an outcome.</p><span class="mono">{{data.total}} conversations · {{data.acknowledged}} resolution signals</span></aside></div>
+<section class="why-map" aria-labelledby="map-title"><div><p class="eyebrow">01 / The assumptions</p><h2 id="map-title">Several things change at once.</h2><p>Time changes model availability and your prompts. Task choice changes both, too.</p><p class="why-hint">Hover or focus an arrow to read the assumed relationship.</p><p id="edge-explanation" aria-live="polite">The arrows are hypotheses, not relationships established by this archive.</p></div>
+<svg viewBox="0 0 840 350" role="group" aria-label="Assumed causal graph">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z"/></marker></defs>
+{% set edges = [
+('M400 62L400 116','Time → model','New models become available as time passes.'),
+('M480 40C610 40 610 290 490 290','Time → prompt traits','Your prompting habits can change as you learn.'),
+('M170 173L320 146','Task type → model','Different tasks can lead you to choose different models.'),
+('M170 198L320 277','Task type → prompt traits','Different tasks call for different instructions and context.'),
+('M100 215C100 345 715 345 740 236','Task type → outcome','Task difficulty can change the outcome independently of model and prompt.'),
+('M480 140L660 190','Model → outcome','Model capability may change the amount of correction needed.'),
+('M490 280L660 223','Prompt traits → outcome','Constraints, examples and context may change the outcome.')
+] %}
+{% for path,label,meaning in edges %}<g class="dag-edge" tabindex="0" role="img" aria-label="{{label}}. {{meaning}}" data-explanation="{{label}}: {{meaning}}"><title>{{label}}: {{meaning}}</title><path class="edge-hit" d="{{path}}"/><path class="edge-line" d="{{path}}" marker-end="url(#arrow)"/></g>{% endfor %}
+<g class="dag-node"><rect x="320" y="10" width="160" height="52"/><text x="400" y="42">Time</text></g>
+<g class="dag-node"><rect x="20" y="155" width="150" height="60"/><text x="95" y="191">Task type</text></g>
+<g class="dag-node"><rect x="320" y="116" width="160" height="52"/><text x="400" y="148">Model</text></g>
+<g class="dag-node"><rect x="320" y="260" width="170" height="60"/><text x="405" y="295">Prompt traits</text></g>
+<g class="dag-node outcome"><rect x="660" y="176" width="160" height="60"/><text x="740" y="212">Outcome</text></g>
+</svg></section>
+<section class="why-results" aria-labelledby="results-title"><div class="why-section-title"><div><p class="eyebrow">02 / The comparison</p><h2 id="results-title">Same question. Fairer comparison.</h2></div><span class="mono">Difference = treated − control</span></div>
+<form class="why-controls" method="get"><label>Outcome<select name="outcome">{% for key,label in data.outcomes.items() %}<option value="{{key}}" {% if key==data.outcome %}selected{% endif %}>{{label}}</option>{% endfor %}</select></label>
+<label>Time adjustment<select name="time"><option value="quarter" {% if data.time %}selected{% endif %}>Task + quarter (default)</option><option value="none" {% if not data.time %}selected{% endif %}>Task only (sensitivity)</option></select></label>
+{% if data.models|length > 1 %}<label>Control model<select name="older">{% for m in data.models %}<option {% if m==data.older %}selected{% endif %}>{{m}}</option>{% endfor %}</select></label><label>Treated model<select name="newer">{% for m in data.models %}<option {% if m==data.newer %}selected{% endif %}>{{m}}</option>{% endfor %}</select></label>{% endif %}<button type="submit">Compare</button></form>
+<p class="why-caption">Lower is fewer corrections, fewer requests, or less unresolved history. Models default to earlier/later <em>observed use</em>, not release order. Missing model IDs are never inferred.</p>
+<div class="why-comparisons">
+{% for comparison in data.comparisons %}{% set e=comparison.estimate %}
+<article class="why-comparison"><h3>{{comparison.title}}</h3><p class="why-arm-label">{{comparison.treated}} <span>vs</span> {{comparison.control}}</p>
+<div class="why-pair">{% for kind,label in [('naive','Naive'),('adjusted','Adjusted')] %}{% set r=e[kind] %}<div class="why-estimate {% if r.effect is none %}unavailable{% endif %}"><span class="eyebrow">{{label}}</span><strong>{% if r.effect is not none %}{{'%+.2f'|format(r.effect * (100 if data.outcome=='abandoned' else 1))}}{% if data.outcome=='abandoned' %}<small> pp</small>{% endif %}{% else %}—{% endif %}</strong><span>{% if r.ci %}95% CI {{'%+.2f'|format(r.ci[0] * (100 if data.outcome=='abandoned' else 1))}} to {{'%+.2f'|format(r.ci[1] * (100 if data.outcome=='abandoned' else 1))}}{% else %}Insufficient overlap{% endif %}</span><span class="mono">n={{r.n}} · {{r.n1}} treated / {{r.n0}} control</span></div>{% endfor %}</div>
+<details><summary>Inspect {{e.strata|length}} strata · {{e.adjusted.n}} matched</summary><p>Held fixed: {{e.adjusters|join(', ')}}. {{e.missing_outcome}} missing outcomes excluded.</p><div class="why-table-wrap"><table><thead><tr><th>Stratum</th><th>Control n</th><th>Treated n</th><th>Difference</th><th>Weight</th></tr></thead><tbody>{% for s in e.strata %}<tr class="{% if not s.eligible %}sparse{% endif %}"><td>{{s.label}}{% if not s.eligible %}<small>Excluded: arm n&lt;3 or unknown confounder</small>{% endif %}</td><td>{{s.n0}}</td><td>{{s.n1}}</td><td>{{'%+.2f'|format(s.effect * (100 if data.outcome=='abandoned' else 1)) if s.effect is not none else '—'}}</td><td>{{'%.1f'|format(s.weight*100)}}%</td></tr>{% else %}<tr><td colspan="5">No eligible conversations with recorded models.</td></tr>{% endfor %}</tbody></table></div></details></article>{% endfor %}
+</div></section>
+<section class="why-method"><p class="eyebrow">03 / Read the fine print</p><h2>What these numbers can tell you</h2><div class="why-method-grid"><div><h3>Measured, with rough edges</h3><p>First-prompt length: short &lt;180 characters, medium 180–2,000, long &gt;2,000. Constraints match must / don't / only / should or numbered requirements. Examples match example wording, sample I/O or fenced code. Context matches fenced code, code/log/file prefixes or text over 2,000 characters; its character count is approximate.</p><p>Task groups reuse stored intent clusters, falling back to stored topics. No model calls or new clustering runs.</p></div><div><h3>Outcomes are proxies</h3><p>Correction follow-ups reuse stored correction counts, falling back to the existing text detector. Resolution requires a user acknowledgement such as “that works.” Requests before that acknowledgement are counted; chats without one are excluded from that outcome. “Abandoned” means no acknowledgement, not demonstrated failure.</p><p>{{data.unknown_models}} unknown model IDs excluded from all contrasts · {{data.unknown_tasks}} unknown tasks · {{data.unknown_dates}} unknown dates.</p></div><div><h3>Overlap comes first</h3><p>Adjusted differences average within-stratum differences, weighted by pooled stratum size. Each arm needs n≥3 and known confounders; grey rows are excluded. Naive estimates use all observed outcomes with known models, so their population may differ from the matched subset.</p><p>95% percentile intervals: 400 bootstrap resamples within each arm/stratum, seed 1729, fixed stratum weights. Repeated chats may be dependent. Hidden difficulty, changing preferences and selection into acknowledgement remain unadjusted. A narrow interval is not proof.</p></div></div></section>
+</main></body></html>
