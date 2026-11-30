@@ -1,14 +1,42 @@
-<section id="personal-bench" class="bench-panel" aria-labelledby="bench-title">
-<div class="section-heading"><div><p class="eyebrow">From your own work</p><h2 id="bench-title">Personal bench</h2><p>So you can finally answer: did the model get better, or did you?</p></div><span class="mono">{{bench_tasks|length|quantity("candidate")}}</span></div>
-{% if bench_tasks %}<div class="bench-grid">{% for b in bench_tasks %}
-<article class="bench-card">
-<div class="bench-meta"><span class="bench-status {{b.availability}}">{{'Runnable' if b.availability=='runnable' else 'Review-only'}}</span><span class="mono">{{b.difficulty|capitalize}}</span></div>
-<h3>{{b.title}}</h3><p class="bench-reason">{{b.reason}}</p>
-<p class="bench-baseline">Baseline model <strong>{{b.models|join(', ') or 'Not recorded'}}</strong></p>
-<div class="bench-sources"><span>DERIVED_FROM</span>{% for s in b.sessions %}<a href="{{url_for('conversation',cid=s.id)}}">{{s.title}} ↗</a>{% endfor %}</div>
-<details class="bench-export"><summary>Export command</summary><pre><code>pa bench export {{b.id}} --store {{bench_store}} --out ~/pa-private/bench</code></pre></details>
-</article>{% endfor %}</div>
-<p class="bench-note">Review the verifier before comparing models. {% if synthetic %}Authored synthetic sessions and model labels; no model performance is measured.{% endif %}</p>
-{% else %}<p class="empty">Turn a difficult local agent session into a reproducible task.</p><pre><code>pa bench mine --store {{bench_store}} --dry-run</code></pre>{% endif %}
-<p class="bench-checkpoint"><strong>Make the next session reproducible.</strong> Save a clean Git checkpoint before the first edit, and record <code>git rev-parse HEAD</code> in the agent transcript. After tests pass, commit the fix and record HEAD again.</p>
-</section>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Personal bench · Prompt Archaeology</title>
+  <link rel="stylesheet" href="{{url_for('static',filename='style.css')}}">
+</head>
+<body>
+{% set active_nav = 'bench' %}{% set header_status = 'Local graph · Read only' %}{% include '_header.html' %}
+<main class="bench-shell">
+  <section id="personal-bench" class="bench-panel bench-page" aria-labelledby="bench-title">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">From your own work / Personal bench</p>
+        <h1 id="bench-title">Personal bench</h1>
+        <p class="lead">Turn difficult sessions into reproducible benchmarks — so you can finally answer: did the model get better, or did you?</p>
+      </div>
+      <span class="mono">{{bench_tasks|length|quantity("candidate")}}{% if bench_tasks %} · {{runnable_count}} runnable{% if review_only_count %} · {{review_only_count}} review-only{% endif %}{% endif %}</span>
+    </div>
+    {% if bench_tasks %}
+    <div class="bench-grid">{% for b in bench_tasks %}
+      <article class="bench-card">
+        <div class="bench-meta"><span class="bench-status {{b.availability}}">{{'Runnable' if b.availability=='runnable' else 'Review-only'}}</span><span class="mono">{{b.difficulty|capitalize}}</span></div>
+        <h2>{{b.title}}</h2>
+        <p class="bench-reason">{{b.reason}}</p>
+        <p class="bench-baseline">Baseline model <strong>{{b.models|join(', ') or 'Not recorded'}}</strong></p>
+        <div class="bench-sources"><span>DERIVED_FROM</span>{% for s in b.sessions %}<a href="{{url_for('conversation',cid=s.id,ref='bench')}}">{{s.title}} ↗</a>{% endfor %}</div>
+        {% if has_lineage %}<a class="bench-lineage-link" href="{{url_for('lineage')}}">Trace provenance in Lineage →</a>{% endif %}
+        <details class="bench-export"><summary>Export command</summary><pre><code>pa bench export {{b.id}} --store {{bench_store}} --out ~/pa-private/bench</code></pre></details>
+      </article>{% endfor %}</div>
+    <p class="bench-note">Review the verifier before comparing models. {% if synthetic %}Authored synthetic sessions and model labels; no model performance is measured.{% endif %}</p>
+    {% else %}
+    <p class="empty">Turn a difficult local agent session into a reproducible task.</p>
+    <pre><code>pa bench mine --store {{bench_store}} --dry-run</code></pre>
+    {% endif %}
+    <p class="bench-checkpoint"><strong>Make the next session reproducible.</strong> Save a clean Git checkpoint before the first edit, and record <code>git rev-parse HEAD</code> in the agent transcript. After tests pass, commit the fix and record HEAD again.</p>
+  </section>
+  <footer>Prompt Archaeology <span>Difficult sessions → reproducible benchmarks · local store</span></footer>
+</main>
+</body>
+</html>

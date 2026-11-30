@@ -84,7 +84,11 @@ def test_topic_graph_limits_membership_and_rejects_missing(tmp_path):
     response=client.get('/api/graph',query_string={'topic':topic})
     assert {r['id'] for r in response.json['rows'] if r['kind']=='conversation'}==expected
     assert client.get('/api/graph?topic=missing').status_code==404
-    assert b'data-investigate-topic' in client.get('/').data
+    wiki_html=client.get('/wiki?page=profile').data
+    assert b'data-investigate-topic' in wiki_html
+    assert f'topic={topic}'.encode() in wiki_html
+    assert client.get('/?topic='+topic).status_code==200
+    assert client.get('/?topic=missing').status_code==404
 
 
 def test_claude_cli_preview_filters_duplicates_and_updates(tmp_path,monkeypatch,capsys):

@@ -43,14 +43,16 @@ def test_demo_cards_and_session_links(tmp_path):
     build=runpy.run_path(str(ROOT/'demo/build_bench.py'))['build']
     store=tmp_path/'store';build(store)
     client=create_app(store).test_client()
-    html=client.get('/').data.decode()
+    assert b'/bench' in client.get('/').data
+    html=client.get('/bench').data.decode()
     assert html.count('class="bench-card"')==3
     for text in ('Recover checkout','quoted CSV','Review-only','Runnable','Baseline model','DERIVED_FROM','checkpoint','pa bench export'):
         assert text in html
     for sid in ('synthetic-checkout-a','synthetic-checkout-b','synthetic-csv'):
-        response=client.get('/conversation/'+sid)
+        response=client.get('/conversation/'+sid+'?ref=bench')
         assert response.status_code==200
         assert b'Untitled conversation' not in response.data
+        assert b'Personal bench' in response.data
 
 
 def test_committed_bench_is_portable():

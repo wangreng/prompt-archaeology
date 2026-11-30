@@ -21,16 +21,32 @@
   padding: 6px var(--sp-2);
   font-size: var(--text-sm);
 }
-.wiki-back {
-  display: block;
+.wiki-workspace aside .taskrow-empty { color: var(--muted); }
+.wiki-sidebar-foot {
   margin-top: auto;
   padding: var(--sp-4) var(--sp-2) 0;
   border-top: var(--border);
+  display: grid;
+  gap: var(--sp-2);
+}
+.wiki-cross-link,
+.wiki-back {
+  display: block;
   font-size: var(--text-xs);
   color: var(--accent);
   white-space: nowrap;
 }
+.wiki-cross-link:hover,
 .wiki-back:hover { text-decoration: underline; text-underline-offset: 2px; }
+.wiki-workspace .profile-section {
+  border-top: 0;
+  padding-top: 0;
+  margin: var(--sp-2) 0 var(--sp-6);
+}
+.wiki-compiled-head {
+  border-top: var(--border);
+  padding-top: var(--sp-5);
+}
 
 .wiki-search {
   display: flex;
@@ -68,8 +84,15 @@
   text-decoration: line-through;
   color: var(--muted);
 }
+.wiki-obs-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
 .wiki-source {
-  display: block;
+  display: inline;
   font-size: var(--text-2xs);
   font-family: var(--font-mono);
   color: var(--muted);
@@ -175,5 +198,5 @@
   .wiki-history .wiki-observation { display: inline; }
 }
 
-.wiki-trace {font-size:11px;color:var(--muted);white-space:nowrap;margin-left:8px;text-decoration:none}
+.wiki-trace {font-size:11px;color:var(--muted);white-space:nowrap;text-decoration:none}
 .wiki-trace:hover {color:var(--accent);text-decoration:underline}

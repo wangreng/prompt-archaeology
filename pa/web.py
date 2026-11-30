@@ -1,10 +1,42 @@
+import re
 from pathlib import Path
 from importlib.resources import files
-from flask import Flask, abort, jsonify, render_template, request
+from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 from .store import Store
 from .query import NAMES, query_text, run_query
 from .profile import profile_view
 from .wiki import compiled_profile, read_wiki, conflict_component
+
+_ACRONYMS = {'api': 'API', 'sql': 'SQL', 'csv': 'CSV', 'json': 'JSON', 'http': 'HTTP', 'mcp': 'MCP', 'ui': 'UI', 'ia': 'IA'}
+
+
+def _display_title(value):
+    if not value:
+        return ''
+    text = str(value).strip()
+    if not text:
+        return ''
+    words = text.split()
+    out = []
+    for i, word in enumerate(words):
+        bare = re.sub(r'^[^A-Za-z0-9]+|[^A-Za-z0-9]+$', '', word).lower()
+        if bare in _ACRONYMS:
+            out.append(re.sub(re.escape(bare), _ACRONYMS[bare], word, flags=re.I))
+        elif i == 0 and word.islower():
+            out.append(word[:1].upper() + word[1:])
+        else:
+            out.append(word)
+    return ' '.join(out)
+
+
+def _page_fact_counts(db):
+    rows = db.execute('MATCH(p:WikiPage)-[:HAS_FACT]->(f:Fact) RETURN p.slug AS slug, count(f) AS n')
+    return {r['slug']: r['n'] for r in rows}
+
+
+def _is_synthetic_store(db):
+    rows = db.execute('MATCH(c:Conversation) RETURN DISTINCT c.label_source AS src LIMIT 5')
+    return bool(rows and all(r['src'] == 'authored synthetic fixture' for r in rows))
 
 
 def create_app(store):
@@ -23,6 +55,10 @@ def create_app(store):
         unit, divisor=('hour',60) if minutes < 1440 else ('day',1440)
         return quantity(int(minutes/divisor+0.5),unit)
 
+    @app.template_filter('display_title')
+    def display_title(value):
+        return _display_title(value)
+
     app.config['TRUSTED_HOSTS']=['localhost','127.0.0.1','[::1]']
     store=Path(store).expanduser().resolve()
     from .connectors.browser_extension import register
@@ -39,10 +75,15 @@ def create_app(store):
 
     @app.get('/')
     def index():
+        topic_id=request.args.get('topic','').strip()
         with Store(store,read_only=True) as db:
             from .bench import cards
             bench_tasks=cards(db)
-            profile=profile_view(compiled_profile(db))
+            selected_topic=None
+            if topic_id:
+                rows=db.execute('MATCH(t:Topic {id:$id}) RETURN t.id AS id,t.label AS label',{'id':topic_id})
+                if not rows: abort(404)
+                selected_topic=rows[0]
             tasks=db.execute('MATCH(c:Conversation)-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.label AS label,count(c) AS count,min(c.created_at) AS first,max(c.created_at) AS last ORDER BY count DESC,label')
             retries=run_query(db,'retries')
             revisits=run_query(db,'revisits')
@@ -69,10 +110,26 @@ def create_app(store):
             stale=db.execute('MATCH()-[r:EVOLVED_FROM]->() RETURN count(r) AS n')[0]['n']
         return render_template('index.html',tasks=tasks,task=task,recurring=recurring,unmatched=unmatched,
             conversations=conversations,by_id=by_id,primary=primary,secondary=secondary,retries=selected_retries,
-            bench_store=__import__("shlex").quote(str(store)),bench_tasks=bench_tasks,profile=profile,counts=counts,stale=stale,total=total,
+            selected_topic=selected_topic,bench_count=len(bench_tasks),counts=counts,stale=stale,total=total,
             start_retry=retries[0] if retries else None,start_revisit=revisits[0] if revisits else None,
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
             queries={name:query_text(name) for name in NAMES})
+
+    @app.get('/profile')
+    def profile_redirect():
+        return redirect(url_for('wiki',page='profile'),code=302)
+
+    @app.get('/bench')
+    def bench():
+        with Store(store,read_only=True) as db:
+            from .bench import cards
+            bench_tasks=cards(db)
+            synthetic=_is_synthetic_store(db) or any(b.get('repo','').startswith('synthetic:') for b in bench_tasks)
+            has_lineage=bool(db.execute('MATCH(f:Fact) RETURN f.id AS id LIMIT 1'))
+        runnable=sum(1 for b in bench_tasks if b['availability']=='runnable')
+        review_only=len(bench_tasks)-runnable
+        return render_template('bench.html',bench_tasks=bench_tasks,bench_store=__import__("shlex").quote(str(store)),
+            runnable_count=runnable,review_only_count=review_only,synthetic=synthetic,has_lineage=has_lineage)
 
     @app.get('/api/wiki')
     @app.get('/wiki')
@@ -81,8 +138,11 @@ def create_app(store):
         if len(q)>500:abort(400)
         with Store(store,read_only=True) as db:
             data=read_wiki(db,page,q)
-        if data['pages'] and page not in {p['slug'] for p in data['pages']}:abort(404)
-        if request.path.startswith('/api/'):return jsonify(data)
+            if data['pages'] and page not in {p['slug'] for p in data['pages']}:abort(404)
+            if request.path.startswith('/api/'):return jsonify(data)
+            profile=profile_view(compiled_profile(db)) if page=='profile' and not q else None
+            page_counts=_page_fact_counts(db)
+            synthetic=_is_synthetic_store(db)
         # Pair conflicting facts visually; each observation is rendered once.
         groups=[];used=set()
         for fact in data['facts']:
@@ -92,26 +152,38 @@ def create_app(store):
                 ids=conflict_component(ids,data['links'])
             group=[f for f in data['facts'] if f['id'] in ids and f['id'] not in used]
             used.update(f['id'] for f in group);groups.append(group)
-        return render_template('wiki.html',wiki=data,groups=groups,selected=page,q=q)
+        return render_template('wiki.html',wiki=data,groups=groups,selected=page,q=q,
+            profile=profile,page_counts=page_counts,synthetic=synthetic)
 
     @app.get('/conversation/<path:cid>')
     def conversation(cid):
         matched=request.args.get('turn')
         fact=request.args.get('fact')
+        ref=request.args.get('ref','')
         if fact:
             import json
             with Store(store,read_only=True) as db:
                 saved=db.execute('MATCH(:Fact {id:$fact})-[:EVIDENCE_VERSION]->(e:WikiEvidence {cid:$cid}) RETURN e.payload AS payload',{'fact':fact,'cid':cid})
             if not saved:abort(404)
             evidence=json.loads(saved[0]['payload'])
-            return render_template('conversation.html',conversation=evidence['conversation'],turns=evidence['turns'],matched=None,tasks=[],snapshot=True)
+            return render_template('conversation.html',conversation=evidence['conversation'],turns=evidence['turns'],
+                matched=None,tasks=[],snapshot=True,back_url=url_for('wiki'),back_label='← Self-wiki',active_nav='wiki')
+        if ref=='bench':
+            back_url,back_label,active_nav=url_for('bench'),'← Personal bench','bench'
+        elif ref=='wiki':
+            back_url,back_label,active_nav=url_for('wiki'),'← Self-wiki','wiki'
+        elif matched:
+            back_url,back_label,active_nav='/#archive-search','← Search archive','fieldbook'
+        else:
+            back_url,back_label,active_nav='/','← Fieldbook','fieldbook'
         with Store(store,read_only=True) as db:
             rows=db.execute('MATCH(c {id:$id}) WHERE c:Conversation OR c:Session RETURN coalesce(c.title,c.prompt) AS title,c.created_at AS created_at',{'id':cid})
             if not rows: abort(404)
             turns=db.execute('MATCH(c {id:$id})-[:CONTAINS]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN t.id AS id,t.text AS text,t.position AS position ORDER BY position,t.id',{'id':cid})
             if matched and not any(t['id']==matched for t in turns): abort(404)
             tasks=db.execute('MATCH(c {id:$id})-[:ABOUT]->(t:TaskIntent) RETURN DISTINCT t.id AS id,t.label AS label',{'id':cid})
-        return render_template('conversation.html',conversation=rows[0],turns=turns,matched=matched,tasks=tasks)
+        return render_template('conversation.html',conversation=rows[0],turns=turns,matched=matched,tasks=tasks,
+            back_url=back_url,back_label=back_label,active_nav=active_nav)
 
     @app.get('/api/graph')
     def graph():

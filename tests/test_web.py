@@ -80,3 +80,32 @@ def test_legacy_migration_is_local_and_announced(tmp_path,monkeypatch):
     monkeypatch.setattr('sys.argv',['pa','refresh','--store',str(store)]);main()
     assert b'pa refresh' not in client.get('/').data
     assert len(client.get('/api/query/revisits').json['rows'])==1
+
+
+def test_ia_routes_navigation_redirects_and_crosslinks(tmp_path):
+    from pathlib import Path
+    client=create_app(Path(__file__).resolve().parents[1]/'demo/store').test_client()
+    home=client.get('/').text
+    assert '/#your-profile' not in home and '/#personal-bench' not in home
+    for href in ('href="/"', 'href="/wiki"', 'href="/ontology"', 'href="/lineage"', 'href="/bench"'):
+        assert href in home
+    # /profile redirects cleanly to the unified Profile overview inside Wiki.
+    redir=client.get('/profile')
+    assert redir.status_code==302 and redir.headers['Location'].endswith('/wiki?page=profile')
+    # Wiki default page unifies visual profile charts + compiled period observations.
+    wiki=client.get('/wiki').text
+    assert 'id="your-profile"' in wiki and 'Compiled period observations' in wiki
+    assert wiki.index('Overview') < wiki.index('City itinerary')
+    # Bench is a dedicated first-class page with active nav and lineage cross-link.
+    bench=client.get('/bench').text
+    assert 'aria-current="page">Bench</a>' in bench
+    assert 'Trace provenance in Lineage' in bench
+    # Ontology and Lineage cross-link each other; Fact entities expose lineage_url.
+    assert '/lineage?dataset=store' in client.get('/ontology').text
+    assert '/ontology?dataset=store' in client.get('/lineage').text
+    facts=client.get('/api/ontology?level=search&q=checkout').json['nodes']
+    assert any(n.get('kind')=='Fact' and n.get('lineage_url','').startswith('/lineage?fact=') for n in facts)
+    # Conversation reader adapts its back link to caller context.
+    assert '← Personal bench' in client.get('/conversation/synthetic-checkout-a?ref=bench').text
+    assert '← Self-wiki' in client.get('/conversation/synthetic-checkout-a?ref=wiki').text
+    assert '← Fieldbook' in client.get('/conversation/synthetic-checkout-a').text

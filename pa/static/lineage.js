@@ -78,7 +78,11 @@ if (typeof document!=='undefined') (async function () {
       if(!id) {detail.textContent='Select a node to highlight its upstream and downstream path. Conflicts remain annotations.';return;}
       const n=byId.get(id),strong=document.createElement('strong');strong.textContent=n.label;detail.append(strong);
       const p=document.createElement('p');p.textContent=n.kind+' · '+path.size+' nodes on this visible path'+(n.derived?' · Derived projection':'')+(n.retained?' · Retained evidence':'');detail.append(p);
-      if(n.stage===0) {const a=document.createElement('a');a.href='/ontology/conversation/'+encodeURIComponent(n.source_id)+'?dataset='+encodeURIComponent(shell.dataset.dataset)+(n.version_fact?'&fact='+encodeURIComponent(n.version_fact):'');a.textContent='Read source conversation →';detail.append(a);}
+      const links=document.createElement('div');links.className='lineage-detail-links';
+      if(n.stage===0) {const a=document.createElement('a');a.href='/ontology/conversation/'+encodeURIComponent(n.source_id)+'?dataset='+encodeURIComponent(shell.dataset.dataset)+(n.version_fact?'&fact='+encodeURIComponent(n.version_fact):'')+'&ref=lineage';a.textContent='Read source conversation →';links.append(a);}
+      if(n.stage===2 && n.page) {const a=document.createElement('a');a.href=(shell.dataset.dataset==='demo'?'/ontology/wiki?dataset=demo&page=':'/wiki?page=')+encodeURIComponent(n.page)+'#fact-'+encodeURIComponent(n.source_id);a.textContent='Open in self-wiki →';links.append(a);}
+      if(n.stage===3) {const a=document.createElement('a');a.href='/bench';a.textContent='Open personal bench →';links.append(a);}
+      if(links.childElementCount) detail.append(links);
     }
     function render() {
       const ids=new Set(focus.value?[focus.value]:[]);

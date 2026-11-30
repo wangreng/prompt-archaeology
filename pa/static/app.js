@@ -1,3 +1,7 @@
+if (location.pathname === '/') {
+  if (location.hash === '#personal-bench') location.replace('/bench');
+  else if (location.hash === '#your-profile') location.replace('/wiki?page=profile');
+}
 function countLabel(value, unit, signed=false) {
   if(value==null || !Number.isFinite(Number(value)))return 'Unavailable';
   const n=Number(value);return `${signed&&n>=0?'+':''}${n} ${unit}${Math.abs(n)===1?'':'s'}`;
@@ -217,7 +221,8 @@ if (graphPanel) {
   end.addEventListener('input',()=>{if(+end.value<+start.value)start.value=end.value;render();});
   document.querySelector('#graph-reset').addEventListener('click',()=>{start.value=0;end.value=end.max;render();});
   scope.addEventListener('change',load);
-  for(const button of document.querySelectorAll('[data-investigate-topic]'))button.addEventListener('click',async()=>{
+  for(const button of document.querySelectorAll('[data-investigate-topic]'))button.addEventListener('click',async event=>{
+    event.preventDefault();
     graphPanel.dataset.topic=button.dataset.investigateTopic;
     let option=scope.querySelector('[value="topic"]');
     if(!option){option=document.createElement('option');option.value='topic';scope.append(option);}
@@ -225,6 +230,12 @@ if (graphPanel) {
     await load();
     graphPanel.scrollIntoView({behavior:'smooth',block:'start'});
   });
-  if(!graphPanel.dataset.task){scope.value='all';scope.querySelector('[value="task"]').disabled=true;}
+  if(graphPanel.dataset.topic){
+    let option=scope.querySelector('[value="topic"]');
+    if(!option){option=document.createElement('option');option.value='topic';scope.append(option);}
+    option.textContent=`Topic: ${graphPanel.dataset.topicLabel||graphPanel.dataset.topic}`;
+    scope.value='topic';
+    if(!graphPanel.dataset.task)scope.querySelector('[value="task"]').disabled=true;
+  }else if(!graphPanel.dataset.task){scope.value='all';scope.querySelector('[value="task"]').disabled=true;}
   load();
 }

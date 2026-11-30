@@ -123,10 +123,11 @@ def test_page_card_links_to_session(case):
     store,_=case
     mine(store,sources=[])
     client=create_app(store).test_client()
-    response=client.get('/')
+    assert b'/bench' in client.get('/').data
+    response=client.get('/bench')
     assert response.status_code==200
     assert b'Personal bench' in response.data and b'/conversation/s' in response.data
-    assert client.get('/conversation/s').status_code==200
+    assert client.get('/conversation/s?ref=bench').status_code==200
 
 
 def test_empty_clean_prompt_is_skipped(case):
