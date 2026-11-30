@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Personal bench · Prompt Archaeology</title>
   <link rel="stylesheet" href="{{url_for('static',filename='style.css')}}">
+<link rel="stylesheet" href="{{url_for('static',filename='why.css')}}">
+<script defer src="{{url_for('static',filename='why.js')}}"></script>
 </head>
 <body>
 {% set active_nav = 'bench' %}{% set header_status = 'Local graph · Read only' %}{% include '_header.html' %}
@@ -36,6 +38,7 @@
     {% endif %}
     <p class="bench-checkpoint"><strong>Make the next session reproducible.</strong> Save a clean Git checkpoint before the first edit, and record <code>git rev-parse HEAD</code> in the agent transcript. After tests pass, commit the fix and record HEAD again.</p>
   </section>
+  {% include '_causal.html' %}
   <footer>Prompt Archaeology <span>Difficult sessions → reproducible benchmarks · local store</span></footer>
 </main>
 </body>

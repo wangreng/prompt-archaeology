@@ -129,10 +129,8 @@ def create_app(store):
         runnable=sum(1 for b in bench_tasks if b['availability']=='runnable')
         review_only=len(bench_tasks)-runnable
         return render_template('bench.html',bench_tasks=bench_tasks,bench_store=__import__("shlex").quote(str(store)),
-            runnable_count=runnable,review_only_count=review_only,synthetic=synthetic,has_lineage=has_lineage)
-    @app.get('/why')
-    @app.get('/api/why')
-    def why():
+            runnable_count=runnable,review_only_count=review_only,synthetic=synthetic,has_lineage=has_lineage,data=causal_data())
+    def causal_data():
         from .causal import analyze, read_features
         time = request.args.get('time', 'quarter')
         if time not in ('quarter', 'none'):
@@ -144,9 +142,15 @@ def create_app(store):
                            time == 'quarter', request.args.get('older'), request.args.get('newer'))
         except ValueError:
             abort(400)
-        if request.path.startswith('/api/'):
-            return jsonify(data)
-        return render_template('why.html', data=data, active_nav='why')
+        return data
+
+    @app.get('/api/why')
+    def why_data():
+        return jsonify(causal_data())
+
+    @app.get('/why')
+    def why_redirect():
+        return redirect(url_for('bench', **{k: request.args[k] for k in ('outcome', 'time', 'older', 'newer') if k in request.args}) + '#model-or-you')
 
     @app.get('/api/wiki')
     @app.get('/wiki')

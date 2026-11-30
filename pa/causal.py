@@ -11,7 +11,7 @@ TRAITS = ('constraints', 'examples', 'context')
 OUTCOMES = {'correction_loops': 'Correction follow-ups',
             'turns_to_success': 'Requests before resolution acknowledgement',
             'abandoned': 'No resolution acknowledgement (proxy)'}
-ACK = re.compile(r'^(?:(?:great|perfect|thanks|thank you)[,! .]+)?(?:that works|it works|works now|that fixed it|this works|solved|fixed|all tests pass|tests pass)\b', re.I)
+ACK = re.compile(r'^(?:(?:great|perfect|thanks|thank you)[,! .]+)?(?:that works|it works|works now|that fixed it|this works|solved|fixed|all tests pass|tests pass)(?:[!., ]*(?:thanks|thank you)[!. ]*|[!. ]*)$', re.I)
 NEGATIVE = re.compile(r'\b(but|not|no|fails?|wrong|still|however)\b|\?', re.I)
 
 
@@ -41,12 +41,13 @@ def extract_features(conversation, turns, task):
     if corrections is None and turns:
         corrections = sum(bool(t.get('followup_kind') == 'correction' or t.get('is_correction')
                                or CORRECTION.search((t.get('text') or '').strip())) for t in turns[1:])
+    has_prompt = bool(prompt.strip())
     return {'id': conversation.get('id'), 'model': str(conversation.get('model') or 'unknown'),
             'month': month, 'quarter': quarter, 'date': dated, 'task': task or 'unknown',
-            'prompt_chars': len(prompt), 'length_bucket': 'short' if len(prompt) < 180 else 'medium' if len(prompt) <= 2000 else 'long',
-            'constraints': constraints, 'examples': examples, 'context': context_chars > 0,
-            'context_chars': context_chars, 'context_bucket': 'none' if not context_chars else 'short' if context_chars <= 2000 else 'long',
-            'correction_loops': corrections, 'turns_to_success': success, 'abandoned': int(success is None)}
+            'prompt_chars': len(prompt) if has_prompt else None, 'length_bucket': 'unknown' if not has_prompt else 'short' if len(prompt) < 180 else 'medium' if len(prompt) <= 2000 else 'long',
+            'constraints': constraints if has_prompt else None, 'examples': examples if has_prompt else None, 'context': context_chars > 0 if has_prompt else None,
+            'context_chars': context_chars if has_prompt else None, 'context_bucket': 'unknown' if not has_prompt else 'none' if not context_chars else 'short' if context_chars <= 2000 else 'long',
+            'correction_loops': corrections, 'turns_to_success': success, 'abandoned': int(success is None) if turns else None}
 
 
 def read_features(db):
@@ -122,8 +123,9 @@ def analyze(rows, outcome='correction_loops', time=True, older=None, newer=None)
     known = sorted({r['model'] for r in rows if r['model'] != 'unknown'})
     first = {m: min(r['date'] for r in rows if r['model'] == m) for m in known}
     models = sorted(known, key=lambda m: (first[m], m))
-    older = older or (models[0] if models else None)
-    newer = newer or (models[-1] if len(models) > 1 else None)
+    dated_models = [m for m in models if first[m] != 'unknown']
+    older = older or (dated_models[0] if dated_models else None)
+    newer = newer or (dated_models[-1] if len(dated_models) > 1 else None)
     if (older and older not in models) or (newer and newer not in models) or (newer and older == newer):
         raise ValueError('Choose two distinct recorded models')
     common = ['task'] + (['quarter'] if time else [])
@@ -144,5 +146,5 @@ def analyze(rows, outcome='correction_loops', time=True, older=None, newer=None)
             'unknown_tasks': sum(r['task'] == 'unknown' for r in rows),
             'unknown_dates': sum(r['date'] == 'unknown' for r in rows),
             'acknowledged': sum(r['turns_to_success'] is not None for r in rows),
-            'models': models, 'first_observed': first, 'older': older, 'newer': newer,
+            'models': models, 'older': older, 'newer': newer,
             'outcome': outcome, 'outcomes': OUTCOMES, 'time': time, 'comparisons': comparisons}

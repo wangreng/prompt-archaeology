@@ -26,7 +26,7 @@ def test_unknown_and_no_resolution_are_not_success():
     assert row['model'] == row['quarter'] == 'unknown'
     assert row['task'] == 'unknown'
     assert row['turns_to_success'] is None
-    assert row['abandoned'] == 1
+    assert row['abandoned'] is None
     assert row['correction_loops'] is None
     assert not row['context'] and not row['constraints']
     for text in ['Thanks, but it still fails', 'That works? No, it fails.', 'Not fixed yet']:
@@ -74,12 +74,13 @@ def test_store_read_and_empty_route(tmp_path):
         db.execute('MATCH(c:Conversation) CREATE(c)-[:ABOUT]->(:TaskIntent {id:"t",label:"Task"})')
         assert len(read_features(db)) == 1
     client = create_app(path).test_client()
-    response = client.get('/why')
+    response = client.get('/bench')
     assert response.status_code == 200
     assert b'Observational, not proof. Small sample.' in response.data
     assert client.get('/api/why').json['total'] == 1
-    assert client.get('/why?outcome=not-a-metric').status_code == 400
-    assert client.get('/why?time=bad').status_code == 400
+    assert client.get('/why?time=none').location == '/bench?time=none#model-or-you'
+    assert client.get('/bench?outcome=not-a-metric').status_code == 400
+    assert client.get('/bench?time=bad').status_code == 400
 
 
 def test_analysis_does_not_treat_unknown_models_as_a_comparison():
@@ -87,3 +88,34 @@ def test_analysis_does_not_treat_unknown_models_as_a_comparison():
     result = analyze(rows)
     assert result['models'] == []
     assert result['comparisons'][0]['estimate']['adjusted']['n'] == 0
+
+
+def test_missing_prompt_is_not_evidence_of_absent_traits():
+    row = extract_features({'id': 'missing'}, [], 't')
+    assert row['constraints'] is None
+    assert row['examples'] is None
+    assert row['context'] is None
+    assert row['length_bucket'] == 'unknown'
+    assert row['abandoned'] is None
+
+
+def test_undated_models_do_not_default_to_newer():
+    rows = [extract_features({'model': m, 'created_at': d, 'prompt': 'Hi'}, [], 't')
+            for m, d in [('early', '2024-01-01'), ('late', '2025-01-01'), ('undated', None)]]
+    result = analyze(rows)
+    assert (result['older'], result['newer']) == ('early', 'late')
+    assert 'undated' in result['models']
+
+
+def test_qualified_acknowledgements_are_not_resolution():
+    for text in ['Fixed width output please', 'That works only for the first case']:
+        row = extract_features({}, [{'text': 'Fix this'}, {'text': text}], 't')
+        assert row['turns_to_success'] is None
+
+
+def test_legacy_redirect_ignores_unknown_query_keys(tmp_path):
+    with Store(tmp_path/'store'):
+        pass
+    response = create_app(tmp_path/'store').test_client().get('/why?endpoint=x&time=none')
+    assert response.status_code == 302
+    assert response.location == '/bench?time=none#model-or-you'
