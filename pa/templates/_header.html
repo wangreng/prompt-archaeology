@@ -7,6 +7,7 @@
       <a href="/#personal-bench">Bench</a>
       <a href="{{ url_for(wiki_endpoint|default('wiki'), dataset=wiki_dataset|default(none)) }}" {% if active_nav == 'wiki' %}aria-current="page"{% endif %}>Wiki</a>
       <a href="/ontology{% if wiki_dataset is defined and wiki_dataset %}?dataset={{ wiki_dataset }}{% endif %}" {% if active_nav == 'ontology' %}aria-current="page"{% endif %}>Ontology</a>
+      <a href="/lineage{% if wiki_dataset is defined and wiki_dataset %}?dataset={{ wiki_dataset }}{% endif %}" {% if active_nav == 'lineage' %}aria-current="page"{% endif %}>Lineage</a>
     </nav>
   </div>
   <span class="local">{{ header_status|default('Local graph · Relate') }}</span>

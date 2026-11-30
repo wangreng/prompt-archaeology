@@ -19,6 +19,19 @@ def register(app,store):
         if not (path/'manifest.json').exists():abort(404)
         return name,path
 
+    @app.get('/lineage')
+    def lineage():
+        name,_=selected()
+        return render_template('lineage.html',dataset=name)
+
+    @app.get('/api/lineage')
+    def lineage_api():
+        from .lineage import build_lineage
+        name,path=selected()
+        with Store(path,read_only=True) as db:
+            data=build_lineage(db)
+        return jsonify(dict(data,dataset=name))
+
     @app.get('/ontology')
     @app.get('/ontology/graph')
     def ontology():

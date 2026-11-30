@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data lineage · Prompt Archaeology</title>
+  <link rel="stylesheet" href="{{url_for('static',filename='style.css')}}">
+  <link rel="stylesheet" href="{{url_for('static',filename='lineage.css')}}">
+  <script defer src="{{url_for('static',filename='lineage.js')}}"></script>
+</head>
+<body>
+{% set active_nav = 'lineage' %}{% set header_status = 'Local graph · Read only' %}
+{% if dataset == 'demo' %}{% set wiki_endpoint = 'ontology_wiki' %}{% set wiki_dataset = 'demo' %}{% endif %}
+{% include '_header.html' %}
+<main class="lineage-shell" data-dataset="{{dataset}}">
+  <p class="eyebrow">Evidence fieldbook / lineage prototype</p>
+  <h1>Where a fact comes from</h1>
+  <p class="lead">Follow a conversation into an observation, a wiki fact, and a reusable bench task.</p>
+  <div class="lineage-controls">
+    <label>Dataset <select id="lineage-dataset"><option value="store" {{'selected' if dataset=='store' else ''}}>Current store</option><option value="demo" {{'selected' if dataset=='demo' else ''}}>Demo · synthetic</option></select></label>
+    <label class="lineage-focus">Trace a fact <select id="lineage-focus"><option>Loading facts…</option></select></label>
+    <button id="lineage-reset" type="button">Clear highlight</button>
+  </div>
+  <div class="lineage-legend"><span>― Evidence flow</span><span class="lineage-derived">┄ Derived association</span><span class="lineage-history">┄ Superseded by</span><span class="lineage-conflict">┈ Conflicts with</span></div>
+  <p id="lineage-status" role="status">Loading provenance…</p>
+  <div class="lineage-scroll" tabindex="0" aria-label="Scrollable provenance graph"><svg id="lineage-graph" role="group" aria-label="Interactive provenance graph"></svg></div>
+  <aside id="lineage-detail" aria-live="polite">Select a node to highlight its upstream and downstream path. Conflicts remain annotations.</aside>
+  <details class="lineage-notes"><summary>How this view is derived</summary><ul id="lineage-notes"></ul></details>
+</main>
+</body>
+</html>
