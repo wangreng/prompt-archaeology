@@ -116,3 +116,95 @@ def test_platform_scoped_aggregate_waits_for_population(tmp_path, retained):
     graphs=[json.loads(p.read_text()) for p in sorted(out.glob('*/graph.json'))]
     assert not any(n['id']=='fact:share' for n in graphs[0]['nodes'])
     assert any(n['id']=='fact:share' for n in graphs[-1]['nodes'])
+
+
+def exporter():
+    return runpy.run_path(str(Path(__file__).resolve().parents[1]/'scripts/export_glassbrain.py'))['export']
+
+
+@pytest.mark.parametrize('force', [False, True])
+def test_export_refuses_unowned_nonempty_directory(tmp_path, force):
+    path=tmp_path/'store';seed(path)
+    out=tmp_path/'project';out.mkdir()
+    (out/'README.md').write_text('Keep my project')
+    with pytest.raises(ValueError, match='non-empty'):
+        exporter()(path,out,**({'force':True} if force else {}))
+    assert {p.name:p.read_text() for p in out.iterdir()}=={'README.md':'Keep my project'}
+
+
+def test_export_force_only_replaces_owned_files(tmp_path):
+    path=tmp_path/'store';seed(path)
+    out=tmp_path/'snapshots';exporter()(path,out)
+    (out/'notes.txt').write_text('Mine')
+    # A new snapshot filename may already belong to someone else.
+    collision=out/'03-2024-05';collision.mkdir()
+    (collision/'graph.json').write_text('Unrelated graph')
+    with Store(path) as db:
+        db.execute('CREATE(:Conversation {id:"later",created_at:"2024-05-01"})')
+    before={p.relative_to(out):p.read_bytes() for p in out.rglob('*') if p.is_file()}
+    with pytest.raises(ValueError,match='unowned'):
+        exporter()(path,out,force=True)
+    assert before=={p.relative_to(out):p.read_bytes() for p in out.rglob('*') if p.is_file()}
+    (collision/'graph.json').unlink();collision.rmdir()
+    exporter()(path,out,force=True)
+    assert (out/'notes.txt').read_text()=='Mine'
+
+
+def test_export_edited_owned_file_needs_force(tmp_path):
+    path=tmp_path/'store';seed(path)
+    out=tmp_path/'snapshots';exporter()(path,out)
+    (out/'README.md').write_text('My edited summary')
+    with pytest.raises(ValueError,match='modified'):
+        exporter()(path,out)
+    exporter()(path,out,force=True)
+    assert (out/'README.md').read_text().startswith('# Snapshot semantics')
+
+
+def test_export_uses_saved_calendar_and_fact_calendar(tmp_path):
+    path=tmp_path/'store'
+    with Store(path) as db:
+        db.execute('CREATE(:Profile {id:"local",payload:$p})',{'p':json.dumps({'timezone':'UTC'})})
+        db.execute('CREATE(a:Conversation {id:"positive",created_at:"2024-03-01T12:00:00Z"}) CREATE(:Conversation {id:"denominator",created_at:"2025-01-01T01:00:00Z"}) CREATE(f:Fact {id:"share",metric:"topic_share",timezone:"America/Los_Angeles",period_start:"2024-01-01",period_end:"2024-12-31"}) CREATE(f)-[:EVIDENCED_BY]->(a)')
+    out=tmp_path/'snapshots';exporter()(path,out)
+    graphs=[json.loads(p.read_text()) for p in sorted(out.glob('*/graph.json'))]
+    assert all('fact:share' not in {n['id'] for n in g['nodes']} for g in graphs[:-1])
+    assert 'fact:share' in {n['id'] for n in graphs[-1]['nodes']}
+    with Store(path) as db:
+        db.execute('MATCH(p:Profile) SET p.payload=$p',{'p':json.dumps({'timezone':'America/Los_Angeles'})})
+    assert exporter()(path,tmp_path/'local')['months'][-1]=='2024-12'
+
+
+def test_revised_chat_does_not_replace_retained_proof(tmp_path):
+    path=tmp_path/'store'
+    with Store(path) as db:
+        payload=json.dumps({'conversation':{'title':'Original','created_at':'2024-03-01'},'turns':[]})
+        db.execute('CREATE(c:Conversation {id:"same",created_at:"2024-03-01",updated_at:"2024-07-01",title:"Revised"}) CREATE(f:Fact {id:"old"}) CREATE(g:Fact {id:"fallback"}) CREATE(e:WikiEvidence {id:"original",cid:"same",payload:$p}) CREATE(f)-[:EVIDENCE_VERSION]->(e) CREATE(f)-[:EVIDENCED_BY]->(c) CREATE(g)-[:EVIDENCED_BY]->(c)',{'p':payload})
+    out=tmp_path/'snapshots';assert exporter()(path,out)['months']==['2024-03']
+    graph=json.loads(next(out.glob('*/graph.json')).read_text())
+    assert not any(e['source']=='fact:old' and e['target']=='source:same' and e['kind']=='EVIDENCED_BY' for e in graph['edges'])
+    assert any(e['source']=='fact:old' and e['target']=='evidence:original' for e in graph['edges'])
+    assert any(e['source']=='fact:fallback' and e['target']=='source:same' for e in graph['edges'])
+
+
+def test_force_removes_only_stale_owned_snapshots(tmp_path):
+    path=tmp_path/'store';seed(path)
+    out=tmp_path/'snapshots';exporter()(path,out)
+    stale=out/'02-2024-04';(stale/'notes.txt').write_text('Keep')
+    with Store(path) as db:
+        db.execute('MATCH(s:Session {id:"c2"}) SET s.created_at="2024-03-05"')
+    exporter()(path,out,force=True)
+    assert not (stale/'graph.json').exists()
+    assert (stale/'notes.txt').read_text()=='Keep'
+
+
+@pytest.mark.parametrize('target', ['README.md','01-2024-03'])
+def test_export_refuses_symlink_destinations(tmp_path,target):
+    path=tmp_path/'store';seed(path)
+    out=tmp_path/'snapshots';exporter()(path,out)
+    owned=out/target
+    external=tmp_path/'external'
+    owned.rename(external);owned.symlink_to(external,target_is_directory=external.is_dir())
+    before=(external/'graph.json').read_bytes() if external.is_dir() else external.read_bytes()
+    with pytest.raises(ValueError,match='symlink'):
+        exporter()(path,out,force=True)
+    assert before==((external/'graph.json').read_bytes() if external.is_dir() else external.read_bytes())

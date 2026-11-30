@@ -1,9 +1,8 @@
 """Deterministic, append-preserving self-wiki. No model, credentials or network."""
 from collections import Counter, defaultdict
-from datetime import datetime
 from hashlib import sha256
 import json
-from zoneinfo import ZoneInfo
+from .calendar import local_datetime, saved_timezone
 
 
 def _id(value):
@@ -13,8 +12,7 @@ def _id(value):
 def compile_wiki(db):
     from .profile import load_profile
     profile=load_profile(db)
-    timezone=profile['timezone'] if profile else 'UTC'
-    tz=ZoneInfo(timezone)
+    timezone=saved_timezone(db)
     chats=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.title AS title,c.created_at AS created_at,c.turns AS turns,c.corrections AS corrections,c.source AS source,c.platform AS platform,c.model AS model,c.patterns AS patterns ORDER BY id')
     snapshots={c['id']:{'conversation':dict(c),'turns':[]} for c in chats}
     for row in db.execute('MATCH(c:Conversation)-[:CONTAINS]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN c.id AS cid,t.id AS id,t.text AS text,t.position AS position ORDER BY cid,position,id'):
@@ -22,11 +20,8 @@ def compile_wiki(db):
     versions={cid:(_id(payload),json.dumps(payload,sort_keys=True,ensure_ascii=False)) for cid,payload in snapshots.items()}
     valid=[]
     for c in chats:
-        try:
-            date=datetime.fromisoformat((c['created_at'] or '').replace('Z','+00:00'))
-            if date.tzinfo is None:continue
-            c['date']=date.astimezone(tz)
-        except ValueError:continue
+        c['date']=local_datetime(c['created_at'],timezone)
+        if c['date'] is None:continue
         c['source']=c['source'] or c['platform'] or 'unknown source'
         valid.append(c)
     pages={'profile':'Profile','habits':'Habits','topics':'Topics','tools-models':'Tools & models','projects':'Projects'}
@@ -213,6 +208,12 @@ def read_wiki(db,page='profile',query=''):
     evidence=defaultdict(list)
     for r in db.execute('MATCH(f:Fact)-[:EVIDENCE_VERSION]->(e:WikiEvidence) WHERE f.id IN $ids RETURN f.id AS fid,e.cid AS id,e.title AS title,e.created_at AS date ORDER BY e.cid',{'ids':ids}):
         evidence[r['fid']].append({'id':r['id'],'title':r['title'],'date':r['date'],'fact':r['fid']})
+    # Older/authored facts can cite a live source without a saved version.
+    # Exact retained versions always win for the same fact/source pair.
+    versioned={(fid,c['id']) for fid,items in evidence.items() for c in items}
+    for r in db.execute('MATCH(f:Fact)-[:EVIDENCED_BY]->(c) WHERE f.id IN $ids AND (c:Conversation OR c:Session) RETURN DISTINCT f.id AS fid,c.id AS id,c.title AS title,c.created_at AS date ORDER BY fid,id',{'ids':ids}):
+        if (r['fid'],r['id']) not in versioned:
+            evidence[r['fid']].append({'id':r['id'],'title':r['title'],'date':r['date'],'fact':None,'live':True})
     links=db.execute('MATCH(a:Fact)-[r:SUPERSEDED_BY|CONTRADICTS]->(b:Fact) WHERE a.id IN $ids OR b.id IN $ids RETURN a.id AS a,b.id AS b,type(r) AS kind,r.reason AS reason,r.at AS at,a.value AS old,b.value AS new,a.period_start AS earlier,b.period_start AS later',{'ids':ids})
     for f in facts:
         f['evidence']=evidence[f['id']]
