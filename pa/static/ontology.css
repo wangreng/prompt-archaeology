@@ -61,6 +61,23 @@
   color: var(--muted);
 }
 
+.ontology-cross {
+  margin-top: var(--sp-5);
+  border-top: var(--border);
+  padding-top: var(--sp-4);
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.55;
+}
+.ontology-cross p { margin-top: var(--sp-1); }
+.ontology-cross a {
+  display: inline-block;
+  margin-top: var(--sp-2);
+  color: var(--accent);
+  font-weight: 500;
+}
+.ontology-cross a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
 .ontology-sidebar-foot {
   margin-top: auto;
   padding-top: var(--sp-4);
@@ -469,6 +486,7 @@
   .ontology-shell > .ontology-sidebar > label[for="ontology-search"] { grid-column: 2; grid-row: 1; margin: 0; }
   .ontology-shell > .ontology-sidebar > input { grid-column: 2; grid-row: 2; }
   .ontology-guide,
+  .ontology-cross,
   .ontology-sidebar-foot { display: none; }
   #ontology-results,
   #ontology-search-status { grid-column: 1 / -1; }

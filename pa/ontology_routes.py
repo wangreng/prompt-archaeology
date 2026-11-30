@@ -5,7 +5,8 @@ from urllib.parse import urlencode, quote
 from flask import abort, jsonify, render_template, request, url_for
 from .store import Store
 from .ontology_view import build_ontology
-from .wiki import read_wiki, conflict_component
+from .profile import profile_view
+from .wiki import compiled_profile, read_wiki, conflict_component
 
 
 def register(app,store):
@@ -67,6 +68,7 @@ def register(app,store):
                 if page in wiki_pages:
                     n['wiki_url']=url_for('wiki',page=page) if path==configured else url_for('ontology_wiki',page=page,dataset=name)
                     if n['kind']=='Fact':n['wiki_url']+='#fact-'+quote(n['source_id'],safe='')
+                n['lineage_url']=url_for('lineage',fact=n['source_id'],dataset=name) if n['kind']=='Fact' else None
         data['dataset']=name;data['grouping']='Deterministic topic centroids; labels from representative topics.'
         return jsonify(data)
 
@@ -75,8 +77,13 @@ def register(app,store):
         name,path=selected()
         page=request.args.get('page','profile');q=request.args.get('q','').strip()
         if len(q)>500:abort(400)
-        with Store(path,read_only=True) as db:data=read_wiki(db,page,q)
-        if data['pages'] and page not in {p['slug'] for p in data['pages']}:abort(404)
+        with Store(path,read_only=True) as db:
+            data=read_wiki(db,page,q)
+            if data['pages'] and page not in {p['slug'] for p in data['pages']}:abort(404)
+            profile=profile_view(compiled_profile(db)) if page=='profile' and not q else None
+            counts={r['slug']:r['n'] for r in db.execute('MATCH(p:WikiPage)-[:HAS_FACT]->(f:Fact) RETURN p.slug AS slug, count(f) AS n')}
+            src_rows=db.execute('MATCH(c:Conversation) RETURN DISTINCT c.label_source AS src LIMIT 5')
+            synthetic=bool(src_rows and all(r['src']=='authored synthetic fixture' for r in src_rows))
         groups=[];used=set()
         for fact in data['facts']:
             if fact['id'] in used:continue
@@ -84,20 +91,30 @@ def register(app,store):
             group=[f for f in data['facts'] if f['id'] in ids and f['id'] not in used]
             used.update(f['id'] for f in group);groups.append(group)
         return render_template('wiki.html',wiki=data,groups=groups,selected=page,q=q,
+            profile=profile,page_counts=counts,synthetic=synthetic,
             wiki_endpoint='ontology_wiki',conversation_endpoint='ontology_conversation',
             wiki_dataset=name,wiki_back=url_for('ontology',dataset=name))
 
     @app.get('/ontology/conversation/<path:cid>')
     def ontology_conversation(cid):
         name,path=selected()
+        ref=request.args.get('ref','')
+        if ref=='lineage':
+            back_url,back_label,active_nav=url_for('lineage',dataset=name),'← Lineage','lineage'
+        elif ref=='wiki':
+            back_url,back_label,active_nav=url_for('ontology_wiki',dataset=name),'← Self-wiki','wiki'
+        else:
+            back_url,back_label,active_nav=url_for('ontology',dataset=name),'← Ontology map','ontology'
         with Store(path,read_only=True) as db:
             fact=request.args.get('fact')
             if fact:
                 saved=db.execute('MATCH(:Fact {id:$fact})-[:EVIDENCE_VERSION]->(e:WikiEvidence {cid:$cid}) RETURN e.payload AS payload',{'fact':fact,'cid':cid})
                 if not saved:abort(404)
                 evidence=json.loads(saved[0]['payload'])
-                return render_template('ontology_conversation.html',conversation=evidence['conversation'],turns=evidence['turns'],dataset=name,snapshot=True)
+                return render_template('ontology_conversation.html',conversation=evidence['conversation'],turns=evidence['turns'],
+                    dataset=name,snapshot=True,back_url=back_url,back_label=back_label,active_nav=active_nav)
             rows=db.execute('MATCH(c {id:$id}) WHERE c:Conversation OR c:Session RETURN c.title AS title,c.created_at AS created_at',{'id':cid})
             if not rows:abort(404)
             turns=db.execute('MATCH(c {id:$id})-[:CONTAINS|HAS_TURN]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN DISTINCT t.id AS id,t.text AS text,coalesce(t.position,t.byte_offset) AS position ORDER BY position,id',{'id':cid})
-        return render_template('ontology_conversation.html',conversation=rows[0],turns=turns,dataset=name)
+        return render_template('ontology_conversation.html',conversation=rows[0],turns=turns,
+            dataset=name,back_url=back_url,back_label=back_label,active_nav=active_nav)

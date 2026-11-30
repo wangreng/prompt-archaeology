@@ -37,7 +37,7 @@ function inspect(n){
  const panel=$('#ontology-inspector');panel.hidden=false;$('#ontology-entity-kind').textContent=n.kind;$('#ontology-entity-title').textContent=n.label;
  $('#ontology-entity-meta').textContent=n.count+' distinct source'+(n.count===1?'':'s')+(n.date?' · '+n.date.slice(0,10):'')+(n.status?' · '+n.status:'')+(n.total_evidence_count>n.count?' · '+n.total_evidence_count+' sources across the full fact':'');
  const actions=$('#ontology-entity-actions');actions.replaceChildren();
- for(const [label,href] of [['Open conversation',n.conversation_url],['Investigate in graph',n.graph_url],['Open self-wiki',n.wiki_url]])if(href){const a=document.createElement('a');a.href=href;a.textContent=label+' ↗';actions.append(a);}
+ for(const [label,href] of [['Open conversation',n.conversation_url],['Trace in lineage',n.lineage_url],['Investigate in graph',n.graph_url],['Open self-wiki',n.wiki_url]])if(href){const a=document.createElement('a');a.href=href;a.textContent=label+' ↗';actions.append(a);}
  $('#ontology-wiki-hook').textContent=n.wiki_url?'':'Self-wiki links appear when a compiled page is available for this dataset.';
  panel.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'nearest'});
 }
@@ -113,7 +113,7 @@ $('#ontology-search').addEventListener('input',()=>{
  const q=$('#ontology-search').value.trim();$('#ontology-results').replaceChildren();$('#ontology-search-status').textContent='';
  if(q)timer=setTimeout(()=>search(q),180);
 });
-$('#ontology-dataset').addEventListener('change',()=>{++searchId;clearTimeout(timer);if(searchController)searchController.abort();$('#ontology-search').value='';$('#ontology-results').replaceChildren();$('#ontology-search-status').textContent='';navigate('domains');});
+$('#ontology-dataset').addEventListener('change',()=>{++searchId;clearTimeout(timer);if(searchController)searchController.abort();$('#ontology-search').value='';$('#ontology-results').replaceChildren();$('#ontology-search-status').textContent='';const lin=$('#ontology-lineage-link');if(lin)lin.href='/lineage?dataset='+encodeURIComponent($('#ontology-dataset').value);navigate('domains');});
 $('#ontology-close').addEventListener('click',()=>{$('#ontology-inspector').hidden=true;svg.querySelectorAll('.is-selected').forEach(n=>n.classList.remove('is-selected'));});
 window.addEventListener('popstate',()=>{++searchId;clearTimeout(timer);if(searchController)searchController.abort();$('#ontology-search').value='';$('#ontology-results').replaceChildren();$('#ontology-search-status').textContent='';const p=new URLSearchParams(location.search);$('#ontology-dataset').value=p.get('dataset')||'store';navigate(p.get('level')||(location.pathname.endsWith('/graph')?'graph':'domains'),p.get('id')||'',Number(p.get('offset')||0),false);});
 let resizeTimer,lastWidth=0;new ResizeObserver(()=>{const width=canvas.clientWidth;if(width===lastWidth)return;lastWidth=width;clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(current)render(current);},180);}).observe(canvas);
