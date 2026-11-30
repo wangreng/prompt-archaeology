@@ -29,3 +29,10 @@ for(let stage=0;stage<2;stage++) {
   for(const a of adjacent) for(const b of adjacent)
     assert.ok((left.get(a.source)-left.get(b.source))*(right.get(a.target)-right.get(b.target))>=0,'adjacent evidence edges do not cross');
 }
+const shortcut={source:'old',target:'bench',kind:'SHARED_SOURCE'};
+const {lineageTrace}=require('../pa/static/lineage.js');
+const trace=lineageTrace('new',[...edges,shortcut]);
+assert.deepEqual([...trace.nodes].sort(),['bench','new','old','source']);
+assert.deepEqual([...trace.edges], [edges[1],edges[0],edges[2]]);
+assert.ok(!trace.edges.has(shortcut),'ancestor-to-descendant shortcut bypasses selected fact');
+console.log('lineage trace: only traversed edges highlighted');

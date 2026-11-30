@@ -331,3 +331,9 @@ panel was selected after comparing both palettes; `?theme=light` retains the
 light comparison. Keyboard navigation and reduced-motion preferences are supported.
 
 Export retrospective monthly evidence snapshots to glassbrain JSON with `uv run python scripts/export_glassbrain.py --store demo/store --output /tmp/pa-snapshots` (current grouping, not historical database backups).
+Use a new or empty output directory. The exporter records owned files in
+`.pa-glassbrain-export.json`; it refuses unrelated non-empty directories, including
+`--output .`. `--force` only replaces modified or stale exporter-owned files in a
+marked directory; it never overwrites unrelated files. Snapshot months use the saved
+store timezone and creation dates, while aggregate membership uses each fact’s
+saved timezone. Retained evidence versions remain distinct from revised live chats.

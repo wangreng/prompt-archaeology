@@ -1,7 +1,7 @@
 /* Evidence flow only: conflict annotations do not imply ancestry. */
 'use strict';
-function lineagePath(id, edges) {
-  const found=new Set([id]);
+function lineageTrace(id, edges) {
+  const found=new Set([id]), traversed=new Set();
   for (const direction of ['up','down']) {
     const visited=new Set([id]), pending=[id];
     while (pending.length) {
@@ -9,12 +9,14 @@ function lineagePath(id, edges) {
       for (const e of edges) {
         if (e.kind==='CONTRADICTS') continue;
         const from=direction==='up'?e.target:e.source, to=direction==='up'?e.source:e.target;
+        if (from===current) traversed.add(e);
         if (from===current && !visited.has(to)) {visited.add(to);found.add(to);pending.push(to);}
       }
     }
   }
-  return found;
+  return {nodes:found,edges:traversed};
 }
+function lineagePath(id, edges) { return lineageTrace(id,edges).nodes; }
 // Stable forward barycenter sweeps preserve source groups through adjacent columns.
 function lineageColumns(nodes, edges) {
   const cols=[0,1,2,3].map(stage=>nodes.filter(n=>n.stage===stage).sort((a,b)=>a.id.localeCompare(b.id)));
@@ -33,7 +35,7 @@ function lineageCurve(a,b,kind) {
   }
   return `M ${a.x+246} ${a.y+50} C ${a.x+284} ${a.y+50}, ${b.x-20} ${b.y+50}, ${b.x} ${b.y+50}`;
 }
-if (typeof module!=='undefined') module.exports={lineagePath,lineageColumns,lineageCurve};
+if (typeof module!=='undefined') module.exports={lineageTrace,lineagePath,lineageColumns,lineageCurve};
 if (typeof document!=='undefined') (async function () {
   const shell=document.querySelector('.lineage-shell'), svg=document.querySelector('#lineage-graph');
   const focus=document.querySelector('#lineage-focus'), status=document.querySelector('#lineage-status');
@@ -62,15 +64,15 @@ if (typeof document!=='undefined') (async function () {
     if(facts.some(n=>n.id===requestedId)) focus.value=requestedId;
     let visible=[], edges=[];
     function highlight(id) {
-      const path=id?lineagePath(id,edges):null;
+      const trace=id?lineageTrace(id,edges):null, path=trace?.nodes;
       svg.querySelectorAll('.lineage-node').forEach(n=>{
         n.classList.toggle('dimmed',!!path&&!path.has(n.dataset.id));
         n.classList.toggle('selected',n.dataset.id===id);
         n.setAttribute('aria-pressed',String(n.dataset.id===id));
       });
       svg.querySelectorAll('.lineage-edge').forEach((n,i)=>{
-        const e=edges[i];n.classList.toggle('dimmed',!!path&&!(path.has(e.source)&&path.has(e.target)&&e.kind!=='CONTRADICTS'));
-        n.classList.toggle('traced',!!path&&path.has(e.source)&&path.has(e.target)&&e.kind!=='CONTRADICTS');
+        const e=edges[i];n.classList.toggle('dimmed',!!path&&!trace.edges.has(e));
+        n.classList.toggle('traced',!!path&&trace.edges.has(e));
       });
       detail.replaceChildren();
       if(!id) {detail.textContent='Select a node to highlight its upstream and downstream path. Conflicts remain annotations.';return;}

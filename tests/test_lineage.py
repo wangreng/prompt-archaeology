@@ -106,3 +106,26 @@ def test_default_demo_is_curated_but_private_store_is_not(tmp_path):
     for store,url,want in [(demo,'/lineage','true'),(tmp_path/'store','/lineage','false'),(tmp_path/'store','/lineage?dataset=demo','true')]:
         parser=Shell();parser.feed(create_app(store).test_client().get(url).text)
         assert parser.demo==want
+
+
+def test_demo_citations_and_navigation_reach_sources():
+    from pathlib import Path
+    from html.parser import HTMLParser
+    class Links(HTMLParser):
+        def __init__(self):
+            super().__init__();self.hrefs=[]
+        def handle_starttag(self,tag,attrs):
+            if tag=='a':self.hrefs.append(dict(attrs).get('href',''))
+    client=create_app(Path(__file__).resolve().parents[1]/'demo/store').test_client()
+    for route in ('/wiki','/ontology/wiki?dataset=demo'):
+        links=Links();links.feed(client.get(route).text)
+        page=next((h for h in links.hrefs if 'page=checkout-lineage' in h),None)
+        assert page is not None,'authored page must be reachable from wiki navigation'
+        links=Links();links.feed(client.get(page).text)
+        citations=[h for h in links.hrefs if '/conversation/synthetic-' in h]
+        assert len(citations)==5
+        for href in citations:
+            response=client.get(href)
+            assert response.status_code==200
+            assert b'Continue the failed checkout' in response.data or b'Checkout returns 502' in response.data or b'The inventory importer' in response.data
+            if 'dataset=demo' in route:assert 'dataset=demo' in href

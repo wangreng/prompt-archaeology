@@ -2,13 +2,15 @@
 """Export retrospective, cumulative evidence slices; never historical database backups."""
 import argparse
 from collections import defaultdict
-from datetime import date
+from hashlib import sha256
+import re
 import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from pa.store import Store
+from pa.calendar import local_datetime, saved_timezone
 from pa.ontology_view import build_ontology
 
 
@@ -53,7 +55,7 @@ def _export_provenance(db):
         label=f.get('statement') or fid
         status='superseded' if fid in superseded or f.get('active') is False else f.get('status','current')
         add('fact:'+fid,label,2,source_id=fid,kind='Fact',status=status,page=f.get('page'),evidence_ids=sources,evidence_node_ids=sorted(evidence_nodes[fid]),
-            period_start=f.get('period_start'),period_end=f.get('period_end'),scope=f.get('source'),metric=f.get('metric'))
+            period_start=f.get('period_start'),period_end=f.get('period_end'),scope=f.get('source'),metric=f.get('metric'),timezone=f.get('timezone'))
         add('observation:'+fid,'Observed: '+label,1,kind='Observation',derived=True,
             evidence_ids=sources,evidence_node_ids=sorted(evidence_nodes[fid]),fact_id=fid,description='Projection of the stored wiki compilation; no new claim extraction.')
         edge('observation:'+fid,'fact:'+fid,'COMPILED_AS',True)
@@ -76,16 +78,75 @@ def _export_provenance(db):
     return {'nodes':list(nodes.values()),'edges':list(edges.values())}
 
 
-def month(value):
+MARKER = '.pa-glassbrain-export.json'
+
+
+def month(value, timezone):
+    parsed = local_datetime(value, timezone, allow_date=True)
+    return parsed.strftime('%Y-%m') if parsed else None
+
+
+def owned_output(output, force):
+    marker = output / MARKER
+    if output.is_symlink():
+        raise ValueError('Output must not be a symlink')
+    if not marker.exists():
+        if output.exists() and any(output.iterdir()):
+            raise ValueError('Refusing non-empty output without exporter marker')
+        if force:
+            raise ValueError('--force requires an exporter marker directory')
+        return {}
+    if marker.is_symlink() or not marker.is_file():
+        raise ValueError('Invalid exporter marker')
     try:
-        return date.fromisoformat(str(value)[:10]).isoformat()[:7]
-    except ValueError:
-        return None
+        saved = json.loads(marker.read_text())
+        owned = saved['files']
+        if saved['exporter'] != 'prompt-archaeology/glassbrain-v1' or not isinstance(owned, dict):
+            raise ValueError()
+        for name, digest in owned.items():
+            if not re.fullmatch(r'(README\.md|_profile\.json|[0-9]+-[0-9]{4}-[0-9]{2}/graph\.json)', name) or not re.fullmatch(r'[a-f0-9]{64}', digest):
+                raise ValueError()
+    except (ValueError, KeyError, TypeError):
+        raise ValueError('Invalid exporter marker') from None
+    return owned
 
 
-def export(store, output):
+def write_export(output, files, owned, force):
+    # Preflight EVERY destination before touching any file, including symlink parents.
+    for name in set(files) | set(owned):
+        path = output / name
+        if path.is_symlink() or path.parent.is_symlink():
+            raise ValueError('Refusing symlink in output: ' + name)
+        if path.parent.exists() and not path.parent.is_dir():
+            raise ValueError('Output parent is not a directory: ' + name)
+        if path.exists():
+            if name not in owned or not path.is_file():
+                raise ValueError('Refusing unowned output file: ' + name)
+            if not force and sha256(path.read_bytes()).hexdigest() != owned[name]:
+                raise ValueError('Output file modified; use --force to replace owned files: ' + name)
+    stale = set(owned) - set(files)
+    if stale and not force:
+        raise ValueError('Output contains stale snapshots; choose an empty directory or --force.')
+    output.mkdir(parents=True, exist_ok=True)
+    for name in stale:
+        path = output / name
+        path.unlink(missing_ok=True)
+        if path.parent != output and path.parent.exists() and not any(path.parent.iterdir()):
+            path.parent.rmdir()
+    for name, content in files.items():
+        path = output / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    manifest = {'exporter':'prompt-archaeology/glassbrain-v1',
+                'files':{name:sha256(content.encode()).hexdigest() for name,content in files.items()}}
+    (output / MARKER).write_text(json.dumps(manifest,indent=2)+'\n')
+
+
+def export(store, output, force=False):
     output=Path(output).expanduser()
+    owned=owned_output(output,force)
     with Store(store,read_only=True) as db:
+        timezone=saved_timezone(db)
         model=build_ontology(db)
         lineage=_export_provenance(db)
         raw_edges=db.execute('MATCH(a)-[r]->(b) RETURN coalesce(a.id,a.name) AS a,labels(a) AS al,coalesce(b.id,b.name) AS b,labels(b) AS bl,type(r) AS kind')
@@ -114,7 +175,7 @@ def export(store, output):
     undated=[]
     for n in lineage['nodes']:
         if n['stage']==0:
-            m=month(n.get('date'))
+            m=month(n.get('date'),timezone)
             if m:available[n['id']]=m
             else:undated.append(n['source_id'])
     dated=sorted(set(available.values()))
@@ -124,10 +185,6 @@ def export(store, output):
         while f'{year:04d}-{number:02d}'<=dated[-1]:
             months.append(f'{year:04d}-{number:02d}')
             year,number=(year+1,1) if number==12 else (year,number+1)
-    expected={f'{i:02d}-{m}' for i,m in enumerate(months,1)}
-    stale=[p.name for p in output.glob('*/graph.json') if p.parent.name not in expected]
-    if stale:
-        raise ValueError('Output contains stale snapshots; choose an empty output directory.')
     # A compiled statement appears only when ALL its supporting sources are available.
     for n in lineage['nodes']:
         if n['stage']!=0:
@@ -152,11 +209,13 @@ def export(store, output):
     for n in lineage['nodes']:
         if n['stage']!=2 or n.get('metric') not in aggregates or n['id'] not in available:
             continue
-        start,end=month(n.get('period_start')),month(n.get('period_end'))
+        start,end=n.get('period_start'),n.get('period_end')
         if not start or not end:continue
         scope=n.get('scope') or 'all'
         population=[s for s in lineage['nodes'] if s['stage']==0 and s['kind']=='Conversation'
-            and s['id'] in available and start<=available[s['id']]<=end
+            and s['id'] in available
+            and (local_date:=local_datetime(s.get('date'),n.get('timezone') or timezone,allow_date=True))
+            and start<=local_date.date().isoformat()<=end
             and (scope=='all' or scope=='source: '+str(s.get('origin')))]
         if population:
             boundary=max(available[s['id']] for s in population)
@@ -165,7 +224,10 @@ def export(store, output):
     edges={}
     def add(a,b,kind,**extra):
         if a and b and a!=b:edges[a,b,kind]=dict(source=a,target=b,kind=kind,**extra)
+    versioned={(n['version_fact'],n['source_id']) for n in lineage['nodes'] if n.get('version_id')}
     for e in raw_edges:
+        if e['kind']=='EVIDENCED_BY' and 'Fact' in e['al'] and (e['a'],e['b']) in versioned:
+            continue
         left=set().union(*(aliases[label,e['a']] for label in e['al']))
         right=set().union(*(aliases[label,e['b']] for label in e['bl']))
         for a in left:
@@ -178,13 +240,13 @@ def export(store, output):
                 add(a,b,e['kind'])
     for e in lineage['edges']:
         if e['derived']:add(e['source'],e['target'],e['kind'],derived=True)
-    output.mkdir(parents=True,exist_ok=True)
+    files={}
     profile=dict(rootLabel='Prompt Archaeology',nodePalette={
         'Domain':'#315e49','Subdomain':'#5b7d6b','Type':'#8ea698',
         'Conversation':'#6586a0','Session':'#557c91','Fact':'#a08758',
         'Observation':'#9a9b72','BenchTask':'#7c6996'},
         edgePalette={'SUPERSEDED_BY':'#a07839','CONTRADICTS':'#ac5349','DERIVED_FROM':'#315e49'})
-    (output/'_profile.json').write_text(json.dumps(profile,indent=2)+'\n')
+    files['_profile.json']=json.dumps(profile,indent=2)+'\n'
     for i,m in enumerate(months,1):
         included={identifier for identifier,start in available.items() if start<=m}
         dated_sources={n['source_id'] for n in lineage['nodes'] if n['stage']==0 and n['id'] in included}
@@ -195,11 +257,11 @@ def export(store, output):
                 included.add(parent);parent=nodes[parent].get('parent')
         selected=[e for e in edges.values() if e['source'] in included and e['target'] in included]
         snapshot=dict(name='Prompt Archaeology · '+m,nodes=[nodes[k] for k in sorted(included)],edges=sorted(selected,key=lambda e:(e['source'],e['target'],e['kind'])))
-        folder=output/f'{i:02d}-{m}';folder.mkdir(exist_ok=True)
-        (folder/'graph.json').write_text(json.dumps(snapshot,indent=2,ensure_ascii=False)+'\n')
-    summary=dict(months=months,undated_sources=sorted(undated),excluded_nodes=sorted(n['id'] for n in lineage['nodes'] if n['id'] not in available),
+        files[f'{i:02d}-{m}/graph.json']=json.dumps(snapshot,indent=2,ensure_ascii=False)+'\n'
+    summary=dict(timezone=timezone,months=months,undated_sources=sorted(undated),excluded_nodes=sorted(n['id'] for n in lineage['nodes'] if n['id'] not in available),
         semantics='Retrospective cumulative evidence slices. Current ontology grouping is fixed; compilation dates and generation ordering are not recoverable from conversation dates. Undated or incompletely dated evidence is excluded.')
-    (output/'README.md').write_text('# Snapshot semantics\n\n'+summary['semantics']+'\n\n'+json.dumps(summary,indent=2)+'\n')
+    files['README.md']='# Snapshot semantics\n\n'+summary['semantics']+'\n\n'+json.dumps(summary,indent=2)+'\n'
+    write_export(output,files,owned,force)
     return summary
 
 
@@ -207,5 +269,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--store',type=Path,default=Path(__file__).resolve().parents[1]/'demo/store')
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--force',action='store_true',help='Replace modified/stale exporter-owned files in a marked directory only')
     args=parser.parse_args()
-    print(json.dumps(export(args.store,args.output),indent=2))
+    print(json.dumps(export(args.store,args.output,force=args.force),indent=2))
