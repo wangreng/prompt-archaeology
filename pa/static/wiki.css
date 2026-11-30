@@ -174,3 +174,6 @@
   .wiki-row { padding: var(--sp-3) 0; }
   .wiki-history .wiki-observation { display: inline; }
 }
+
+.wiki-trace {font-size:11px;color:var(--muted);white-space:nowrap;margin-left:8px;text-decoration:none}
+.wiki-trace:hover {color:var(--accent);text-decoration:underline}
