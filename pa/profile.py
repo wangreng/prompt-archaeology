@@ -144,7 +144,7 @@ def build_profile(db, timezone='Asia/Shanghai', now=None):
     topics = [t for t in topics if t['count']]
     topics.sort(key=lambda t:(-t['broken_share'],-t['median_turns'],t['label']))
     followups={name:0 for name in ('correction','refinement','new-question','unknown')}
-    for row in db.execute('MATCH(t:Turn) WHERE t.position>0 RETURN t.followup_kind AS kind,count(t) AS n'):
+    for row in db.execute('MATCH(t:Turn) WHERE t.position>0 RETURN CASE WHEN t.followup_kind IS NULL AND t.is_correction=true THEN "correction" ELSE t.followup_kind END AS kind,count(t) AS n'):
         followups[row['kind'] if row['kind'] in followups else 'unknown'] += row['n']
     retry_count = db.execute('MATCH()-[:RETRIED_AS]->(c:Conversation) RETURN count(DISTINCT c.id) AS n')[0]['n']
     source_names={'claude-code':'Claude Code','codex':'Codex','antigravity':'agy'}
