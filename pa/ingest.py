@@ -86,7 +86,10 @@ def normalize(raw):
         text = m.get('text') or '\n'.join(c.get('text', '') for c in m.get('content', []) if isinstance(c, dict) and c.get('type') == 'text')
         if not text.strip():
             continue
-        turns.append({'text':text, 'length':len(text), 'is_correction':bool(turns and CORRECTION.search(text.strip()))})
+        turn={'text':text, 'length':len(text), 'is_correction':bool(turns and CORRECTION.search(text.strip()))}
+        for key in ('revisions','regenerations'):
+            if key in m:turn[key]=m[key]
+        turns.append(turn)
     if not turns:
         return None
     created = parse_date(raw.get('created_at'))
@@ -372,6 +375,7 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                     try:
                         from .profile import invalidate_profile
                         invalidate_profile(db)
+                        db.execute('MATCH (c:Conversation {id:$id})-[:CONTAINS]->(r:Revision) DETACH DELETE r', {'id':c['id']})
                         db.execute('MATCH (c:Conversation {id:$id})-[:CONTAINS]->(t:Turn) DETACH DELETE t', {'id':c['id']})
                         db.execute('MATCH (c:Conversation {id:$id}) DETACH DELETE c', {'id':c['id']})
                         props = {k:v for k,v in c.items() if k not in ('messages','task')}
@@ -384,7 +388,17 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                             db.execute('MATCH (c:Conversation {id:$cid}) MERGE (p:Pattern {id:$tag}) MERGE (c)-[:USES_PATTERN]->(p)',{'cid':c['id'],'tag':tag})
                         for i,(turn,vec) in enumerate(zip(c['messages'],vectors[1:])):
                             tid = c['id'] + ':' + str(i)
-                            db.execute('MATCH (c:Conversation {id:$cid}) CREATE (c)-[:CONTAINS]->(t:Turn) SET t += $props',{'cid':c['id'],'props':{**turn,'id':tid,'position':i,'embedding':vec}})
+                            props={k:v for k,v in turn.items() if k!='revisions'}
+                            db.execute('MATCH (c:Conversation {id:$cid}) CREATE (c)-[:CONTAINS]->(t:Turn) SET t += $props',{'cid':c['id'],'props':{**props,'id':tid,'position':i,'embedding':vec}})
+                            versions=[]
+                            for revision in turn.get('revisions',[]):
+                                rid=tid
+                                if revision['off_branch']:
+                                    rid=c['id']+':revision:'+revision['source_id']
+                                    db.execute('MATCH(c:Conversation {id:$cid}) CREATE(c)-[:CONTAINS]->(r:Revision) SET r += $props',{'cid':c['id'],'props':{**revision,'id':rid,'role':'user','active_turn_id':tid}})
+                                versions.append(rid)
+                            for older,newer in zip(versions,versions[1:]):
+                                db.execute('MATCH(a {id:$a}),(b {id:$b}) WHERE (a:Turn OR a:Revision) AND (b:Turn OR b:Revision) CREATE(a)-[:REVISED_TO]->(b)',{'a':older,'b':newer})
                         db.commit()
                     except Exception:
                         db.rollback()

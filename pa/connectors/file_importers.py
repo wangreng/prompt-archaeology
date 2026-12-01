@@ -91,9 +91,26 @@ def chatgpt(raw):
     chain=[];seen=set()
     while current:
         if current in seen or current not in mapping:raise ImportError('Invalid ChatGPT active branch.')
-        seen.add(current);node=mapping[current];chain.append(node.get('message'));current=node.get('parent')
+        seen.add(current);node=mapping[current];chain.append(current);current=node.get('parent')
     messages=[];model=raw.get('default_model_slug')
-    for message in reversed(chain):
+    def visible(message):
+        if not isinstance(message,dict):return False
+        meta=message.get('metadata') or {}
+        return (message.get('author',{}).get('role') in ('user','assistant')
+                and not meta.get('is_visually_hidden_from_conversation')
+                and message.get('channel') not in ('analysis','commentary')
+                and (message.get('content') or {}).get('content_type') in (None,'text','multimodal_text'))
+    def content_text(message):
+        return '\n'.join(p for p in (message.get('content') or {}).get('parts',[]) if isinstance(p,str)).strip()
+    siblings={}
+    for nid,node in mapping.items():
+        if not isinstance(node,dict):continue
+        message=node.get('message')
+        # Reasoning messages can be the first node of a regenerated reply.
+        if isinstance(message,dict) and (message.get('author',{}).get('role')=='assistant' or visible(message)):
+            siblings.setdefault((node.get('parent'),message['author']['role']),[]).append(nid)
+    for nid in reversed(chain):
+        message=mapping[nid].get('message')
         if not message:continue
         role=message.get('author',{}).get('role');meta=message.get('metadata') or {}
         if role not in ('user','assistant') or meta.get('is_visually_hidden_from_conversation') or message.get('channel') in ('analysis','commentary'):continue
@@ -104,7 +121,22 @@ def chatgpt(raw):
         date=timestamp(message.get('create_time') if message.get('create_time') is not None else raw.get('create_time'))
         slug=meta.get('model_slug')
         if role=='assistant' and slug:model=slug
-        messages.append({'sender':'human' if role=='user' else 'assistant','text':text,'created_at':date,'model':slug or 'unknown'})
+        item={'sender':'human' if role=='user' else 'assistant','text':text,'created_at':date,'model':slug or 'unknown'}
+        if role=='user':
+            versions=[]
+            for sibling in siblings.get((mapping[nid].get('parent'),'user'),[]):
+                other=mapping[sibling]['message'];body=content_text(other)
+                if not body or sibling in seen and sibling!=nid:continue
+                value=other.get('create_time') if other.get('create_time') is not None else raw.get('create_time')
+                when=timestamp(value) if value is not None else None
+                versions.append({'source_id':sibling,'text':body,'created_at':when,'off_branch':sibling!=nid})
+            if len(versions)>1:
+                item['revisions']=sorted(versions,key=lambda v:(v['created_at'] is not None,datetime.fromisoformat(v['created_at']) if v['created_at'] else None,v['source_id']))
+            # Replies are not Turn nodes; attribute regeneration counts to their prompt.
+            replies=siblings.get((nid,'assistant'),[])
+            if any(reply in seen for reply in replies) and len(replies)>1:
+                item['regenerations']=len(replies)-1
+        messages.append(item)
     cid=raw.get('conversation_id') or raw.get('id') or digest(raw)
     return canonical('chatgpt',cid,raw.get('title'),messages,raw.get('create_time'),raw.get('update_time'),model)
 

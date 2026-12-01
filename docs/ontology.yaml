@@ -30,6 +30,8 @@ nodes:
   Turn:
     label: Turn
     properties:
+      regenerations:
+        type: INTEGER
       id:
         type: STRING
       position:
@@ -44,6 +46,29 @@ nodes:
         type: LIST<FLOAT>
     constraints:
       turn_key:
+        type: UNIQUE
+        properties:
+        - id
+  Revision:
+    label: Revision
+    description: Off-branch user sibling of an active Turn; excluded from analytics and search.
+    properties:
+      id:
+        type: STRING
+      source_id:
+        type: STRING
+      active_turn_id:
+        type: STRING
+      text:
+        type: STRING
+      role:
+        type: STRING
+      created_at:
+        type: STRING
+      off_branch:
+        type: BOOLEAN
+    constraints:
+      revision_key:
         type: UNIQUE
         properties:
         - id
@@ -465,3 +490,27 @@ relationships:
       node: BenchTask
     to:
       node: Project
+  CONTAINS_REVISION:
+    type: CONTAINS
+    from:
+      node: Conversation
+    to:
+      node: Revision
+  REVISED_TO:
+    type: REVISED_TO
+    from:
+      node: Revision
+    to:
+      node: Turn
+  REVISED_REVISION:
+    type: REVISED_TO
+    from:
+      node: Revision
+    to:
+      node: Revision
+  REVISED_FROM_ACTIVE:
+    type: REVISED_TO
+    from:
+      node: Turn
+    to:
+      node: Revision

@@ -6,7 +6,7 @@ import os
 
 from .store import Store
 
-KEYS = {label: 'id' for label in ('Conversation', 'Session', 'Turn', 'TaskIntent', 'Topic', 'Pattern', 'Model', 'ModelEra', 'Profile', 'Project', 'Tool', 'LocalAgentFile', 'BenchTask')}
+KEYS = {label: 'id' for label in ('Conversation', 'Session', 'Turn', 'Revision', 'TaskIntent', 'Topic', 'Pattern', 'Model', 'ModelEra', 'Profile', 'Project', 'Tool', 'LocalAgentFile', 'BenchTask')}
 KEYS['Habit'] = 'name'
 
 
