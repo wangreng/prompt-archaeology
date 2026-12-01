@@ -2,6 +2,7 @@
 from hashlib import sha256
 import json
 from datetime import datetime
+from collections import Counter
 
 
 def fingerprint(value):
@@ -46,7 +47,13 @@ def branch_metadata(db,c):
     """Full snapshots replace provenance; partial captures cannot delete it."""
     incoming=[{k:t[k] for k in ('source_id','text','revisions','regenerations') if k in t}
               for t in c['messages'] if t.get('revisions') or t.get('regenerations')]
-    if c.get('branches_complete'):return incoming
+    def mark_ambiguous(groups,texts):
+        repeated={text for text,n in Counter(texts).items() if n>1}
+        for group in groups:
+            ambiguous=set(group.get('ambiguous_texts',[])) | (repeated & ({group['text']} | {v['text'] for v in group.get('revisions',[])}))
+            if ambiguous:group['ambiguous_texts']=sorted(ambiguous)
+        return groups
+    if c.get('branches_complete'):return mark_ambiguous(incoming,[t['text'] for t in c['messages']])
     rows=db.execute('MATCH(c:Conversation {id:$id}) RETURN c.branch_metadata AS metadata',{'id':c['id']})
     if rows and rows[0]['metadata'] is not None:
         saved=json.loads(rows[0]['metadata'])
@@ -72,6 +79,8 @@ def branch_metadata(db,c):
                     ordered.append(by_id.pop(current));current=successors.get(current)
                 group['revisions']=[{k:v for k,v in r.items() if k!='id'} for r in ordered+list(by_id.values())]
             saved.append(group)
+    context=db.execute('MATCH(c:Conversation {id:$id})-[:CONTAINS]->(t:Turn) RETURN t.text AS text',{'id':c['id']})
+    mark_ambiguous(saved,[t['text'] for t in context])
     for group in incoming:
         old=next((old for old in saved if group.get('source_id') and group['source_id']==old.get('source_id')),None)
         if old is None:saved.append(group);continue
@@ -98,7 +107,9 @@ def write_branches(db,c,metadata):
         if not matches:
             # Older extension versions have no IDs. Never guess by position or
             # attach to a different known source that happens to repeat text.
-            matches=[(i,t) for i,t in enumerate(c['messages']) if t['text']==group['text'] and (not t.get('source_id') or not group.get('source_id'))]
+            texts={group['text']} | {v['text'] for v in versions}
+            matches=[(i,t) for i,t in enumerate(c['messages']) if t['text'] in texts and (not t.get('source_id') or not group.get('source_id'))]
+            if len(matches)==1 and matches[0][1]['text'] in group.get('ambiguous_texts',[]):matches=[]
         active=matches[0] if len(matches)==1 else None
         tid=cid+':'+str(active[0]) if active else None
         same_prompt=active and (active[1].get('source_id')==group.get('source_id') if active[1].get('source_id') and group.get('source_id') else active[1]['text']==group['text'])

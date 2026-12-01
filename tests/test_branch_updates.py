@@ -164,3 +164,35 @@ def test_identical_text_branch_switch_updates_provenance_in_place(tmp_path):
     write_import(tmp_path,[raw])
     with Store(tmp_path/'store') as db:
         assert db.execute('MATCH(t:Turn {position:0})-[:REVISED_TO]->(r:Revision) RETURN t.source_id AS active,r.source_id AS other,t.regenerations AS n')==[{'active':'old','other':'new','n':None}]
+
+
+def test_idless_repeated_prompt_does_not_steal_revision_history(tmp_path):
+    raw=exported()
+    prompt=raw['chat_messages'][0]
+    prompt['text']='Try again'
+    prompt['revisions'][0]['text']='Make it shorter'
+    prompt['revisions'][1]['text']='Try again'
+    raw['chat_messages'].insert(0,{'sender':'human','source_id':'unrelated','text':'Try again'})
+    write_import(tmp_path,[raw])
+    partial=deepcopy(raw);partial.pop('branches_complete')
+    partial['chat_messages'][1]['text']='Make it shorter'
+    for m in partial['chat_messages']:
+        for key in ('source_id','revisions','regenerations'):m.pop(key,None)
+    write_import(tmp_path,[partial])
+    with Store(tmp_path/'store') as db:
+        assert db.execute('MATCH(r:Revision) WHERE r.active_turn_id IS NOT NULL RETURN r.active_turn_id AS id')==[]
+        assert db.execute('MATCH(t:Turn) WHERE t.regenerations IS NOT NULL RETURN t.id AS id')==[]
+        assert db.execute('MATCH(r:Revision) RETURN count(r) AS n')==[{'n':2}]
+    # Even if the newly selected version was never in the export, the old
+    # transcript's repeated text cannot identify the unrelated prompt safely.
+    partial['chat_messages'][1]['text']='A newly edited prompt'
+    write_import(tmp_path,[partial])
+    with Store(tmp_path/'store') as db:
+        assert db.execute('MATCH(r:Revision) WHERE r.active_turn_id IS NOT NULL RETURN r.active_turn_id AS id')==[]
+    partial['chat_messages'][1]['text']='Make it shorter'
+    partial['chat_messages'][0]['source_id']='unrelated'
+    partial['chat_messages'][1]['source_id']='old'
+    partial['chat_messages'][3]['source_id']='followup'
+    write_import(tmp_path,[partial])
+    with Store(tmp_path/'store') as db:
+        assert db.execute('MATCH(t:Turn)-[:REVISED_TO]->(r:Revision) RETURN t.source_id AS active,r.source_id AS other')==[{'active':'old','other':'new'}]
