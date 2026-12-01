@@ -61,6 +61,8 @@ def create_app(store):
 
     app.config['TRUSTED_HOSTS']=['localhost','127.0.0.1','[::1]']
     store=Path(store).expanduser().resolve()
+    from .datasets import register as register_datasets, selected_dataset, dataset_url
+    register_datasets(app,store)
     from .connectors.browser_extension import register
     register(app,store)
     from .ontology_routes import register as register_ontology
@@ -76,7 +78,7 @@ def create_app(store):
     @app.get('/')
     def index():
         topic_id=request.args.get('topic','').strip()
-        with Store(store,read_only=True) as db:
+        with Store(selected_dataset()[1],read_only=True) as db:
             from .bench import cards
             bench_tasks=cards(db)
             selected_topic=None
@@ -121,14 +123,14 @@ def create_app(store):
 
     @app.get('/bench')
     def bench():
-        with Store(store,read_only=True) as db:
+        with Store(selected_dataset()[1],read_only=True) as db:
             from .bench import cards
             bench_tasks=cards(db)
             synthetic=_is_synthetic_store(db) or any(b.get('repo','').startswith('synthetic:') for b in bench_tasks)
             has_lineage=bool(db.execute('MATCH(f:Fact) RETURN f.id AS id LIMIT 1'))
         runnable=sum(1 for b in bench_tasks if b['availability']=='runnable')
         review_only=len(bench_tasks)-runnable
-        return render_template('bench.html',bench_tasks=bench_tasks,bench_store=__import__("shlex").quote(str(store)),
+        return render_template('bench.html',bench_tasks=bench_tasks,bench_store=__import__("shlex").quote(str(selected_dataset()[1])),
             runnable_count=runnable,review_only_count=review_only,synthetic=synthetic,has_lineage=has_lineage)
 
     @app.get('/api/wiki')
@@ -136,7 +138,7 @@ def create_app(store):
     def wiki():
         page=request.args.get('page','profile');q=request.args.get('q','').strip()
         if len(q)>500:abort(400)
-        with Store(store,read_only=True) as db:
+        with Store(selected_dataset()[1],read_only=True) as db:
             data=read_wiki(db,page,q)
             if data['pages'] and page not in {p['slug'] for p in data['pages']}:abort(404)
             if request.path.startswith('/api/'):return jsonify(data)
@@ -162,7 +164,7 @@ def create_app(store):
         ref=request.args.get('ref','')
         if fact:
             import json
-            with Store(store,read_only=True) as db:
+            with Store(selected_dataset()[1],read_only=True) as db:
                 saved=db.execute('MATCH(:Fact {id:$fact})-[:EVIDENCE_VERSION]->(e:WikiEvidence {cid:$cid}) RETURN e.payload AS payload',{'fact':fact,'cid':cid})
             if not saved:abort(404)
             evidence=json.loads(saved[0]['payload'])
@@ -176,7 +178,7 @@ def create_app(store):
             back_url,back_label,active_nav='/#archive-search','← Search archive','fieldbook'
         else:
             back_url,back_label,active_nav='/','← Fieldbook','fieldbook'
-        with Store(store,read_only=True) as db:
+        with Store(selected_dataset()[1],read_only=True) as db:
             rows=db.execute('MATCH(c {id:$id}) WHERE c:Conversation OR c:Session RETURN coalesce(c.title,c.prompt) AS title,c.created_at AS created_at',{'id':cid})
             if not rows: abort(404)
             turns=db.execute('MATCH(c {id:$id})-[:CONTAINS]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN t.id AS id,t.text AS text,t.position AS position ORDER BY position,t.id',{'id':cid})
@@ -189,14 +191,14 @@ def create_app(store):
             if matched and not any(t['id']==matched for t in turns): abort(404)
             tasks=db.execute('MATCH(c {id:$id})-[:ABOUT]->(t:TaskIntent) RETURN DISTINCT t.id AS id,t.label AS label',{'id':cid})
         return render_template('conversation.html',conversation=rows[0],turns=turns,matched=matched,tasks=tasks,
-            back_url=back_url,back_label=back_label,active_nav=active_nav)
+            back_url=dataset_url(back_url),back_label=back_label,active_nav=active_nav)
 
     @app.get('/api/graph')
     def graph():
         task=request.args.get('task','')
         topic=request.args.get('topic','')
         if task and topic: abort(400)
-        with Store(store,read_only=True) as db:
+        with Store(selected_dataset()[1],read_only=True) as db:
             if task and not db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.id AS id',{'id':task}): abort(404)
             if topic:
                 if not db.execute('MATCH(t:Topic {id:$id}) RETURN t.id AS id',{'id':topic}): abort(404)
@@ -216,7 +218,7 @@ def create_app(store):
             return jsonify({'error':'Provide query text as JSON.'}),400
         text = payload['q'].strip()
         if len(text)>500: return jsonify({'error':'Use at most 500 characters.'}),400
-        with Store(store,read_only=True) as db:
+        with Store(selected_dataset()[1],read_only=True) as db:
             try:
                 rows=search(db,text)
             except ValueError as error:
@@ -226,7 +228,7 @@ def create_app(store):
     @app.get('/api/query/<name>')
     def query(name):
         if name not in NAMES: abort(404)
-        with Store(store,read_only=True) as db:
+        with Store(selected_dataset()[1],read_only=True) as db:
             rows=run_query(db,name,request.args.get('task',''))
         return jsonify({'name':name,'rows':rows})
     return app

@@ -1,0 +1,387 @@
+[
+  {
+    "a": "7c8ff27eb978b9591972cc4754d6be0c",
+    "b": "4adab0a4aabff5be1366742ad8191bbd",
+    "same_task": true,
+    "reason": "Identical prompt asking the same product-behavior question."
+  },
+  {
+    "a": "e2df90157eb95e8e8c53e320a8bf5497",
+    "b": "85310a76f39dd01d3da5c11db2ee1098",
+    "same_task": true,
+    "reason": "Identical prompt requesting the same pharmacokinetic modeling explanation."
+  },
+  {
+    "a": "be69052ee0a7573706f99b8ea9ac02c7",
+    "b": "8f3ff17acbc5bf4fc6f020ec567ea404",
+    "same_task": true,
+    "reason": "Identical prompt asking for the same beverage ingredient ratio."
+  },
+  {
+    "a": "fea443bdd52ddde80e5345d049938faa",
+    "b": "d2347bff78ecbe8f63301f3e1f593cc6",
+    "same_task": true,
+    "reason": "Identical prompt asking to identify the same brand from a logo description."
+  },
+  {
+    "a": "fea443bdd52ddde80e5345d049938faa",
+    "b": "2add926468c354dc18cf576033baf022",
+    "same_task": true,
+    "reason": "Identical prompt asking to identify the same brand from a logo description."
+  },
+  {
+    "a": "d2347bff78ecbe8f63301f3e1f593cc6",
+    "b": "2add926468c354dc18cf576033baf022",
+    "same_task": true,
+    "reason": "Identical prompt asking to identify the same brand from a logo description."
+  },
+  {
+    "a": "4ff53787ac3f9ed52cf9de8602ff5675",
+    "b": "9ed7aae71d006ba82d8b13819fbab2d9",
+    "same_task": true,
+    "reason": "Identical prompt requesting the same creative web page implementation."
+  },
+  {
+    "a": "ebe1f52cec0787cb7ef3496011b341db",
+    "b": "0a9d5dee643a18ebef2932b5dc01a3d8",
+    "same_task": true,
+    "reason": "Same math problem differing only in exponent notation and punctuation."
+  },
+  {
+    "a": "ca1390043c37401a2a58d82f4f8ec62a",
+    "b": "cb0c288ae3cab1fd2037d3469a4c7a15",
+    "same_task": true,
+    "reason": "Both target the exact same documentation section, with the second explicitly stating a compatible breakdown request."
+  },
+  {
+    "a": "ca1390043c37401a2a58d82f4f8ec62a",
+    "b": "0320d993b4c2c0d7c5e127893dd0c974",
+    "same_task": true,
+    "reason": "Identical prompt referencing the exact same documentation section."
+  },
+  {
+    "a": "cb0c288ae3cab1fd2037d3469a4c7a15",
+    "b": "0320d993b4c2c0d7c5e127893dd0c974",
+    "same_task": false,
+    "reason": "Both reference the same documentation target, but only the first specifies a requested operation and intended output while the second omits any operation."
+  },
+  {
+    "a": "31624eb9f28df631302610fa71857e7b",
+    "b": "c8a1f895cf971b7225d4d27af7d2c611",
+    "same_task": true,
+    "reason": "Identical technical question asking the same two things with the same intended output."
+  },
+  {
+    "a": "107251c2abab0aafb69b82a954e30995",
+    "b": "51190c332da3253d8dcf81e34bf6856c",
+    "same_task": true,
+    "reason": "Identical request for an exact identifier string with the same constraint."
+  },
+  {
+    "a": "107251c2abab0aafb69b82a954e30995",
+    "b": "b1d823134ef388c4b493a95a99e58803",
+    "same_task": true,
+    "reason": "Identical request for an exact identifier string with the same constraint."
+  },
+  {
+    "a": "51190c332da3253d8dcf81e34bf6856c",
+    "b": "b1d823134ef388c4b493a95a99e58803",
+    "same_task": true,
+    "reason": "Identical request for an exact identifier string with the same constraint."
+  },
+  {
+    "a": "529b0daa84fc10a7cd0a1ec6c9d79d5d",
+    "b": "d09128ab8aa5749704a03b2f6bdc0936",
+    "same_task": true,
+    "reason": "Same context and explanatory question differing only by a line break."
+  },
+  {
+    "a": "aaf867b2ff073df3e1204ae1647b045b",
+    "b": "9620822b1acbd2607bc813e1de1044b7",
+    "same_task": true,
+    "reason": "Identical question checking knowledge cutoff status and month."
+  },
+  {
+    "a": "aaf867b2ff073df3e1204ae1647b045b",
+    "b": "738e7962c8e11ed7dfdf4a6d0077de23",
+    "same_task": true,
+    "reason": "Identical question checking knowledge cutoff status and month."
+  },
+  {
+    "a": "9620822b1acbd2607bc813e1de1044b7",
+    "b": "738e7962c8e11ed7dfdf4a6d0077de23",
+    "same_task": true,
+    "reason": "Identical question checking knowledge cutoff status and month."
+  },
+  {
+    "a": "b975ffd2c731b9517b1b5658a8a0fa0c",
+    "b": "b3a4f06a3afb096db2d6e8b7ae05d617",
+    "same_task": true,
+    "reason": "Identical explanatory question with the same target and intended output."
+  },
+  {
+    "a": "a40acd4c7579d061845c45d4b674ef0d",
+    "b": "454ec85c333f370f426476bf3102d836",
+    "same_task": true,
+    "reason": "Both prompts are paraphrases asking the exact same everyday logic question with identical scenario and expected answer."
+  },
+  {
+    "a": "a40acd4c7579d061845c45d4b674ef0d",
+    "b": "eea9883999a98b9d1a0164b422bb3e58",
+    "same_task": true,
+    "reason": "Both prompts are paraphrases asking the exact same everyday logic question with identical scenario and expected answer."
+  },
+  {
+    "a": "a40acd4c7579d061845c45d4b674ef0d",
+    "b": "241912ec3e9095de158a23ab28169774",
+    "same_task": true,
+    "reason": "Both prompts are paraphrases asking the exact same everyday logic question with identical scenario and expected answer."
+  },
+  {
+    "a": "454ec85c333f370f426476bf3102d836",
+    "b": "eea9883999a98b9d1a0164b422bb3e58",
+    "same_task": true,
+    "reason": "Both prompts are identical requests asking the same question with the same expected output."
+  },
+  {
+    "a": "454ec85c333f370f426476bf3102d836",
+    "b": "241912ec3e9095de158a23ab28169774",
+    "same_task": true,
+    "reason": "Both prompts are identical requests asking the same question with the same expected output."
+  },
+  {
+    "a": "eea9883999a98b9d1a0164b422bb3e58",
+    "b": "241912ec3e9095de158a23ab28169774",
+    "same_task": true,
+    "reason": "Both prompts are identical requests asking the same question with the same expected output."
+  },
+  {
+    "a": "cc35ce7362803fec8f5ab87e1e4bd1a3",
+    "b": "0954e365da6e8e2718ddf7a7f6c21ff0",
+    "same_task": true,
+    "reason": "Both prompts are identical requests asking about the origin of the same sports tactic."
+  },
+  {
+    "a": "5041a46ec947d2f17b6fc68ef403378d",
+    "b": "93baf14f6c828eea3e13ba51bee31f4f",
+    "same_task": true,
+    "reason": "Identical prompt asking for an explanation of why myths arise across cultures."
+  },
+  {
+    "a": "5041a46ec947d2f17b6fc68ef403378d",
+    "b": "89633ba8bd82b4d940bedca8a19b098d",
+    "same_task": true,
+    "reason": "Identical prompt asking for an explanation of why myths arise across cultures."
+  },
+  {
+    "a": "93baf14f6c828eea3e13ba51bee31f4f",
+    "b": "89633ba8bd82b4d940bedca8a19b098d",
+    "same_task": true,
+    "reason": "Identical prompt asking for an explanation of why myths arise across cultures."
+  },
+  {
+    "a": "e125055d6b46bbba18664c9fcc7c4621",
+    "b": "c02e21180ccfa9d7d9b7330c50d184a5",
+    "same_task": true,
+    "reason": "Same recurring task of storing a secret color and numeric code for another assistant to verify later, differing only in the specific code values."
+  },
+  {
+    "a": "70df0fc679b4c8cd27b9558b165b56ab",
+    "b": "65545dd964f830c68bda631d642b982a",
+    "same_task": true,
+    "reason": "Identical prompt asking why battery packaging is tightly sealed."
+  },
+  {
+    "a": "36b55510be2fc0046bc75d62869bc851",
+    "b": "8cb51661e4fcc144b4ab4d556344d664",
+    "same_task": true,
+    "reason": "Identical prompt asking the same two-cube calendar date puzzle."
+  },
+  {
+    "a": "36b55510be2fc0046bc75d62869bc851",
+    "b": "c38d47cfa9ec58e2ab22b92d7515670e",
+    "same_task": true,
+    "reason": "Identical prompt asking the same two-cube calendar date puzzle."
+  },
+  {
+    "a": "8cb51661e4fcc144b4ab4d556344d664",
+    "b": "c38d47cfa9ec58e2ab22b92d7515670e",
+    "same_task": true,
+    "reason": "Identical prompt asking the same two-cube calendar date puzzle."
+  },
+  {
+    "a": "fbd7806008f8357e89eb132d93c1b130",
+    "b": "d203615b5bf38703b77aaa04593d4bb9",
+    "same_task": true,
+    "reason": "Identical prompt asking to discuss a specific viewpoint on what makes a good presentation."
+  },
+  {
+    "a": "fbd7806008f8357e89eb132d93c1b130",
+    "b": "ba2058fd1c889d39c02ef9d32f99b7d5",
+    "same_task": true,
+    "reason": "Identical prompts requesting discussion of the same viewpoint on presentations."
+  },
+  {
+    "a": "fbd7806008f8357e89eb132d93c1b130",
+    "b": "ca19bf1404b2cefba88a5759f193b1d3",
+    "same_task": true,
+    "reason": "Identical prompts requesting discussion of the same viewpoint on presentations."
+  },
+  {
+    "a": "fbd7806008f8357e89eb132d93c1b130",
+    "b": "eafb50804809b034e6c1d6bd9b2c61f0",
+    "same_task": true,
+    "reason": "Identical prompts requesting discussion of the same viewpoint on presentations."
+  },
+  {
+    "a": "d203615b5bf38703b77aaa04593d4bb9",
+    "b": "ba2058fd1c889d39c02ef9d32f99b7d5",
+    "same_task": true,
+    "reason": "Identical prompts requesting discussion of the same viewpoint on presentations."
+  },
+  {
+    "a": "d203615b5bf38703b77aaa04593d4bb9",
+    "b": "ca19bf1404b2cefba88a5759f193b1d3",
+    "same_task": true,
+    "reason": "Identical prompts requesting discussion of the same viewpoint on presentations."
+  },
+  {
+    "a": "d203615b5bf38703b77aaa04593d4bb9",
+    "b": "eafb50804809b034e6c1d6bd9b2c61f0",
+    "same_task": true,
+    "reason": "Identical prompts requesting discussion of the same viewpoint on presentations."
+  },
+  {
+    "a": "ba2058fd1c889d39c02ef9d32f99b7d5",
+    "b": "ca19bf1404b2cefba88a5759f193b1d3",
+    "same_task": true,
+    "reason": "Identical prompts requesting discussion of the same viewpoint on presentations."
+  },
+  {
+    "a": "ba2058fd1c889d39c02ef9d32f99b7d5",
+    "b": "eafb50804809b034e6c1d6bd9b2c61f0",
+    "same_task": true,
+    "reason": "Identical prompts requesting discussion of the same viewpoint on presentations."
+  },
+  {
+    "a": "ca19bf1404b2cefba88a5759f193b1d3",
+    "b": "eafb50804809b034e6c1d6bd9b2c61f0",
+    "same_task": true,
+    "reason": "Identical prompts requesting discussion of the same viewpoint on presentations."
+  },
+  {
+    "a": "b100e23ffbbed3a63b5f54433764f254",
+    "b": "c14d87464d121d363f00b522c320a8ab",
+    "same_task": true,
+    "reason": "Identical prompts asking to verify the same abbreviation meaning."
+  },
+  {
+    "a": "b100e23ffbbed3a63b5f54433764f254",
+    "b": "2c43502a7c0be68fe4fd463e0ebd5eef",
+    "same_task": true,
+    "reason": "Identical prompts asking to verify the same abbreviation meaning."
+  },
+  {
+    "a": "c14d87464d121d363f00b522c320a8ab",
+    "b": "2c43502a7c0be68fe4fd463e0ebd5eef",
+    "same_task": true,
+    "reason": "Identical prompts asking to verify the same abbreviation meaning."
+  },
+  {
+    "a": "7a435ce1d7434cf853181a7bac2e59c3",
+    "b": "6c387112054d06be617b35927352889f",
+    "same_task": true,
+    "reason": "Identical etymology question requesting the same explanation."
+  },
+  {
+    "a": "dc6fd4ec7eca8bb2e03d9c08d6303beb",
+    "b": "d223de5bdff83e31527d52c59833f207",
+    "same_task": true,
+    "reason": "Identical probability problem asking for the same calculation."
+  },
+  {
+    "a": "0e6fa9e5232251027b6975073bca0c8a",
+    "b": "b5244cd8307a6e1ca62de21d422755a4",
+    "same_task": true,
+    "reason": "Same creative worldbuilding question and intended output, with a brief framing preface added in the second."
+  },
+  {
+    "a": "0e6fa9e5232251027b6975073bca0c8a",
+    "b": "60d5b18bb8beeed9b463837ce1f59a8f",
+    "same_task": true,
+    "reason": "Identical creative worldbuilding prompt requesting the same explanation."
+  },
+  {
+    "a": "b5244cd8307a6e1ca62de21d422755a4",
+    "b": "60d5b18bb8beeed9b463837ce1f59a8f",
+    "same_task": true,
+    "reason": "Same creative worldbuilding question and intended output, differing only in a brief framing preface."
+  },
+  {
+    "a": "f24d0a851cd71d19991e384cc2bce74e",
+    "b": "abdf81ad8b2f0446799280b9a3515b97",
+    "same_task": true,
+    "reason": "Identical string transformation task to construct a URL."
+  },
+  {
+    "a": "f24d0a851cd71d19991e384cc2bce74e",
+    "b": "4f8793c1f7ef88e4b8a4073a2df2eccb",
+    "same_task": true,
+    "reason": "Identical string transformation task to construct a URL."
+  },
+  {
+    "a": "abdf81ad8b2f0446799280b9a3515b97",
+    "b": "4f8793c1f7ef88e4b8a4073a2df2eccb",
+    "same_task": true,
+    "reason": "Identical string transformation task to construct a URL."
+  },
+  {
+    "a": "ed9057cf3e2ef1ece45ca93a7755413a",
+    "b": "ef4b1197ba669941555f1804e36d4bd6",
+    "same_task": true,
+    "reason": "Identical word-reordering task to form a single sentence."
+  },
+  {
+    "a": "62edbe0cd94e3856dec99620d3d4ad86",
+    "b": "5887b5c0164558363f3cb82e6e4008c6",
+    "same_task": true,
+    "reason": "Identical hardware-software compatibility check and conditional installation plan request."
+  },
+  {
+    "a": "62edbe0cd94e3856dec99620d3d4ad86",
+    "b": "c0ce3c3812056f9b87c2e2ce7cdaa929",
+    "same_task": true,
+    "reason": "Identical hardware-software compatibility check and conditional installation plan request."
+  },
+  {
+    "a": "62edbe0cd94e3856dec99620d3d4ad86",
+    "b": "a3be1f6c85ff8f5eeda6e3ec32421aff",
+    "same_task": true,
+    "reason": "Same concrete hardware-software compatibility check; one prompt also requests a conditional installation plan."
+  },
+  {
+    "a": "5887b5c0164558363f3cb82e6e4008c6",
+    "b": "c0ce3c3812056f9b87c2e2ce7cdaa929",
+    "same_task": true,
+    "reason": "Identical hardware-software compatibility check and conditional installation plan request."
+  },
+  {
+    "a": "5887b5c0164558363f3cb82e6e4008c6",
+    "b": "a3be1f6c85ff8f5eeda6e3ec32421aff",
+    "same_task": true,
+    "reason": "Same concrete hardware-software compatibility check; one prompt also requests a conditional installation plan."
+  },
+  {
+    "a": "c0ce3c3812056f9b87c2e2ce7cdaa929",
+    "b": "a3be1f6c85ff8f5eeda6e3ec32421aff",
+    "same_task": true,
+    "reason": "Same concrete hardware-software compatibility check; one prompt also requests a conditional installation plan."
+  },
+  {
+    "a": "0b052920746da0ae6c5ce239d7cab97b",
+    "b": "bde16bf3e65d4737a67ce552df31f387",
+    "same_task": true,
+    "reason": "Both prompts are identical and request the same explanation of how smartwatches detect handwashing.",
+    "overlap_comparison": true
+  }
+]

@@ -1,0 +1,751 @@
+{
+  "format_version": 5,
+  "next_node_id": 2358,
+  "next_rel_id": 17784,
+  "checkpoint_lsn": 287,
+  "commit_ts": 289,
+  "node_parts": [
+    {
+      "path": "nodes/0-262144-f427626c5a4ebbc05a0a128633dabc25.parquet",
+      "id_lo": 0,
+      "id_hi": 262144,
+      "rows": 2293,
+      "bytes": 11167731
+    }
+  ],
+  "rel_parts": [
+    {
+      "path": "relationships/0-262144-e99045062ceb1c8c9c05fd1a71dbd78b.parquet",
+      "id_lo": 0,
+      "id_hi": 262144,
+      "rows": 13643,
+      "bytes": 145144
+    }
+  ],
+  "bytes_per_node": 5104.459961406295,
+  "bytes_per_rel": 11.339915018849265,
+  "codec": "parquet",
+  "indexes": [
+    {
+      "name": "benchtask_key",
+      "label": "BenchTask",
+      "property": "id#RANGE#benchtask_key"
+    },
+    {
+      "name": "conversation_embeddings",
+      "label": "Conversation",
+      "property": "embedding#VECTOR#conversation_embeddings"
+    },
+    {
+      "name": "conversation_key",
+      "label": "Conversation",
+      "property": "id#RANGE#conversation_key"
+    },
+    {
+      "name": "fact_key",
+      "label": "Fact",
+      "property": "id#RANGE#fact_key"
+    },
+    {
+      "name": "habit_key",
+      "label": "Habit",
+      "property": "name#RANGE#habit_key"
+    },
+    {
+      "name": "localagentfile_key",
+      "label": "LocalAgentFile",
+      "property": "id#RANGE#localagentfile_key"
+    },
+    {
+      "name": "model_key",
+      "label": "Model",
+      "property": "id#RANGE#model_key"
+    },
+    {
+      "name": "modelera_key",
+      "label": "ModelEra",
+      "property": "id#RANGE#modelera_key"
+    },
+    {
+      "name": "pattern_key",
+      "label": "Pattern",
+      "property": "id#RANGE#pattern_key"
+    },
+    {
+      "name": "profile_key",
+      "label": "Profile",
+      "property": "id#RANGE#profile_key"
+    },
+    {
+      "name": "project_key",
+      "label": "Project",
+      "property": "id#RANGE#project_key"
+    },
+    {
+      "name": "revision_key",
+      "label": "Revision",
+      "property": "id#RANGE#revision_key"
+    },
+    {
+      "name": "session_key",
+      "label": "Session",
+      "property": "id#RANGE#session_key"
+    },
+    {
+      "name": "taskintent_key",
+      "label": "TaskIntent",
+      "property": "id#RANGE#taskintent_key"
+    },
+    {
+      "name": "tool_key",
+      "label": "Tool",
+      "property": "id#RANGE#tool_key"
+    },
+    {
+      "name": "topic_key",
+      "label": "Topic",
+      "property": "id#RANGE#topic_key"
+    },
+    {
+      "name": "turn_embeddings",
+      "label": "Turn",
+      "property": "embedding#VECTOR#turn_embeddings"
+    },
+    {
+      "name": "turn_key",
+      "label": "Turn",
+      "property": "id#RANGE#turn_key"
+    },
+    {
+      "name": "turn_text",
+      "label": "Turn",
+      "property": "text#FULLTEXT#turn_text"
+    },
+    {
+      "name": "user_turn_embeddings",
+      "label": "SearchTurn",
+      "property": "embedding#VECTOR#user_turn_embeddings"
+    },
+    {
+      "name": "user_turn_text",
+      "label": "SearchTurn",
+      "property": "text#FULLTEXT#user_turn_text"
+    },
+    {
+      "name": "wiki_evidence_key",
+      "label": "WikiEvidence",
+      "property": "id#RANGE#wiki_evidence_key"
+    },
+    {
+      "name": "wiki_page_key",
+      "label": "WikiPage",
+      "property": "slug#RANGE#wiki_page_key"
+    }
+  ],
+  "constraints": [
+    {
+      "name": "benchtask_key",
+      "relationship": false,
+      "label": "BenchTask",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "conversation_key",
+      "relationship": false,
+      "label": "Conversation",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "fact_key",
+      "relationship": false,
+      "label": "Fact",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "habit_key",
+      "relationship": false,
+      "label": "Habit",
+      "properties": [
+        "name"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "localagentfile_key",
+      "relationship": false,
+      "label": "LocalAgentFile",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "model_key",
+      "relationship": false,
+      "label": "Model",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "modelera_key",
+      "relationship": false,
+      "label": "ModelEra",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "pattern_key",
+      "relationship": false,
+      "label": "Pattern",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "profile_key",
+      "relationship": false,
+      "label": "Profile",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "project_key",
+      "relationship": false,
+      "label": "Project",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "revision_key",
+      "relationship": false,
+      "label": "Revision",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "session_key",
+      "relationship": false,
+      "label": "Session",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "taskintent_key",
+      "relationship": false,
+      "label": "TaskIntent",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "tool_key",
+      "relationship": false,
+      "label": "Tool",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "topic_key",
+      "relationship": false,
+      "label": "Topic",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "turn_key",
+      "relationship": false,
+      "label": "Turn",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "wiki_evidence_key",
+      "relationship": false,
+      "label": "WikiEvidence",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "wiki_page_key",
+      "relationship": false,
+      "label": "WikiPage",
+      "properties": [
+        "slug"
+      ],
+      "kind": "unique",
+      "property_type": null
+    }
+  ],
+  "theater": {
+    "databases": {
+      "neo4j": [
+        25,
+        false
+      ],
+      "system": [
+        25,
+        false
+      ],
+      "system_ontologies": [
+        25,
+        false
+      ]
+    },
+    "index_details": {
+      "benchtask_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "BenchTask"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "conversation_embeddings": {
+        "kind": "Vector",
+        "relationship": false,
+        "labels": [
+          "Conversation"
+        ],
+        "properties": [
+          "embedding"
+        ],
+        "with_properties": []
+      },
+      "conversation_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Conversation"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "fact_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Fact"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "habit_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Habit"
+        ],
+        "properties": [
+          "name"
+        ],
+        "with_properties": []
+      },
+      "localagentfile_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "LocalAgentFile"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "model_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Model"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "modelera_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "ModelEra"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "pattern_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Pattern"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "profile_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Profile"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "project_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Project"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "revision_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Revision"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "session_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Session"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "taskintent_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "TaskIntent"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "tool_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Tool"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "topic_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Topic"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "turn_embeddings": {
+        "kind": "Vector",
+        "relationship": false,
+        "labels": [
+          "Turn"
+        ],
+        "properties": [
+          "embedding"
+        ],
+        "with_properties": []
+      },
+      "turn_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Turn"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "turn_text": {
+        "kind": "Fulltext",
+        "relationship": false,
+        "labels": [
+          "Turn"
+        ],
+        "properties": [
+          "text"
+        ],
+        "with_properties": []
+      },
+      "user_turn_embeddings": {
+        "kind": "Vector",
+        "relationship": false,
+        "labels": [
+          "SearchTurn"
+        ],
+        "properties": [
+          "embedding"
+        ],
+        "with_properties": []
+      },
+      "user_turn_text": {
+        "kind": "Fulltext",
+        "relationship": false,
+        "labels": [
+          "SearchTurn"
+        ],
+        "properties": [
+          "text"
+        ],
+        "with_properties": []
+      },
+      "wiki_evidence_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "WikiEvidence"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "wiki_page_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "WikiPage"
+        ],
+        "properties": [
+          "slug"
+        ],
+        "with_properties": []
+      }
+    },
+    "index_options": {
+      "benchtask_key": {},
+      "conversation_embeddings": {
+        "indexConfig": {
+          "t": "map",
+          "v": {
+            "vector.default_search_expansion_factor": {
+              "t": "float",
+              "v": 3.0
+            },
+            "vector.dimensions": {
+              "t": "int",
+              "v": 384
+            },
+            "vector.hnsw.ef_construction": {
+              "t": "int",
+              "v": 100
+            },
+            "vector.hnsw.m": {
+              "t": "int",
+              "v": 16
+            },
+            "vector.quantization.type": {
+              "t": "string",
+              "v": "BINARY"
+            },
+            "vector.similarity_function": {
+              "t": "string",
+              "v": "COSINE"
+            }
+          }
+        }
+      },
+      "conversation_key": {},
+      "fact_key": {},
+      "habit_key": {},
+      "localagentfile_key": {},
+      "model_key": {},
+      "modelera_key": {},
+      "pattern_key": {},
+      "profile_key": {},
+      "project_key": {},
+      "revision_key": {},
+      "session_key": {},
+      "taskintent_key": {},
+      "tool_key": {},
+      "topic_key": {},
+      "turn_embeddings": {
+        "indexConfig": {
+          "t": "map",
+          "v": {
+            "vector.default_search_expansion_factor": {
+              "t": "float",
+              "v": 3.0
+            },
+            "vector.dimensions": {
+              "t": "int",
+              "v": 384
+            },
+            "vector.hnsw.ef_construction": {
+              "t": "int",
+              "v": 100
+            },
+            "vector.hnsw.m": {
+              "t": "int",
+              "v": 16
+            },
+            "vector.quantization.type": {
+              "t": "string",
+              "v": "BINARY"
+            },
+            "vector.similarity_function": {
+              "t": "string",
+              "v": "COSINE"
+            }
+          }
+        }
+      },
+      "turn_key": {},
+      "turn_text": {
+        "indexConfig": {
+          "t": "map",
+          "v": {
+            "fulltext.analyzer": {
+              "t": "string",
+              "v": "standard-no-stop-words"
+            },
+            "fulltext.eventually_consistent": {
+              "t": "bool",
+              "v": false
+            }
+          }
+        }
+      },
+      "user_turn_embeddings": {
+        "indexConfig": {
+          "t": "map",
+          "v": {
+            "vector.default_search_expansion_factor": {
+              "t": "float",
+              "v": 3.0
+            },
+            "vector.dimensions": {
+              "t": "int",
+              "v": 384
+            },
+            "vector.hnsw.ef_construction": {
+              "t": "int",
+              "v": 100
+            },
+            "vector.hnsw.m": {
+              "t": "int",
+              "v": 16
+            },
+            "vector.quantization.type": {
+              "t": "string",
+              "v": "BINARY"
+            },
+            "vector.similarity_function": {
+              "t": "string",
+              "v": "COSINE"
+            }
+          }
+        }
+      },
+      "user_turn_text": {
+        "indexConfig": {
+          "t": "map",
+          "v": {
+            "fulltext.analyzer": {
+              "t": "string",
+              "v": "standard-no-stop-words"
+            },
+            "fulltext.eventually_consistent": {
+              "t": "bool",
+              "v": false
+            }
+          }
+        }
+      },
+      "wiki_evidence_key": {},
+      "wiki_page_key": {}
+    },
+    "graph_types": {},
+    "current_graph_type": {
+      "node_types": [],
+      "edge_types": [],
+      "constraints": [],
+      "drop_constraint_names": []
+    },
+    "derived_constraints": {}
+  },
+  "query_engine": "in-memory",
+  "write_engine": "local"
+}

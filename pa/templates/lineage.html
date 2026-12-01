@@ -21,7 +21,7 @@
     <a class="lineage-cross-link" href="/ontology?dataset={{dataset}}">Explore archive structure in Ontology →</a>
   </div>
   <div class="lineage-controls">
-    <label>Dataset <select id="lineage-dataset"><option value="store" {{'selected' if dataset=='store' else ''}}>Current store</option><option value="demo" {{'selected' if dataset=='demo' else ''}}>Demo · synthetic</option></select></label>
+    <label>Dataset <select id="lineage-dataset">{% for key,label in dataset_choices %}<option value="{{key}}" {{"selected" if key==dataset else ""}}>{{label}}</option>{% endfor %}</select></label>
     <label class="lineage-focus">Trace a fact <select id="lineage-focus"><option>Loading facts…</option></select></label>
     <button id="lineage-reset" type="button">Clear highlight</button>
   </div>

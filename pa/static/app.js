@@ -1,6 +1,12 @@
+function datasetUrl(path) {
+  const url=new URL(path,location.origin);
+  const dataset=new URLSearchParams(location.search).get('dataset');
+  if(dataset && !url.searchParams.has('dataset'))url.searchParams.set('dataset',dataset);
+  return url.pathname+url.search+url.hash;
+}
 if (location.pathname === '/') {
-  if (location.hash === '#personal-bench') location.replace('/bench');
-  else if (location.hash === '#your-profile') location.replace('/wiki?page=profile');
+  if (location.hash === '#personal-bench') location.replace(datasetUrl('/bench'));
+  else if (location.hash === '#your-profile') location.replace(datasetUrl('/wiki?page=profile'));
 }
 function countLabel(value, unit, signed=false) {
   if(value==null || !Number.isFinite(Number(value)))return 'Unavailable';
@@ -40,7 +46,7 @@ for (const button of document.querySelectorAll('.run-query')) {
     button.disabled = true;
     result.textContent = 'Running query…';
     try {
-      const response = await fetch(`/api/query/${button.dataset.query}?task=${encodeURIComponent(button.dataset.task)}`);
+      const response = await fetch(datasetUrl(`/api/query/${button.dataset.query}?task=${encodeURIComponent(button.dataset.task)}`));
       if (!response.ok) throw new Error('Query failed. Check the local server.');
       const {rows} = await response.json();
       result.replaceChildren();
@@ -72,7 +78,7 @@ searchForm?.addEventListener('submit', async event => {
   const results = document.querySelector('#search-results');
   button.disabled = true; status.textContent = 'Searching your local archive…'; results.replaceChildren();
   try {
-    const response = await fetch('/api/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:document.querySelector('#archive-search-input').value})});
+    const response = await fetch(datasetUrl('/api/search'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:document.querySelector('#archive-search-input').value})});
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Search is unavailable. Check the local embedding model and migrate the store.');
     for (const row of data.rows) {
@@ -80,7 +86,7 @@ searchForm?.addEventListener('submit', async event => {
       const heading = document.createElement('h3');
       const link = document.createElement('a');
       link.textContent = row.title || 'Untitled conversation';
-      link.href = `/conversation/${encodeURIComponent(row.id)}?turn=${encodeURIComponent(row.turn_id)}#matched-turn`;
+      link.href = datasetUrl(`/conversation/${encodeURIComponent(row.id)}?turn=${encodeURIComponent(row.turn_id)}#matched-turn`);
       heading.append(link);
       const meta = document.createElement('p');meta.className='search-meta';meta.title='RRF combines word and meaning ranks; the score is a ranking value, not confidence.';
       meta.textContent = `${(row.created_at || 'Date unavailable').slice(0,10)} · ${row.fulltext_rank && row.vector_rank ? 'Matched words and meaning' : row.fulltext_rank ? 'Matched words' : 'Matched meaning'} · ${countLabel(row.turns,'user turn')} · ${countLabel(row.corrections,'correction')} · RRF score ${row.score.toFixed(4)}`;
@@ -123,7 +129,7 @@ if (graphPanel) {
     const lookup=new Map(rows.filter(r=>r.kind==='conversation').map(r=>[r.id,r]));
     document.querySelector('#edge-context').textContent=`${lookup.get(edge.source).label.slice(0,10)} → ${lookup.get(edge.target).label.slice(0,10)} · ${edge.properties.intent_verified ? 'Verified task match' : 'Heuristic prompt match'} · ${edge.label}`;
     const dl=document.querySelector('#edge-properties');dl.replaceChildren();
-    for(const [key,label] of [['gap_minutes','Time between chats'],['turns_delta','Change in user turns'],['corrections_delta','Change in corrections'],['prompt_similarity','Prompt similarity']]) {
+    for(const [key,label] of [['gap_minutes',edge.properties.sessions_overlap?'Time between chat starts (sessions overlap)':'Time between chats'],['turns_delta','Change in user turns'],['corrections_delta','Change in corrections'],['prompt_similarity','Prompt similarity']]) {
       const group=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
       dt.textContent=label; const value=edge.properties[key];dd.textContent=value==null?'Unavailable':key==='gap_minutes'?formatGap(value):key==='prompt_similarity'?Number(value).toFixed(2):countLabel(value,key==='turns_delta'?'user turn':'correction',true);group.append(dt,dd);dl.append(group);
     }
@@ -207,7 +213,7 @@ if (graphPanel) {
     if(scope.value.startsWith('community-')){render();return;}
     svg.dataset.loaded='false';status.textContent='Loading relationships…';
     try{
-      const response=await fetch(`/api/graph?${scope.value==='topic'?'topic':'task'}=${encodeURIComponent(scope.value==='topic'?graphPanel.dataset.topic:scope.value==='task'?graphPanel.dataset.task:'')}`);
+      const response=await fetch(datasetUrl(`/api/graph?${scope.value==='topic'?'topic':'task'}=${encodeURIComponent(scope.value==='topic'?graphPanel.dataset.topic:scope.value==='task'?graphPanel.dataset.task:'')}`));
       if(!response.ok)throw new Error('Could not load relationships.');
       const data=await response.json();rows=data.rows;document.querySelector('#graph-cypher').textContent=data.cypher;
       dates=[...new Set(rows.filter(r=>r.kind==='conversation').map(r=>r.label.slice(0,10)))].sort();

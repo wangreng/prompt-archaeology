@@ -12,13 +12,7 @@ from .wiki import compiled_profile, read_wiki, conflict_component
 def register(app,store):
     configured=Path(store).expanduser().resolve()
     demo=Path(__file__).resolve().parents[1]/'demo/store'
-    datasets={'store':configured,'demo':demo}
-    def selected():
-        name=request.args.get('dataset','store')
-        if name not in datasets:abort(400)
-        path=datasets[name]
-        if not (path/'manifest.json').exists():abort(404)
-        return name,path
+    from .datasets import selected_dataset as selected
 
     @app.get('/lineage')
     def lineage():

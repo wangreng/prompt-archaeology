@@ -117,7 +117,7 @@ def flagged_source(data,denylist):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source',action='append',type=Path,help='File or directory; repeatable. Default: git source files.')
-    parser.add_argument('--store',action='append',type=Path,help='Decoded graph; repeatable. Default: demo/store if present.')
+    parser.add_argument('--store',action='append',type=Path,help='Decoded graph; repeatable. Default: bundled demo stores if present.')
     parser.add_argument('--denylist',help='Local literal terms; defaults to PA_PRIVACY_DENYLIST. Never commit this file.')
     args = parser.parse_args(argv)
     try:
@@ -133,9 +133,11 @@ def main(argv=None):
             files.update(p for p in source.rglob('*') if not any(part in ('.git','.venv','__pycache__') for part in p.relative_to(source).parts)) if source.is_dir() else files.add(source)
     else:
         files = {Path(raw.decode()) for raw in subprocess.check_output(['git','ls-files','-co','--exclude-standard','-z']).split(b'\0') if raw}
-    stores = [p.expanduser() for p in args.store] if args.store else [Path('demo/store')]
-    if not args.source and Path('demo/store/manifest.json').exists() and Path('demo/store') not in stores:
-        stores.append(Path('demo/store'))
+    stores = [p.expanduser() for p in args.store] if args.store else []
+    if not args.store or not args.source:
+        for bundled in (Path('demo/store'),Path('demo/persona/store')):
+            if (bundled/'manifest.json').exists() and bundled not in stores:
+                stores.append(bundled)
     deny_path = args.denylist or os.environ.get('PA_PRIVACY_DENYLIST')
     if deny_path and args.source:
         configured = Path(deny_path).expanduser().resolve()

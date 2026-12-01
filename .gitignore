@@ -25,3 +25,9 @@ store/
 # Local identifiers must never enter a commit.
 denylist.txt
 denylist.local.txt
+
+!demo/persona/conversations.json
+!demo/persona/store/
+!demo/persona/store/**
+!demo/persona/store/wal/*.log
+demo/persona/store/**/.cypherlite.writer

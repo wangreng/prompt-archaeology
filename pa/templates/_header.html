@@ -1,13 +1,14 @@
 <header class="site-header">
   <div class="header-left">
-    <a class="brand" href="{{ header_home|default('/') }}">Prompt Archaeology<span class="brand-rule">/</span><span class="brand-note">Conversation fieldbook</span></a>
+    <a class="brand" href="{{ dataset_url(header_home|default('/')) }}">Prompt Archaeology<span class="brand-rule">/</span><span class="brand-note">Conversation fieldbook</span></a>
     <nav class="site-nav" aria-label="Primary">
-      <a href="/" {% if active_nav == 'fieldbook' %}aria-current="page"{% endif %}>Fieldbook</a>
+      <a href="{{url_for('index')}}" {% if active_nav == 'fieldbook' %}aria-current="page"{% endif %}>Fieldbook</a>
       <a href="{{ url_for(wiki_endpoint|default('wiki'), dataset=wiki_dataset|default(none)) }}" {% if active_nav == 'wiki' %}aria-current="page"{% endif %}>Wiki</a>
-      <a href="/ontology{% if wiki_dataset is defined and wiki_dataset %}?dataset={{ wiki_dataset }}{% endif %}" {% if active_nav == 'ontology' %}aria-current="page"{% endif %}>Ontology</a>
-      <a href="/lineage{% if wiki_dataset is defined and wiki_dataset %}?dataset={{ wiki_dataset }}{% endif %}" {% if active_nav == 'lineage' %}aria-current="page"{% endif %}>Lineage</a>
-      <a href="/bench" {% if active_nav == 'bench' %}aria-current="page"{% endif %}>Bench</a>
+      <a href="{{dataset_url('/ontology')}}" {% if active_nav == 'ontology' %}aria-current="page"{% endif %}>Ontology</a>
+      <a href="{{url_for('lineage')}}" {% if active_nav == 'lineage' %}aria-current="page"{% endif %}>Lineage</a>
+      <a href="{{url_for('bench')}}" {% if active_nav == 'bench' %}aria-current="page"{% endif %}>Bench</a>
     </nav>
   </div>
+  <form class="dataset-switcher" action="/" method="get"><label for="dataset-choice">Dataset</label><select id="dataset-choice" name="dataset">{% for key,label in dataset_choices %}<option value="{{key}}" {% if key==dataset %}selected{% endif %}>{{label}}</option>{% endfor %}</select><button type="submit">Open</button></form>
   <span class="local">{{ header_status|default('Local graph · Relate') }}</span>
 </header>

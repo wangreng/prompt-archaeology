@@ -28,8 +28,8 @@ These are complementary views, not a benchmark of other products.
 Open **http://127.0.0.1:8000**, then use the three **Start here** chips:
 
 1. **Fresh retry · 19 → 1 turn** selects the earlier chat and its fresh retry.
-2. **Later revisit across eras** opens the same-intent comparison across time.
-3. **Hybrid search** searches “checkout API errors” by words and meaning.
+2. **Why-graph** traces sources, facts, and decisions in Lineage.
+3. **Self-wiki** opens the compiled profile and dated observations.
 
 In the profile, **Investigate** opens that topic's conversations in the graph.
 Select an arrow for its gap, turn delta, correction delta and similarity.
@@ -340,3 +340,15 @@ Use a new or empty output directory. The exporter records owned files in
 marked directory; it never overwrites unrelated files. Snapshot months use the saved
 store timezone and creation dates, while aggregate membership uses each fact’s
 saved timezone. Retained evidence versions remain distinct from revised live chats.
+
+<!-- persona-stats:start -->
+## Second dataset: persona (real structure)
+
+The default homepage remains the synthetic demo. Choose **Persona · real structure** in the dataset switcher, or run `./demo.sh` and open **http://127.0.0.1:8000/?dataset=persona**.
+
+The persona store contains **277 conversations**, **228 intent groups** (27 verified), **1 strict retry** (the wristband/handwashing pair), **3 revisits**, and **27 revision chains** across 24 conversations (37 revision nodes). Its wiki has **23 active proposals**, **21 stale**, aged **177–536 days** as of **2026-11-10** (the latest stored conversation date).
+
+Wristband comparison: **9 → 3 user turns, 3 → 0 corrections**. A fresh chat with fewer turns; the sessions overlap, so this doesn't show the restart fixed it. Shorter chats do not establish answer quality, and the assistant's sensor explanations are not independently verified.
+
+Content was rewritten into a fictional engineer with two daughters; timestamps, turn counts, branches and edits/regenerations retain real chat structure. Identifying conversations were dropped. See [derivation and privacy checks](docs/PERSONA_DEMO.md). These figures are generated from the built store by `uv run python scripts/persona_stats.py --write`; CI checks them against the store.
+<!-- persona-stats:end -->
