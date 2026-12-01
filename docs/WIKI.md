@@ -117,7 +117,9 @@ proposed and decided statement facts, and Lineage exposes `LANDED_AS` links.
 Statement identity uses the retained turn ID and normalized text (Unicode NFKC,
 case folding and collapsed whitespace), not the assigned intent. Intent changes
 create superseding revisions in the same statement row; older intent-based metrics
-are grouped the same way without rewriting their saved evidence. Different turns
+are grouped the same way without rewriting their saved evidence. An unchanged
+legacy content hash is reused when all properties and evidence versions match;
+the metric-format upgrade alone does not create history. Different turns
 remain separate even when their wording matches. Lineage expands landing links in
 both directions to show both facts and citations; selecting the proposal highlights
 the directed proposal-to-decision path.

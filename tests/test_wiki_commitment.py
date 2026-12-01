@@ -151,3 +151,21 @@ def test_search_keeps_landing_peer_and_its_citation(tmp_path):
             assert {f['turn_id'] for f in data['facts']}=={'old','land'}
             assert {c['id'] for f in data['facts'] for c in f['evidence']}=={'old','land'}
             assert len(data['presentation'])==2
+
+
+def test_genuine_legacy_hash_is_reused_until_intent_changes(tmp_path,monkeypatch):
+    import pa.wiki as wiki
+    with Store(tmp_path/'store') as db:
+        populate(db)
+        # Emit the original PR's metric AND content hash, not just a relabeled node.
+        with monkeypatch.context() as patch:
+            patch.setattr(wiki,'statement_metric',lambda turn,text:'commitment:'+({'old':'cache','land':'cache','stale':'csv','boundary':'queue'}[turn])+':'+turn)
+            compile_wiki(db)
+        before=db.execute('MATCH(f:Fact) RETURN f.id AS id,f.content_id AS content ORDER BY id')
+        compile_wiki(db)
+        assert db.execute('MATCH(f:Fact) RETURN f.id AS id,f.content_id AS content ORDER BY id')==before
+        assert not db.execute('MATCH(a:Fact)-[:SUPERSEDED_BY]->(b:Fact) WHERE a.turn_id="old" RETURN a.id')
+        db.execute('MATCH(c:Conversation {id:"old"})-[r:ABOUT]->() DELETE r WITH c MERGE(t:TaskIntent {id:"verified-cache"}) CREATE(c)-[:ABOUT]->(t)')
+        compile_wiki(db)
+        assert db.execute('MATCH(a:Fact)-[:SUPERSEDED_BY]->(b:Fact) WHERE a.turn_id="old" AND b.active=true RETURN b.subject AS subject')==[{'subject':'verified-cache'}]
+        assert len([r for r in wiki.read_wiki(db)['commitments'] if r['lead']['turn_id']=='old'])==1

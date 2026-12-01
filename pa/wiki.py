@@ -149,6 +149,15 @@ def compile_wiki(db):
     if not any(row['ids'] is not None for row in snapshots):active=set(old_by_id)
     # Reappearing content is a new revision, not a backwards edge to a retired ID.
     active_content={old_by_id[fid].get('content_id',fid):fid for fid in sorted(active) if fid in old_by_id}
+    # Accept an unchanged legacy identity only when every property and saved
+    # evidence version matches; do not rewrite its immutable metric/content ID.
+    for content,fact in facts.items():
+        if not fact.get('turn_id'):continue
+        props={k:v for k,v in fact.items() if k not in ('id','evidence')}
+        props['metric']='commitment:'+fact['subject']+':'+fact['turn_id']
+        legacy=_id([props,[(cid,versions[cid][0]) for cid in fact['evidence']]])
+        if legacy in active_content and legacy!=content:
+            active_content[content]=active_content.pop(legacy)
     prior=db.execute('MATCH(p:WikiPage {slug:"profile"}) RETURN p.generation AS generation')
     generation=(prior[0]['generation'] or 0) if prior else 0
     if set(facts)!=set(active_content):generation+=1
