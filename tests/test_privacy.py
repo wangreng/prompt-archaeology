@@ -236,3 +236,11 @@ def test_explicit_store_still_checks_sensitive_default_graph(tmp_path):
         db.execute('CREATE(:Turn {text:"ordinary"})')
     result=scan(tmp_path,'--store',str(tmp_path/'other-store'))
     assert result.returncode!=0 and 'decoded graph properties' in result.stderr
+
+
+def test_card_final_group_is_not_lost_as_expiry():
+    assert privacy.flagged('Card: '+'6212 3456 '+'7890 0001 '+'01/2029')
+
+
+def test_card_followed_by_unpadded_expiry():
+    assert privacy.flagged('4111'+'111111111111'+' 9/29')

@@ -58,8 +58,8 @@ def flagged(text,denylist=()):
     text = unicodedata.normalize('NFKC',text)
     if any(p.search(text) for p in [*COMPILED,*denylist]) or PHONE.search(text) or LOCAL_PHONE.search(text):
         return True
-    card_text = re.sub(r'(?<=\d)[ -]+(?:0[1-9]|1[0-2])/(?:\d{4}|\d{2})(?!\d)', ' EXPIRY', text)
-    for match in CARD.finditer(card_text):
+    card_text = re.sub(r'(?<=\d)[ -]+(?:0?[1-9]|1[0-2])/(?:\d{4}|\d{2})(?!\d)', ' EXPIRY', text)
+    for match in (m for candidate in (text,card_text) for m in CARD.finditer(candidate)):
         digits = re.sub(r'\D','',match.group())
         issuer = digits[0] in '3456' or len(digits)==16 and 2221 <= int(digits[:4]) <= 2720
         if issuer and luhn(digits):
