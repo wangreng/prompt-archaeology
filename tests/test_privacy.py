@@ -151,3 +151,15 @@ def test_fractional_numeric_statistics_are_not_identifiers():
 
 def test_fractional_digits_are_not_mobile_numbers():
     assert not privacy.flagged('measurement=0.'+'138'+'00138000')
+
+
+def test_numbered_contact_list_is_not_a_decimal_fraction():
+    assert privacy.flagged('1.'+'138-'+'0013-8000')
+
+
+def test_json_decimal_is_not_rounded_into_a_card():
+    assert not privacy.flagged_source('{"measurement":'+'4111'+'111111111111.25}',[])
+
+
+def test_extreme_json_exponents_do_not_expand():
+    assert not privacy.flagged_source('{"measurement":1e100000000}',[])
