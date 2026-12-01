@@ -244,3 +244,19 @@ def test_card_final_group_is_not_lost_as_expiry():
 
 def test_card_followed_by_unpadded_expiry():
     assert privacy.flagged('4111'+'111111111111'+' 9/29')
+
+
+def test_bundled_persona_graph_is_decoded_by_default(tmp_path):
+    with Store(tmp_path/'demo/persona/store') as db:
+        db.execute('CREATE(:Turn {text:$text})',{'text':'alex'+'@'+'example.test'})
+    result=scan(tmp_path)
+    assert result.returncode!=0 and 'decoded graph properties' in result.stderr
+    assert 'unexpected binary' not in result.stderr
+
+
+def test_explicit_source_keeps_default_bundled_graph_checks(tmp_path):
+    source=tmp_path/'safe.json';source.write_text('[]')
+    with Store(tmp_path/'demo/store') as db:
+        db.execute('CREATE(:Turn {text:$text})',{'text':'alex'+'@'+'example.test'})
+    result=scan(tmp_path,'--source',str(source))
+    assert result.returncode!=0 and 'decoded graph properties' in result.stderr

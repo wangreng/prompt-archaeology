@@ -113,7 +113,7 @@ $('#ontology-search').addEventListener('input',()=>{
  const q=$('#ontology-search').value.trim();$('#ontology-results').replaceChildren();$('#ontology-search-status').textContent='';
  if(q)timer=setTimeout(()=>search(q),180);
 });
-$('#ontology-dataset').addEventListener('change',()=>{++searchId;clearTimeout(timer);if(searchController)searchController.abort();$('#ontology-search').value='';$('#ontology-results').replaceChildren();$('#ontology-search-status').textContent='';const lin=$('#ontology-lineage-link');if(lin)lin.href='/lineage?dataset='+encodeURIComponent($('#ontology-dataset').value);navigate('domains');});
+$('#ontology-dataset').addEventListener('change',()=>{location.href='/ontology?dataset='+encodeURIComponent($('#ontology-dataset').value);});
 $('#ontology-close').addEventListener('click',()=>{$('#ontology-inspector').hidden=true;svg.querySelectorAll('.is-selected').forEach(n=>n.classList.remove('is-selected'));});
 window.addEventListener('popstate',()=>{++searchId;clearTimeout(timer);if(searchController)searchController.abort();$('#ontology-search').value='';$('#ontology-results').replaceChildren();$('#ontology-search-status').textContent='';const p=new URLSearchParams(location.search);$('#ontology-dataset').value=p.get('dataset')||'store';navigate(p.get('level')||(location.pathname.endsWith('/graph')?'graph':'domains'),p.get('id')||'',Number(p.get('offset')||0),false);});
 let resizeTimer,lastWidth=0;new ResizeObserver(()=>{const width=canvas.clientWidth;if(width===lastWidth)return;lastWidth=width;clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(current)render(current);},180);}).observe(canvas);

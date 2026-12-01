@@ -73,7 +73,30 @@ def main():
                 assert len(sources)==5
                 for source in sources:
                     assert 'synthetic-' in source and 'user' in get(source).lower()
-                print('PASS fresh clone: demo, lineage, wiki navigation, five source citations; clean uv/HF caches, no model calls',flush=True)
+                persona=json.loads((clone/'demo/persona/stats.json').read_text())
+                persona_home=get('/?dataset=persona')
+                assert str(persona['conversations'])+' conversations' in persona_home
+                assert 'sessions overlap' in persona_home
+                assert '19 → 1 turn' in html
+                for name in ('retries','revisits','corrections','profile'):
+                    result=subprocess.check_output([str(clone/'.venv/bin/pa'),'query',name,'--store','demo/persona/store'],cwd=clone,env=env,text=True)
+                    assert json.loads(result),name
+                    assert json.loads(get('/api/query/'+name+'?dataset=persona'))['rows'],name
+                retry=json.loads(get('/api/query/retries?dataset=persona'))['rows']
+                assert len(retry)==persona['strict_retries']
+                assert (retry[0]['earlier_turns'],retry[0]['later_turns'],retry[0]['earlier_corrections'],retry[0]['later_corrections'])==(9,3,3,0)
+                assert 'Proposed, never landed' in get('/wiki?dataset=persona')
+                for cid in (retry[0]['earlier_id'],retry[0]['later_id']):
+                    assert 'user' in get('/conversation/'+cid+'?dataset=persona').lower()
+                for endpoint in ('/api/ontology','/api/lineage'):
+                    selected=json.loads(get(endpoint+'?dataset=persona'))
+                    default=json.loads(get(endpoint+'?dataset=demo'))
+                    assert selected['dataset']=='persona'
+                    assert selected['nodes'] and selected['nodes']!=default['nodes']
+                for path in ('/ontology','/lineage','/bench'):
+                    assert 'dataset=persona' in get(path+'?dataset=persona')
+                subprocess.run([str(clone/'.venv/bin/python'),'scripts/persona_stats.py'],cwd=clone,env=env,check=True)
+                print('PASS fresh clone: both datasets, isolated query results, overlapping wristband retry, wiki and dataset navigation; no model calls',flush=True)
             finally:
                 server.terminate()
                 try:
