@@ -1,6 +1,6 @@
 schema: https://neo4j.com/docs/ontology-graph-spec/1.1.0/schema.json
 id: prompt-archaeology
-version: '2'
+version: '3'
 description: Lexical provenance, resolved task taxonomy and evidence-backed descriptive
   habits. ISO dates are strings. Session also carries Conversation once a user prompt
   exists.
@@ -232,9 +232,24 @@ nodes:
   Fact:
     label: Fact
     description: Immutable compiled observation with distinct conversation evidence;
-      status records supersession or source disagreement.
+      status records supersession or source disagreement. Commitment is an independent
+      user-wording proxy (proposed, decided, unknown), keyed to one existing TaskIntent.
     properties:
       id:
+        type: STRING
+      commitment:
+        type: STRING
+      subject:
+        type: STRING
+      subject_label:
+        type: STRING
+      observed_at:
+        type: STRING
+      turn_id:
+        type: STRING
+      position:
+        type: INTEGER
+      conversation_id:
         type: STRING
       content_id:
         type: STRING
@@ -270,6 +285,8 @@ nodes:
   WikiPage:
     label: WikiPage
     properties:
+      as_of:
+        type: STRING
       slug:
         type: STRING
       title:
@@ -471,6 +488,13 @@ relationships:
       node: Fact
     to:
       node: Conversation
+  LANDED_AS:
+    type: LANDED_AS
+    description: Proposed Fact to earliest later active decided Fact for the exact same TaskIntent ID; wording evidence, not proof of delivery. Historical links are retained.
+    from:
+      node: Fact
+    to:
+      node: Fact
   SUPERSEDED_BY:
     type: SUPERSEDED_BY
     from:

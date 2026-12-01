@@ -3,6 +3,7 @@ CREATE VECTOR INDEX `turn_embeddings` FOR (n:`Turn`) ON (n.`embedding`) OPTIONS 
 CREATE FULLTEXT INDEX `turn_text` FOR (n:`Turn`) ON EACH [n.`text`] OPTIONS {indexConfig: {`fulltext.analyzer`: 'standard-no-stop-words',`fulltext.eventually_consistent`: false}};
 CREATE VECTOR INDEX `user_turn_embeddings` FOR (n:`SearchTurn`) ON (n.`embedding`) OPTIONS {indexConfig: {`vector.default_search_expansion_factor`: 3.0,`vector.dimensions`: 384,`vector.hnsw.ef_construction`: 100,`vector.hnsw.m`: 16,`vector.quantization.type`: 'BINARY',`vector.similarity_function`: 'COSINE'}};
 CREATE FULLTEXT INDEX `user_turn_text` FOR (n:`SearchTurn`) ON EACH [n.`text`] OPTIONS {indexConfig: {`fulltext.analyzer`: 'standard-no-stop-words',`fulltext.eventually_consistent`: false}};
+CREATE CONSTRAINT `benchtask_key` FOR (n:`BenchTask`) REQUIRE (n.`id`) IS UNIQUE;
 CREATE CONSTRAINT `conversation_key` FOR (n:`Conversation`) REQUIRE (n.`id`) IS UNIQUE;
 CREATE CONSTRAINT `fact_key` FOR (n:`Fact`) REQUIRE (n.`id`) IS UNIQUE;
 CREATE CONSTRAINT `habit_key` FOR (n:`Habit`) REQUIRE (n.`name`) IS UNIQUE;

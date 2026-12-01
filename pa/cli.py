@@ -16,6 +16,10 @@ def main():
             sub.add_argument('--timezone', default='Asia/Shanghai')
         if name == 'serve':
             sub.add_argument('--port', type=int, default=8000)
+    sub = commands.add_parser('lint')
+    sub.add_argument('--store', default='demo/store')
+    sub.add_argument('--stale-proposals', action='store_true', required=True)
+    sub.add_argument('--json', action='store_true')
     sub = commands.add_parser('sync')
     sub.add_argument('connector', choices=('local-agents','chat-archive'))
     sub.add_argument('--store', default=str(__import__('pathlib').Path.home() / '.local/share/prompt-archaeology/store'))
@@ -55,6 +59,16 @@ def main():
             bench.add_argument('--all', action='store_true')
             bench.add_argument('--out', required=True)
     args = parser.parse_args()
+    if args.command == 'lint':
+        from .wiki import stale_proposals
+        with Store(args.store,read_only=True) as db:result=stale_proposals(db)
+        if args.json:print(json.dumps(result,ensure_ascii=False,indent=2))
+        else:
+            print(f"Proposed, never landed · as of {result['as_of'] or 'unknown'} · older than 30 days")
+            for f in result['proposals']:
+                print(f"{f['age_days']}d · {f['subject_label']}: {f['statement']} · " + ', '.join(c['id'] for c in f['evidence']))
+            if not result['proposals']:print('No stale proposals in the compiled wiki. Run pa compile after changing sources.')
+        return
     if args.command == 'bench':
         from .bench import mine, export_task, cards
         try:

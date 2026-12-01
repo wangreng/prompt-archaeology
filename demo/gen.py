@@ -573,6 +573,20 @@ for i,spec in enumerate(retry_specs):
     a['labels']=['correction']*corrections+['refinement']*(turns-1-corrections)
 
 
+# Commitment examples replace existing refinement turns; counts and initial tasks stay fixed.
+for family,entries in {
+    'sql':[(0,'Maybe we could try pre-aggregating order items for these SQL totals.')],
+    'regex':[(0,'Should we use a CSV parser for these quoted fields?')],
+    'react':[(0,'Maybe we could try AbortController for this React data fetch.'),
+             (1,'We decided on AbortController for this React data fetch.')],
+}.items():
+    members=[s for s in ALL_SPECS if DEMO_ANALYSIS[det_uuid('conv:'+s['id'])]['family']==family]
+    for index,text in entries:
+        turn=min(REFINEMENTS[family])
+        _,reply=members[index]['corrections'][turn]
+        members[index]['corrections'][turn]=(text,reply)
+
+
 def main() -> None:
     out_dir = Path(__file__).resolve().parent
     out_path = out_dir / "conversations.json"

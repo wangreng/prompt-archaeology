@@ -36,3 +36,22 @@ assert.deepEqual([...trace.nodes].sort(),['bench','new','old','source']);
 assert.deepEqual([...trace.edges], [edges[1],edges[0],edges[2]]);
 assert.ok(!trace.edges.has(shortcut),'ancestor-to-descendant shortcut bypasses selected fact');
 console.log('lineage trace: only traversed edges highlighted');
+const {lineageVisible}=require('../pa/static/lineage.js');
+const landing={source:'proposal',target:'decision',kind:'LANDED_AS'};
+const landingEdges=[landing,
+ {source:'proposal-observation',target:'proposal',kind:'COMPILED_AS'},
+ {source:'proposal-source',target:'proposal-observation',kind:'EVIDENCE_FOR'},
+ {source:'decision-observation',target:'decision',kind:'COMPILED_AS'},
+ {source:'decision-source',target:'decision-observation',kind:'EVIDENCE_FOR'},
+ {source:'unrelated-source',target:'unrelated',kind:'EVIDENCE_FOR'}];
+const landingNodes=['proposal','decision','proposal-observation','proposal-source','decision-observation','decision-source','unrelated-source','unrelated'].map(id=>({id}));
+const shown=lineageVisible('proposal',landingNodes,landingEdges);
+assert.equal(shown.nodes.length,6);
+assert.ok(shown.edges.includes(landing));
+assert.ok(shown.nodes.some(n=>n.id==='decision-source'));
+assert.deepEqual(lineageVisible('decision',landingNodes,landingEdges),shown);
+const landingTrace=lineageTrace('proposal',shown.edges);
+assert.ok(landingTrace.nodes.has('decision'));
+assert.ok(landingTrace.edges.has(landing),'proposal to decision arrow is highlighted');
+assert.ok(!landingTrace.nodes.has('unrelated'));
+console.log('lineage landing: focused proposal includes decision, evidence and traced landing edge');

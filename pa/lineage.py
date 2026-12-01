@@ -6,6 +6,7 @@ NOTES = [
     'Arrows follow evidence flow (source → consumer); stored DERIVED_FROM and EVIDENCED_BY point in the reverse direction.',
     'Observation nodes project a stored wiki compilation, not a new extraction or model inference.',
     'SHARED_SOURCE is a deterministic association: fact and bench task cite the same source ID. It does not imply the fact created the task.',
+    'LANDED_AS follows a proposed statement to later decided wording and retains both sources.',
     'Conflicts are annotations, excluded from upstream/downstream traversal.',
 ]
 
@@ -43,13 +44,13 @@ def build_lineage(db):
         if (row['fact'],row['cid']) not in versioned and 'source:'+str(row['cid']) in nodes:
             evidence[row['fact']].add(row['cid'])
             evidence_nodes[row['fact']].add('source:'+row['cid'])
-    relations=db.execute('MATCH(a:Fact)-[r:SUPERSEDED_BY|CONTRADICTS]->(b:Fact) RETURN a.id AS a,b.id AS b,type(r) AS kind')
+    relations=db.execute('MATCH(a:Fact)-[r:SUPERSEDED_BY|CONTRADICTS|LANDED_AS]->(b:Fact) RETURN a.id AS a,b.id AS b,type(r) AS kind')
     superseded={r['a'] for r in relations if r['kind']=='SUPERSEDED_BY'}
     for fid,f in sorted(facts.items()):
         sources=sorted(evidence[fid])
         label=f.get('statement') or fid
         status='superseded' if fid in superseded or f.get('active') is False else f.get('status','current')
-        add('fact:'+fid,label,2,source_id=fid,kind='Fact',status=status,page=f.get('page'),evidence_ids=sources,evidence_node_ids=sorted(evidence_nodes[fid]),
+        add('fact:'+fid,label,2,source_id=fid,kind='Fact',status=status,commitment=f.get('commitment','unknown'),page=f.get('page'),evidence_ids=sources,evidence_node_ids=sorted(evidence_nodes[fid]),
             period_start=f.get('period_start'),period_end=f.get('period_end'),scope=f.get('source'),metric=f.get('metric'))
         add('observation:'+fid,'Observed: '+label,1,kind='Observation',derived=True,
             evidence_ids=sources,evidence_node_ids=sorted(evidence_nodes[fid]),fact_id=fid,description='Projection of the stored wiki compilation; no new claim extraction.')
