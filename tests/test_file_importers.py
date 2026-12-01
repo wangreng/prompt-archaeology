@@ -103,3 +103,119 @@ def test_gemini_zip_all_parts_and_offline_graph(tmp_path,monkeypatch):
         rows=db.execute('MATCH(c:Conversation) RETURN c.platform AS platform,c.model_era AS era,c.turns AS turns')
         assert sorted(r['turns'] for r in rows)==[1,2]
         assert all(r['platform']=='gemini' and r['era']=='unknown era' for r in rows)
+
+
+def test_chatgpt_revisions_preserve_active_graph_and_metrics(tmp_path):
+    from pa.ingest import ingest, normalize
+    from pa.store import Store
+    from pa.profile import load_profile
+    from test_ingest import TinyEmbedder
+    raw=json.loads((FIXTURES/'importers/chatgpt_branches.json').read_text())
+    parsed=chatgpt(raw)
+    assert [m['text'] for m in parsed['chat_messages']]==[
+        'Summarize the release in three bullets.','Active reply','Include the migration steps.']
+    assert normalize(parsed)['messages'][0]['regenerations']==1
+    path=tmp_path/'export.json';path.write_text(json.dumps([parsed]))
+    store=tmp_path/'graph'
+    assert ingest([path],store,offline=True,embedder=TinyEmbedder())['processed']==1
+    with Store(store) as db:
+        assert db.execute('MATCH(t:Turn) RETURN t.id AS id,t.text AS text ORDER BY id')==[
+            {'id':'chatgpt:edits:0','text':'Summarize the release in three bullets.'},
+            {'id':'chatgpt:edits:1','text':'Include the migration steps.'}]
+        assert db.execute('MATCH(a)-[:NEXT]->(b) RETURN a.id AS a,b.id AS b')==[{'a':'chatgpt:edits:0','b':'chatgpt:edits:1'}]
+        assert db.execute('MATCH(a:Revision)-[:REVISED_TO]->(b:Turn) RETURN a.text AS old,b.text AS new,a.off_branch AS off_branch,b.regenerations AS regenerations')==[
+            {'old':'No, obsoleteword: write everything.','new':'Summarize the release in three bullets.','off_branch':True,'regenerations':1}]
+        assert db.execute('MATCH(c:Conversation) RETURN c.turns AS turns,c.corrections AS corrections')==[{'turns':2,'corrections':0}]
+        assert db.execute('MATCH(t:SearchTurn) RETURN count(t) AS n')==[{'n':2}]
+        assert db.execute('MATCH()-[r:RETRIED_AS|REVISITED_AS]->() RETURN count(r) AS n')==[{'n':0}]
+        profile=load_profile(db)
+    assert ingest([path],store,offline=True,embedder=TinyEmbedder())['skipped']==1
+    # Removing the branches must leave the same metrics/profile and clean up revisions.
+    for node in ('old','answer-old','unrelated'):raw['mapping'].pop(node)
+    path.write_text(json.dumps([chatgpt(raw)]))
+    ingest([path],store,offline=True,embedder=TinyEmbedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(r:Revision) RETURN count(r) AS n')==[{'n':0}]
+        assert load_profile(db)==profile
+
+
+@pytest.mark.parametrize('active_time', [1735689601.5,1735689603])
+def test_revision_order_uses_time_not_selected_branch(active_time):
+    raw=json.loads((FIXTURES/'importers/chatgpt_branches.json').read_text())
+    raw['mapping']['new']['message']['create_time']=active_time
+    versions=chatgpt(raw)['chat_messages'][0]['revisions']
+    assert [v['source_id'] for v in versions]==['old','new']
+    raw['mapping']['old']['message']['create_time']=active_time+1
+    versions=chatgpt(raw)['chat_messages'][0]['revisions']
+    assert [v['source_id'] for v in versions]==['new','old']
+
+
+def test_conversation_discloses_escaped_revisions(tmp_path):
+    from pa.ingest import ingest
+    from pa.web import create_app
+    from test_ingest import TinyEmbedder
+    raw=json.loads((FIXTURES/'importers/chatgpt_branches.json').read_text())
+    raw['mapping']['old']['message']['content']['parts']=['<script>earlier prompt</script>']
+    path=tmp_path/'export.json';path.write_text(json.dumps([chatgpt(raw)]))
+    store=tmp_path/'graph'
+    ingest([path],store,offline=True,embedder=TinyEmbedder())
+    response=create_app(store).test_client().get('/conversation/chatgpt:edits')
+    assert response.status_code==200
+    assert 'edited ×1' in response.text
+    assert '&lt;script&gt;earlier prompt&lt;/script&gt;' in response.text
+    assert '<script>earlier prompt</script>' not in response.text
+
+
+def test_multiple_revisions_and_selection_changes(tmp_path):
+    from copy import deepcopy
+    from pa.ingest import ingest
+    from pa.store import Store
+    from pa.search import search
+    from test_ingest import TinyEmbedder
+    raw=json.loads((FIXTURES/'importers/chatgpt_branches.json').read_text())
+    for i in range(8):
+        node=deepcopy(raw['mapping']['old'])
+        node['message']['create_time']=1735689610+i
+        raw['mapping'][f'later-{i}']=node
+    path=tmp_path/'export.json';store=tmp_path/'graph'
+    for selected in ('followup','old','followup'):
+        raw['current_node']=selected
+        path.write_text(json.dumps([chatgpt(raw)]))
+        ingest([path],store,offline=True,embedder=TinyEmbedder())
+        with Store(store) as db:
+            assert db.execute('MATCH(r:Revision) RETURN count(r) AS n')==[{'n':9}]
+            assert db.execute('MATCH()-[r:REVISED_TO]->() RETURN count(r) AS n')==[{'n':9}]
+            assert db.execute('MATCH(a:Revision {source_id:"later-0"})-[:REVISED_TO]->(b:Revision) RETURN b.source_id AS id')==[{'id':'later-1'}]
+            assert db.execute('MATCH(c:Conversation) RETURN c.turns AS turns,c.corrections AS corrections')==[{'turns':1 if selected=='old' else 2,'corrections':0}]
+            hits=search(db,'obsoleteword',embedder=TinyEmbedder())
+            assert all(':revision:' not in hit['turn_id'] for hit in hits)
+            if selected!='old':assert all(hit['fulltext_rank'] is None for hit in hits)
+
+
+def test_equal_time_revision_order_survives_branch_selection():
+    raw=json.loads((FIXTURES/'importers/chatgpt_branches.json').read_text())
+    raw['mapping']['old']['message']['create_time']=raw['mapping']['new']['message']['create_time']
+    orders=[]
+    for selected in ('old','new'):
+        raw['current_node']=selected
+        orders.append([v['source_id'] for v in chatgpt(raw)['chat_messages'][0]['revisions']])
+    assert orders[0]==orders[1]
+
+
+def test_undated_revision_does_not_reject_dated_active_branch():
+    raw=json.loads((FIXTURES/'importers/chatgpt_branches.json').read_text())
+    raw.pop('create_time')
+    raw['mapping']['old']['message'].pop('create_time')
+    raw['mapping']['unused']=None
+    result=chatgpt(raw)
+    old=next(v for v in result['chat_messages'][0]['revisions'] if v['off_branch'])
+    assert old['created_at'] is None
+    assert old['text']=='No, obsoleteword: write everything.'
+    assert [v['source_id'] for v in result['chat_messages'][0]['revisions']]==['old','new']
+
+
+def test_regeneration_with_reasoning_branch_starts():
+    raw=json.loads((FIXTURES/'importers/chatgpt_branches.json').read_text())
+    for node in ('answer','answer-old'):
+        raw['mapping'][node]['message']['channel']='analysis'
+    assert chatgpt(raw)['chat_messages'][0]['regenerations']==1

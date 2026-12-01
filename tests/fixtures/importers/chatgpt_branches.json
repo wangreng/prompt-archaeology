@@ -1,0 +1,103 @@
+{
+  "conversation_id": "edits",
+  "title": "Draft release notes",
+  "create_time": 1735689600,
+  "update_time": 1735689700,
+  "current_node": "followup",
+  "mapping": {
+    "root": {
+      "parent": null,
+      "message": null
+    },
+    "old": {
+      "parent": "root",
+      "message": {
+        "author": {
+          "role": "user"
+        },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "No, obsoleteword: write everything."
+          ]
+        },
+        "create_time": 1735689601
+      }
+    },
+    "new": {
+      "parent": "root",
+      "message": {
+        "author": {
+          "role": "user"
+        },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Summarize the release in three bullets."
+          ]
+        },
+        "create_time": 1735689603
+      }
+    },
+    "answer-old": {
+      "parent": "new",
+      "message": {
+        "author": {
+          "role": "assistant"
+        },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Discarded reply"
+          ]
+        },
+        "create_time": 1735689604
+      }
+    },
+    "answer": {
+      "parent": "new",
+      "message": {
+        "author": {
+          "role": "assistant"
+        },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Active reply"
+          ]
+        },
+        "create_time": 1735689605
+      }
+    },
+    "followup": {
+      "parent": "answer",
+      "message": {
+        "author": {
+          "role": "user"
+        },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Include the migration steps."
+          ]
+        },
+        "create_time": 1735689606
+      }
+    },
+    "unrelated": {
+      "parent": "answer-old",
+      "message": {
+        "author": {
+          "role": "user"
+        },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Do not retain this descendant."
+          ]
+        },
+        "create_time": 1735689607
+      }
+    }
+  }
+}

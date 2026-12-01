@@ -69,6 +69,7 @@ Lexical nodes retain text and provenance; domain nodes describe supported habits
 flowchart LR
   C[Conversation / Session] -->|CONTAINS| T[Turn]
   T -->|NEXT| T2[Next turn]
+  R[Off-branch Revision] -->|REVISED_TO| T
   T -.->|SIMILAR_TO| OT[Other turn]
   C -->|ABOUT| I[TaskIntent]
   I -->|IN_TOPIC| TOP[Topic]

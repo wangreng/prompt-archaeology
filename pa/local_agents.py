@@ -206,7 +206,7 @@ def refresh_cached_intents(db, sid=None):
         independent = db.execute('MATCH(s:Session {id:$id})-[r:ABOUT]->(:TaskIntent) RETURN count(r) AS n', {'id': sid})[0]['n']
         if independent:
             continue
-        cached = db.execute('MATCH(s:Session {id:$id}),(c:Conversation)-[a:ABOUT]->(t:TaskIntent) WHERE c.prompt=s.prompt AND c.id<>s.id AND coalesce(a.source,"")<>"cached exact prompt" RETURN DISTINCT t.id AS id', {'id': sid})
+        cached = db.execute('MATCH(s:Session {id:$id}),(c:Conversation)-[a:ABOUT]->(t:TaskIntent) WHERE c.prompt=s.prompt AND coalesce(c.intent_stale,false)=false AND c.id<>s.id AND coalesce(a.source,"")<>"cached exact prompt" RETURN DISTINCT t.id AS id', {'id': sid})
         if len(cached) == 1:
             db.execute('MATCH(s:Session {id:$id}),(t:TaskIntent {id:$task}) CREATE(s)-[:ABOUT {intent_verified:false,source:"cached exact prompt"}]->(t)', {'id': sid, 'task': cached[0]['id']})
 

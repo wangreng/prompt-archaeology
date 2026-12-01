@@ -180,6 +180,12 @@ def create_app(store):
             rows=db.execute('MATCH(c {id:$id}) WHERE c:Conversation OR c:Session RETURN coalesce(c.title,c.prompt) AS title,c.created_at AS created_at',{'id':cid})
             if not rows: abort(404)
             turns=db.execute('MATCH(c {id:$id})-[:CONTAINS]->(t:Turn) WHERE coalesce(t.role,"user")="user" RETURN t.id AS id,t.text AS text,t.position AS position ORDER BY position,t.id',{'id':cid})
+            revisions=db.execute('MATCH(c:Conversation {id:$id})-[:CONTAINS]->(r:Revision) RETURN r.active_turn_id AS active_turn_id,r.text AS text,r.created_at AS created_at,r.source_id AS source_id',{'id':cid})
+            from .ingest import parse_date
+            revisions.sort(key=lambda r:(r['created_at'] is not None,parse_date(r['created_at']) if r['created_at'] else None,r['source_id']))
+            by_turn={}
+            for revision in revisions:by_turn.setdefault(revision['active_turn_id'],[]).append(revision)
+            for turn in turns:turn['revisions']=by_turn.get(turn['id'],[])
             if matched and not any(t['id']==matched for t in turns): abort(404)
             tasks=db.execute('MATCH(c {id:$id})-[:ABOUT]->(t:TaskIntent) RETURN DISTINCT t.id AS id,t.label AS label',{'id':cid})
         return render_template('conversation.html',conversation=rows[0],turns=turns,matched=matched,tasks=tasks,

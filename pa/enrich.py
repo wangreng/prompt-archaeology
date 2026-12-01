@@ -175,6 +175,15 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
     if threshold is not None and not .8<=threshold<=1:
         raise ValueError('Similarity threshold must be between 0.8 and 1')
     store=Path(store).expanduser().resolve()
+    if selected_ids is not None and not selected_ids:
+        with Store(store) as db:
+            settings=db.execute('MATCH(s:AnalysisSettings {id:"analysis"}) RETURN s.threshold AS threshold')
+            if not settings:
+                legacy=db.execute('MATCH(t:TaskIntent) WHERE t.verified=true RETURN max(t.similarity_threshold) AS threshold')[0]['threshold']
+                if legacy is not None:
+                    db.execute('CREATE(:AnalysisSettings {id:"analysis",threshold:$threshold})',{'threshold':legacy})
+            edges=db.execute('MATCH()-[r:RETRIED_AS|REVISITED_AS]->() RETURN count(r) AS n')[0]['n']
+        return {'processed':0,'clusters':0,'history_edges':edges}
     analyst=analyst or Analyst(store)
     if embedder is None:
         from fastembed import TextEmbedding
@@ -189,12 +198,13 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
             legacy=db.execute('MATCH(t:TaskIntent) WHERE t.verified=true AND t.similarity_threshold IS NOT NULL RETURN max(t.similarity_threshold) AS threshold')
             threshold=settings[0]['threshold'] if settings else (legacy[0]['threshold'] or SIMILARITY_THRESHOLD)
         db.execute('MERGE(s:AnalysisSettings {id:"analysis"}) SET s.threshold=$threshold',{'threshold':threshold})
-        rows=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.title AS title,c.prompt AS prompt,c.created_at AS created_at,c.model AS model,c.platform AS platform,c.fingerprint AS fingerprint,c.analysis_fingerprint AS analysis_fingerprint ORDER BY c.created_at,c.id')
+        rows=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.title AS title,c.prompt AS prompt,c.created_at AS created_at,c.model AS model,c.platform AS platform,c.fingerprint AS fingerprint,c.analysis_fingerprint AS analysis_fingerprint,c.analysis_stale AS analysis_stale ORDER BY c.created_at,c.id')
         # Invalidate old derived claims before any new semantic facts are exposed.
         db.begin()
         try:
             from .profile import invalidate_profile
             invalidate_profile(db)
+            db.execute('MATCH(t:TaskIntent) WHERE t.verified=true SET t.analyzed=true')
             db.execute('MATCH(t:TaskIntent) SET t.verified=false')
             db.execute('MATCH()-[r:ABOUT]->() SET r.intent_verified=false')
             for relation in ('EVOLVED_FROM','RETRIED_AS','REVISITED_AS'):
@@ -208,7 +218,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
                 if selected_ids is not None and c['id'] not in selected_ids:
                     continue
                 fingerprint=sha256(json.dumps([ANALYSIS_VERSION,analyst.base,analyst.model,c['fingerprint']]).encode()).hexdigest()
-                if c['analysis_fingerprint']==fingerprint:
+                if c['analysis_fingerprint']==fingerprint and not c['analysis_stale']:
                     continue
                 c['analysis_fingerprint']=fingerprint
                 c['messages']=db.execute('MATCH(c:Conversation {id:$id})-[:CONTAINS]->(t:Turn) RETURN t.id AS id,t.text AS text,t.position AS position ORDER BY position',{'id':c['id']})
@@ -224,7 +234,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
                     props={'intent':analysis['intent'].strip().lower()[:200],'summary':analysis['summary'][:1500],
                            'corrections':labels.count('correction'),'refinements':labels.count('refinement'),'new_questions':labels.count('new-question'),
                            'patterns':tags,'model_era':era['label'],'model_era_start':era['start'],'model_inferred':c['model']=='unknown',
-                           'era_source':era['source'],'analysis_version':ANALYSIS_VERSION,'analysis_fingerprint':c['analysis_fingerprint'],
+                           'era_source':era['source'],'analysis_stale':False,'intent_stale':False,'analysis_version':ANALYSIS_VERSION,'analysis_fingerprint':c['analysis_fingerprint'],
                            'label_source':analyst.model}
                     vectors=list(embedder.embed([props['summary'],props['intent']]))
                     props['semantic_embedding']=vectors[0].tolist()
@@ -244,7 +254,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
                     processed+=1
                     if processed%25==0:
                         print(json.dumps({'phase':'multilingual-labels','processed':processed}),flush=True)
-        records=db.execute('MATCH(c:Conversation) WHERE c.analysis_version=$version RETURN c.id AS id,c.intent AS intent,c.summary AS summary,c.prompt AS prompt,c.intent_embedding AS embedding ORDER BY c.created_at,c.id',{'version':ANALYSIS_VERSION})
+        records=db.execute('MATCH(c:Conversation) WHERE c.analysis_version=$version AND coalesce(c.intent_stale,false)=false RETURN c.id AS id,c.intent AS intent,c.summary AS summary,c.prompt AS prompt,c.intent_embedding AS embedding ORDER BY c.created_at,c.id',{'version':ANALYSIS_VERSION})
         if not records:
             return {'processed':0,'clusters':0,'history_edges':0}
         matrix=np.asarray([c['embedding'] for c in records],dtype=np.float32)
@@ -274,7 +284,13 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
             for group in groups:
                 anchor=records[group[0]]
                 tid=sha256(('v2:'+anchor['id']).encode()).hexdigest()[:20]
-                db.execute('CREATE(t:TaskIntent {id:$id,label:$label,embedding:$embedding,verified:true,similarity_threshold:$threshold})',{'id':tid,'label':anchor['intent'],'embedding':anchor['embedding'],'threshold':threshold})
+                # Reuse unchanged intent IDs; keep changed historical intent data intact.
+                generation=0
+                while old:=db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.label AS label,t.embedding AS embedding',{'id':tid}):
+                    if old[0]=={'label':anchor['intent'],'embedding':anchor['embedding']}:break
+                    generation+=1
+                    tid=sha256(('v2:'+anchor['id']+':'+str(generation)).encode()).hexdigest()[:20]
+                db.execute('MERGE(t:TaskIntent {id:$id}) SET t.label=$label,t.embedding=$embedding,t.verified=true,t.analyzed=true,t.similarity_threshold=$threshold',{'id':tid,'label':anchor['intent'],'embedding':anchor['embedding'],'threshold':threshold})
                 for i in group:
                     db.execute('MATCH(c:Conversation {id:$cid}),(t:TaskIntent {id:$tid}) CREATE(c)-[:ABOUT {intent_verified:true}]->(t)',{'cid':records[i]['id'],'tid':tid})
             refresh_cached_intents(db)

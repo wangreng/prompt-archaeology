@@ -1175,3 +1175,17 @@ footer {
   footer { display: block; }
   footer span { display: block; margin-top: var(--sp-2); }
 }
+
+.turn-revisions { margin-top: var(--sp-2); }
+.turn-revisions summary {
+  display: inline-flex;
+  min-height: 24px;
+  font: var(--text-xs) var(--font-mono);
+  color: var(--muted);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.turn-revisions summary:hover { color: var(--accent); }
+.revision-label, .revision-version time { color: var(--muted); font-size: var(--text-xs); }
+.revision-label { margin: var(--sp-3) 0 var(--sp-2); }
+.revision-version { border-left: var(--border); padding-left: var(--sp-3); margin-top: var(--sp-3); }
