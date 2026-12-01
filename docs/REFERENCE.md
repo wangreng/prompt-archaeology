@@ -545,3 +545,43 @@ enter the strict-retry query. Benchmark difficulty, score and hidden requirement
 Profile follow-ups fall back to a correction flag when no semantic kind exists.
 Retained analysis and refresh reuse stored labels;
 use relabel explicitly when updating an existing analyzed store.
+
+### Privacy scan: concrete signatures
+
+`uv run python scripts/privacy_check.py` checks git source text and decoded
+`demo/store` node/relationship properties. Ordinary Chinese text is allowed.
+The generic rules flag email addresses, Chinese mobile and international phone
+numbers, recognizable API-key/token prefixes, long hex/base64-shaped values
+assigned to secret/key/token words, 18-character Chinese identity-number shapes,
+and user-specific URL paths (`/users/`, `/u/`, `/home/`, `/profile/`, `/@`, `/~`).
+URL paths are percent-decoded. JSON exports are decoded too, so escaped strings
+do not bypass the check. Numbers with 13–19 digits, a common card-network leading
+digit (3–6, or Mastercard’s 2221–2720 range), and a valid Luhn checksum are card **proxies**; decimal fractions and
+repeated-digit placeholders do not count. Checksums and shapes do not prove a
+number is an actual account. Generic rules can miss unusual secrets or report
+synthetic examples; this is a review gate, not a guarantee of anonymization.
+
+Real names, handles, employers and addresses belong in a **local-only denylist**:
+one literal term per line, case-insensitive, with blank lines and `#` comments
+ignored. ASCII identifiers use word boundaries; Chinese names can match inside a
+sentence. Set `PA_PRIVACY_DENYLIST` to its path or pass `--denylist PATH`.
+A configured but unreadable file fails closed. No private terms ship in the repo;
+CI runs only the generic rules. Denylist matches have no public-reference bypass.
+
+To check a local rewritten export and graph together:
+
+```sh
+PA_PRIVACY_DENYLIST="$HOME/pa-private/denylist.txt" \
+  uv run python scripts/privacy_check.py \
+  --source "$HOME/pa-persona/demo/export/conversations.json" \
+  --store "$HOME/pa-persona/demo/store"
+```
+
+`--source` and `--store` are repeatable; source paths can be files or directories.
+Directory traversal skips Git metadata and Python environment/cache directories.
+With default git sources, the checked-in demo graph is still decoded when an
+additional `--store` is supplied.
+The scanner reports paths, never matched values. Keep private input, denylist and
+review output outside the repository, and inspect the staged file list before
+committing. Do not put real identifiers in tests: build synthetic examples from
+fragments so the source scan remains useful on its own fixtures.

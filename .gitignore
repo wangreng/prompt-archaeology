@@ -21,3 +21,7 @@ store/
 !demo/store/.cypherlite.lock
 !demo/store/wal/.cypherlite.lock
 !demo/store/wal/*.log
+
+# Local identifiers must never enter a commit.
+denylist.txt
+denylist.local.txt
