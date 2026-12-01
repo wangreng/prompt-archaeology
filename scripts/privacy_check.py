@@ -18,8 +18,8 @@ PATTERNS = [
     r'(?i)(?<![A-Za-z0-9])(?:api[_ -]?key|access[_ -]?token|auth[_ -]?token|secret|password|token|密钥|令牌)["\x27]?\s*[:=：]\s*["\x27]?[A-Za-z0-9_+/=-]{24,}',
     r'(?i)\bBearer\s+[A-Za-z0-9._-]{20,}',
 ]
-# A compact list marker is unambiguous only with both phone hyphens.
-PATTERNS.append(r'(?m)^\s*\d+\.(?:\+?86-?)?1[3-9]\d-\d{4}-\d{4}(?![A-Za-z0-9])')
+# Both phone hyphens distinguish inline/quoted lists from decimal columns.
+PATTERNS.append(r'(?<=\d\.)(?:\+?86-?)?1[3-9]\d-\d{4}-\d{4}(?![A-Za-z0-9])')
 COMPILED = [re.compile(p) for p in PATTERNS]
 PHONE = re.compile(r'(?<![A-Za-z0-9])\+[1-9](?:[ ()-]*\d){6,14}(?![A-Za-z0-9]|[ ()-]*\d)')
 LOCAL_PHONE = re.compile(r'(?<!\d)(?:\(\d{3}\)|\d{3})[- .]\d{3}[- .]\d{4}(?!\d)')
@@ -34,7 +34,7 @@ def load_denylist(path=None):
     if not path:
         return []
     terms = []
-    for line in Path(path).expanduser().read_text(encoding='utf-8').splitlines():
+    for line in Path(path).expanduser().read_text(encoding='utf-8-sig').splitlines():
         term = unicodedata.normalize('NFKC',line.strip())
         if not term or term.startswith('#'):
             continue
@@ -58,7 +58,8 @@ def flagged(text,denylist=()):
     text = unicodedata.normalize('NFKC',text)
     if any(p.search(text) for p in [*COMPILED,*denylist]) or PHONE.search(text) or LOCAL_PHONE.search(text):
         return True
-    for match in CARD.finditer(text):
+    card_text = re.sub(r'(?<=\d)[ -]+(?:0[1-9]|1[0-2])/(?:\d{4}|\d{2})(?!\d)', ' EXPIRY', text)
+    for match in CARD.finditer(card_text):
         digits = re.sub(r'\D','',match.group())
         issuer = digits[0] in '3456' or len(digits)==16 and 2221 <= int(digits[:4]) <= 2720
         if issuer and luhn(digits):
@@ -107,7 +108,7 @@ def flagged_source(data,denylist):
     if flagged(data,denylist):
         return True
     try:
-        decoded = json.loads(data,parse_float=parse_decimal)
+        decoded = json.loads(data.removeprefix('\ufeff'),parse_float=parse_decimal)
     except (ValueError,TypeError):
         return False
     return flagged_value(decoded,denylist)
@@ -135,6 +136,10 @@ def main(argv=None):
     stores = [p.expanduser() for p in args.store] if args.store else [Path('demo/store')]
     if not args.source and Path('demo/store/manifest.json').exists() and Path('demo/store') not in stores:
         stores.append(Path('demo/store'))
+    deny_path = args.denylist or os.environ.get('PA_PRIVACY_DENYLIST')
+    if deny_path and args.source:
+        configured = Path(deny_path).expanduser().resolve()
+        files = {p for p in files if p.resolve()!=configured}
     failures = []
     for path in files:
         if not path.is_file():
