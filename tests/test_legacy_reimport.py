@@ -140,3 +140,17 @@ def test_empty_selection_preserves_profile_with_only_stale_intents(tmp_path,monk
     result=ingest([path],store,since='2030-01-01',offline=False,embedder=TinyEmbedder())
     assert result['processed']==0
     with Store(store) as db:assert snapshot(db)==before
+
+
+def test_unchanged_retry_pair_keeps_task_id_after_sibling_becomes_stale(tmp_path):
+    raw=[fixture('a'),fixture('b','2025-01-01T00:00:00Z'),fixture('c','2026-01-01T00:00:00Z')]
+    path=tmp_path/'export.json';path.write_text(json.dumps(raw));store=tmp_path/'store'
+    ingest([path],store,offline=True,embedder=TinyEmbedder());enrich(store,embedder=TinyEmbedder(),analyst=TinyAnalyst())
+    with Store(store) as db:
+        before=db.execute('MATCH(c:Conversation {id:"a"})-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id')
+    raw[-1]['chat_messages'][0]={'sender':'human','text':'Plan travel.'}
+    path.write_text(json.dumps(raw));ingest([path],store,offline=True,embedder=TinyEmbedder())
+    enrich(store,selected_ids={'a','b'},embedder=TinyEmbedder(),analyst=TinyAnalyst())
+    with Store(store) as db:
+        assert db.execute('MATCH(c:Conversation {id:"a"})-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id')==before
+        assert db.execute('MATCH(c:Conversation {id:"b"})-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id')==before

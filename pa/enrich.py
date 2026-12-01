@@ -284,12 +284,13 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
             for group in groups:
                 anchor=records[group[0]]
                 tid=sha256(('v2:'+anchor['id']).encode()).hexdigest()[:20]
-                # A surviving task still has historical members: never overwrite it.
+                # Reuse unchanged intent IDs; keep changed historical intent data intact.
                 generation=0
-                while db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.id AS id',{'id':tid}):
+                while old:=db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.label AS label,t.embedding AS embedding',{'id':tid}):
+                    if old[0]=={'label':anchor['intent'],'embedding':anchor['embedding']}:break
                     generation+=1
                     tid=sha256(('v2:'+anchor['id']+':'+str(generation)).encode()).hexdigest()[:20]
-                db.execute('CREATE(t:TaskIntent {id:$id}) SET t.label=$label,t.embedding=$embedding,t.verified=true,t.analyzed=true,t.similarity_threshold=$threshold',{'id':tid,'label':anchor['intent'],'embedding':anchor['embedding'],'threshold':threshold})
+                db.execute('MERGE(t:TaskIntent {id:$id}) SET t.label=$label,t.embedding=$embedding,t.verified=true,t.analyzed=true,t.similarity_threshold=$threshold',{'id':tid,'label':anchor['intent'],'embedding':anchor['embedding'],'threshold':threshold})
                 for i in group:
                     db.execute('MATCH(c:Conversation {id:$cid}),(t:TaskIntent {id:$tid}) CREATE(c)-[:ABOUT {intent_verified:true}]->(t)',{'cid':records[i]['id'],'tid':tid})
             refresh_cached_intents(db)
