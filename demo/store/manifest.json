@@ -1,31 +1,36 @@
 {
   "format_version": 6,
-  "next_node_id": 762,
-  "next_rel_id": 4519,
-  "checkpoint_lsn": 188,
-  "commit_ts": 192,
+  "next_node_id": 1137,
+  "next_rel_id": 8691,
+  "checkpoint_lsn": 176,
+  "commit_ts": 181,
   "node_parts": [
     {
-      "path": "nodes/0-262144-1d14cd4d934b94599c1770f179d70b79.parquet",
+      "path": "nodes/0-262144-d198bae60c6224735d2d4cfb0530c73d.parquet",
       "id_lo": 0,
       "id_hi": 262144,
-      "rows": 682,
-      "bytes": 3112959
+      "rows": 1100,
+      "bytes": 3361453
     }
   ],
   "rel_parts": [
     {
-      "path": "relationships/0-262144-b4db1159a8d0a01208d552fb8c2bb5a1.parquet",
+      "path": "relationships/0-262144-0acc78a297402125c525cf2b935870f4.parquet",
       "id_lo": 0,
       "id_hi": 262144,
-      "rows": 3120,
-      "bytes": 37571
+      "rows": 6900,
+      "bytes": 72731
     }
   ],
-  "bytes_per_node": 4765.264164773203,
-  "bytes_per_rel": 12.095708173546834,
+  "bytes_per_node": 3114.779236268054,
+  "bytes_per_rel": 10.506637360162912,
   "codec": "parquet",
   "indexes": [
+    {
+      "name": "benchtask_key",
+      "label": "BenchTask",
+      "property": "id#RANGE#benchtask_key"
+    },
     {
       "name": "conversation_embeddings",
       "label": "Conversation",
@@ -133,6 +138,16 @@
     }
   ],
   "constraints": [
+    {
+      "name": "benchtask_key",
+      "relationship": false,
+      "label": "BenchTask",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
     {
       "name": "conversation_key",
       "relationship": false,
@@ -310,6 +325,17 @@
       ]
     },
     "index_details": {
+      "benchtask_key": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "BenchTask"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
       "conversation_embeddings": {
         "kind": "Vector",
         "relationship": false,
@@ -543,6 +569,7 @@
       }
     },
     "index_options": {
+      "benchtask_key": {},
       "conversation_embeddings": {
         "indexConfig": {
           "t": "map",
@@ -692,7 +719,7 @@
     },
     "derived_constraints": {}
   },
-  "ontology_path": "ontology/bf87c86fab25d111ba9f8c9b49000702.json",
+  "ontology_path": "ontology/386d191045af5068500408d22864ccf2.json",
   "query_engine": "in-memory",
   "write_engine": "local"
 }

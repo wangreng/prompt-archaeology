@@ -35,6 +35,8 @@ In the profile, **Investigate** opens that topic's conversations in the graph.
 Select an arrow for its gap, turn delta, correction delta and similarity.
 Date sliders narrow the loaded view; All communities offers compact drilldowns.
 
+The self-wiki also lists **Proposed, never landed** ideas with dated source citations.
+
 The demo has **72 synthetic conversations**, nine verified intent groups,
 **4 retries** and **59 revisits**. Its authored 19-turn / 6-correction chat is
 retried 25 minutes after last activity with 1 turn / 0 corrections.

@@ -56,3 +56,7 @@ synthetic baseline model label. Two runnable candidates have portable authored
 base/final source trees in bench/, and one lacks a final checkpoint and remains
 review-only. The extra Session retry is not part of the four Conversation retry
 comparisons above. Rebuild these with build_bench.py; build_store.py includes them.
+
+Commitment examples replace four existing refinement turns: SQL and CSV proposals
+remain open, while a React AbortController proposal gains later decided wording.
+Initial requests, IDs, turn counts, corrections, retries and revisits stay unchanged.
