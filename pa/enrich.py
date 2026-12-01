@@ -224,7 +224,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
                     props={'intent':analysis['intent'].strip().lower()[:200],'summary':analysis['summary'][:1500],
                            'corrections':labels.count('correction'),'refinements':labels.count('refinement'),'new_questions':labels.count('new-question'),
                            'patterns':tags,'model_era':era['label'],'model_era_start':era['start'],'model_inferred':c['model']=='unknown',
-                           'era_source':era['source'],'analysis_stale':False,'analysis_version':ANALYSIS_VERSION,'analysis_fingerprint':c['analysis_fingerprint'],
+                           'era_source':era['source'],'analysis_stale':False,'intent_stale':False,'analysis_version':ANALYSIS_VERSION,'analysis_fingerprint':c['analysis_fingerprint'],
                            'label_source':analyst.model}
                     vectors=list(embedder.embed([props['summary'],props['intent']]))
                     props['semantic_embedding']=vectors[0].tolist()
@@ -244,7 +244,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
                     processed+=1
                     if processed%25==0:
                         print(json.dumps({'phase':'multilingual-labels','processed':processed}),flush=True)
-        records=db.execute('MATCH(c:Conversation) WHERE c.analysis_version=$version RETURN c.id AS id,c.intent AS intent,c.summary AS summary,c.prompt AS prompt,c.intent_embedding AS embedding ORDER BY c.created_at,c.id',{'version':ANALYSIS_VERSION})
+        records=db.execute('MATCH(c:Conversation) WHERE c.analysis_version=$version AND coalesce(c.intent_stale,false)=false RETURN c.id AS id,c.intent AS intent,c.summary AS summary,c.prompt AS prompt,c.intent_embedding AS embedding ORDER BY c.created_at,c.id',{'version':ANALYSIS_VERSION})
         if not records:
             return {'processed':0,'clusters':0,'history_edges':0}
         matrix=np.asarray([c['embedding'] for c in records],dtype=np.float32)
@@ -274,7 +274,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
             for group in groups:
                 anchor=records[group[0]]
                 tid=sha256(('v2:'+anchor['id']).encode()).hexdigest()[:20]
-                db.execute('CREATE(t:TaskIntent {id:$id,label:$label,embedding:$embedding,verified:true,similarity_threshold:$threshold})',{'id':tid,'label':anchor['intent'],'embedding':anchor['embedding'],'threshold':threshold})
+                db.execute('MERGE(t:TaskIntent {id:$id}) SET t.label=$label,t.embedding=$embedding,t.verified=true,t.similarity_threshold=$threshold',{'id':tid,'label':anchor['intent'],'embedding':anchor['embedding'],'threshold':threshold})
                 for i in group:
                     db.execute('MATCH(c:Conversation {id:$cid}),(t:TaskIntent {id:$tid}) CREATE(c)-[:ABOUT {intent_verified:true}]->(t)',{'cid':records[i]['id'],'tid':tid})
             refresh_cached_intents(db)

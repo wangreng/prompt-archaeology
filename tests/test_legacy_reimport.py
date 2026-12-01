@@ -38,7 +38,7 @@ def test_offline_changed_content_preserves_unchanged_turn_analysis(tmp_path):
     with Store(store) as db:
         before=db.execute('MATCH(t:Turn) RETURN t.id AS id,t.followup_kind AS kind,t.label_source AS source,t.is_correction AS correction ORDER BY id')
         about=db.execute('MATCH(c:Conversation)-[r:ABOUT]->(t:TaskIntent) RETURN t.id AS id,r.intent_verified AS verified')
-    raw['chat_messages'].insert(0,{'sender':'human','text':'New context before the original prompt.'})
+    raw['chat_messages'].insert(1,{'sender':'human','text':'New context after the original prompt.'})
     raw['chat_messages'].append({'sender':'human','text':'Add installation instructions.'})
     path.write_text(json.dumps([raw]));ingest([path],store,offline=True,embedder=TinyEmbedder())
     with Store(store) as db:
@@ -63,3 +63,45 @@ def test_append_preserves_repeated_legacy_turn_labels(tmp_path):
     raw['chat_messages'].append({'sender':'human','text':'Another followup.'});path.write_text(json.dumps([raw]))
     ingest([path],store,offline=True,embedder=TinyEmbedder())
     with Store(store) as db:assert db.execute('MATCH(t:Turn) WHERE t.followup_kind IS NOT NULL RETURN count(t) AS n')==[{'n':3}]
+
+
+def test_initial_prompt_change_keeps_provenance_not_current_verification(tmp_path):
+    raw=fixture();path=tmp_path/'export.json';path.write_text(json.dumps([raw]));store=tmp_path/'store'
+    ingest([path],store,offline=True,embedder=TinyEmbedder());enrich(store,embedder=TinyEmbedder(),analyst=TinyAnalyst())
+    raw['chat_messages'][0]={'sender':'human','text':'Plan a travel itinerary.'};path.write_text(json.dumps([raw]))
+    ingest([path],store,offline=True,embedder=TinyEmbedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(c:Conversation)-[r:ABOUT]->() RETURN c.intent_stale AS stale,r.intent_verified AS verified,r.previously_verified AS previous')==[{'stale':True,'verified':False,'previous':True}]
+    # Enriching an unrelated selection must not cluster this stale intent.
+    enrich(store,selected_ids=set(),embedder=TinyEmbedder(),analyst=TinyAnalyst())
+    with Store(store) as db:
+        assert db.execute('MATCH(c:Conversation)-[r:ABOUT]->() WHERE r.intent_verified=true RETURN count(r) AS n')==[{'n':0}]
+    enrich(store,embedder=TinyEmbedder(),analyst=TinyAnalyst())
+    with Store(store) as db:
+        assert db.execute('MATCH(c:Conversation)-[r:ABOUT]->() RETURN c.intent_stale AS stale,r.intent_verified AS verified')==[{'stale':False,'verified':True}]
+
+
+def test_interrupted_rebuild_resumes_on_identical_import(tmp_path,monkeypatch):
+    import pa.ingest as module
+    raw=fixture();path=tmp_path/'export.json';path.write_text(json.dumps([raw]));store=tmp_path/'store'
+    original=module.rebuild_similarity
+    def stop(db):raise RuntimeError('interrupted')
+    monkeypatch.setattr(module,'rebuild_similarity',stop)
+    with pytest.raises(RuntimeError,match='interrupted'):ingest([path],store,offline=True,embedder=TinyEmbedder())
+    monkeypatch.setattr(module,'rebuild_similarity',original)
+    ingest([path],store,offline=True,embedder=TinyEmbedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(t:SearchTurn) RETURN count(t) AS n')==[{'n':2}]
+        assert db.execute('MATCH()-[r:NEXT]->() RETURN count(r) AS n')==[{'n':1}]
+        assert db.execute('MATCH(c:Conversation) WHERE c.rebuild_pending=true RETURN count(c) AS n')==[{'n':0}]
+
+
+def test_removed_corrections_remove_correction_loop(tmp_path):
+    raw=fixture();path=tmp_path/'export.json';path.write_text(json.dumps([raw]));store=tmp_path/'store'
+    ingest([path],store,offline=True,embedder=TinyEmbedder());enrich(store,embedder=TinyEmbedder(),analyst=TinyAnalyst())
+    raw['chat_messages']=raw['chat_messages'][:2];path.write_text(json.dumps([raw]))
+    ingest([path],store,offline=True,embedder=TinyEmbedder())
+    with Store(store) as db:
+        row=db.execute('MATCH(c:Conversation) RETURN c.corrections AS n,c.patterns AS patterns')[0]
+        assert row['n']==0 and 'correction-loop' not in row['patterns']
+        assert db.execute('MATCH(:Conversation)-[r:USES_PATTERN]->(:Pattern {id:"correction-loop"}) RETURN count(r) AS n')==[{'n':0}]

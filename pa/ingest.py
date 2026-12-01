@@ -283,7 +283,7 @@ def rebuild_similarity(db):
 def rebuild_edges(db, transaction=True):
     """Keyless, atomic migration of cached analysis into forward retry/revisit links."""
     from .enrich import infer_era
-    rows = db.execute('MATCH (c:Conversation)-[about:ABOUT]->(t:TaskIntent) WHERE t.verified=true AND about.intent_verified=true RETURN c.id AS id,c.prompt AS prompt,c.created_at AS created_at,c.last_activity_at AS last_activity_at,c.model AS model,c.platform AS platform,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,coalesce(c.semantic_embedding,c.embedding) AS embedding,c.model_era AS model_era,c.intent_embedding AS intent_embedding,t.id AS task ORDER BY c.created_at,c.id')
+    rows = db.execute('MATCH (c:Conversation)-[about:ABOUT]->(t:TaskIntent) WHERE t.verified=true AND about.intent_verified=true AND coalesce(c.intent_stale,false)=false RETURN c.id AS id,c.prompt AS prompt,c.created_at AS created_at,c.last_activity_at AS last_activity_at,c.model AS model,c.platform AS platform,c.turns AS turns,c.corrections AS corrections,c.patterns AS patterns,coalesce(c.semantic_embedding,c.embedding) AS embedding,c.model_era AS model_era,c.intent_embedding AS intent_embedding,t.id AS task ORDER BY c.created_at,c.id')
     groups = {}
     for row in rows:
         groups.setdefault(row['task'], []).append(row)
@@ -410,6 +410,7 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                         db.execute('MATCH (c:Conversation {id:$id}) DETACH DELETE c', {'id':c['id']})
                         props = {k:v for k,v in c.items() if not k.startswith('_') and k not in ('messages','task','branches_complete')}
                         props['embedding'] = prompt_vector
+                        props['rebuild_pending'] = True
                         db.execute('CREATE (c:Conversation) SET c += $props', {'props':props})
                         if retained:
                             for membership in retained:
@@ -433,13 +434,18 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                     content_changed += 1
                     if processed % 25 == 0:
                         print(json.dumps({'processed':processed,'skipped':skipped}),flush=True)
-        if content_changed:
+        pending_rebuild=db.execute('MATCH(c:Conversation) WHERE c.rebuild_pending=true RETURN count(c) AS n')[0]['n']
+        if content_changed or pending_rebuild:
+            if embedder is None:
+                from fastembed import TextEmbedding
+                embedder = TextEmbedding(EMBED_MODEL, threads=2)
             rebuild_similarity(db)
             consolidate_tasks(db, embedder)
             edges = rebuild_edges(db)
             if offline:
                 from .profile import build_profile
                 build_profile(db,profile_timezone)
+            db.execute('MATCH(c:Conversation) WHERE c.rebuild_pending=true SET c.rebuild_pending=null')
         else:
             # A re-import is not an implicit migration/reanalysis of the store.
             edges=db.execute('MATCH()-[r:RETRIED_AS|REVISITED_AS]->() RETURN count(r) AS n')[0]['n']

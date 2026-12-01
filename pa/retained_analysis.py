@@ -27,7 +27,17 @@ def retain_analysis(db,c):
               'label_source','patterns','model_era','model_era_start','model_inferred','era_source')
     c.update({k:old[k] for k in enriched if k in old})
     c['analysis_stale']=True
+    c['intent_stale']=bool(old.get('intent_stale') or old.get('prompt')!=c['prompt'])
     c['corrections']=sum(t['is_correction'] for t in c['messages'])
     c['refinements']=sum(t.get('followup_kind')=='refinement' for t in c['messages'])
     c['new_questions']=sum(t.get('followup_kind')=='new-question' for t in c['messages'])
-    return db.execute('MATCH(c:Conversation {id:$id})-[r:ABOUT]->(t:TaskIntent) RETURN t.id AS id,properties(r) AS props',{'id':c['id']})
+    c['patterns']=[p for p in c['patterns'] if p!='correction-loop']
+    if c['corrections']:c['patterns'].append('correction-loop')
+    memberships=db.execute('MATCH(c:Conversation {id:$id})-[r:ABOUT]->(t:TaskIntent) RETURN t.id AS id,properties(r) AS props',{'id':c['id']})
+
+    if c['intent_stale']:
+        for membership in memberships:
+            props=membership['props']
+            props['previously_verified']=bool(props.get('previously_verified') or props.get('intent_verified'))
+            props['intent_verified']=False
+    return memberships

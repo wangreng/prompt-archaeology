@@ -12,6 +12,10 @@ nodes:
         type: STRING
       legacy_flattened:
         type: BOOLEAN
+      intent_stale:
+        type: BOOLEAN
+      rebuild_pending:
+        type: BOOLEAN
       analysis_stale:
         type: BOOLEAN
       active_fingerprint:
@@ -349,6 +353,11 @@ relationships:
       node: Conversation
     to:
       node: TaskIntent
+    properties:
+      intent_verified:
+        type: BOOLEAN
+      previously_verified:
+        type: BOOLEAN
   IN_TOPIC:
     type: IN_TOPIC
     from:
