@@ -1,6 +1,6 @@
 """Scan source text and decoded graph properties without echoing matched values."""
 import argparse
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import json
 import os
 import re
@@ -12,12 +12,14 @@ from urllib.parse import unquote, urlsplit
 # Generic signatures only. Personal identifiers belong in an external denylist.
 PATTERNS = [
     r'(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9_])',
-    r'(?<![A-Za-z0-9])(?:\+?86[- ]?)?1[3-9]\d(?:[ -]\d{4}[ -]?\d{4}|\d{4}[ -]\d{4})(?![A-Za-z0-9])|(?<!\d\.)(?<![A-Za-z0-9])(?:\+?86[- ]?)?1[3-9]\d{9}(?![A-Za-z0-9])',
+    r'(?<!\d\.)(?<![A-Za-z0-9])(?:\+?86[- ]?)?1[3-9]\d(?:[ -]\d{4}[ -]?\d{4}|\d{4}[ -]\d{4})(?![A-Za-z0-9])|(?<!\d\.)(?<![A-Za-z0-9])(?:\+?86[- ]?)?1[3-9]\d{9}(?![A-Za-z0-9])',
     r'(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16})(?![A-Za-z0-9])',
     r'(?<!\d)[1-9]\d{5}(?:18|19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?![A-Za-z0-9])',
     r'(?i)(?<![A-Za-z0-9])(?:api[_ -]?key|access[_ -]?token|auth[_ -]?token|secret|password|token|密钥|令牌)["\x27]?\s*[:=：]\s*["\x27]?[A-Za-z0-9_+/=-]{24,}',
     r'(?i)\bBearer\s+[A-Za-z0-9._-]{20,}',
 ]
+# A compact list marker is unambiguous only with both phone hyphens.
+PATTERNS.append(r'(?m)^\s*\d+\.(?:\+?86-?)?1[3-9]\d-\d{4}-\d{4}(?![A-Za-z0-9])')
 COMPILED = [re.compile(p) for p in PATTERNS]
 PHONE = re.compile(r'(?<![A-Za-z0-9])\+[1-9](?:[ ()-]*\d){6,14}(?![A-Za-z0-9]|[ ()-]*\d)')
 LOCAL_PHONE = re.compile(r'(?<!\d)(?:\(\d{3}\)|\d{3})[- .]\d{3}[- .]\d{4}(?!\d)')
@@ -77,7 +79,7 @@ def flagged_value(value,denylist):
     if isinstance(value,int) and not isinstance(value,bool):
         return flagged(str(value),denylist)
     if isinstance(value,(float,Decimal)):
-        exact = Decimal(str(value)) if isinstance(value,float) else value
+        exact = Decimal.from_float(value) if isinstance(value,float) else value
         # Bound expansion before integral conversion/formatting (e.g. 1e100000000).
         if exact.is_finite() and 0 <= exact.adjusted() < 128 and exact==exact.to_integral_value():
             return flagged(format(exact.to_integral_value(),'f'),denylist)
@@ -93,11 +95,19 @@ def flagged_value(value,denylist):
     return False
 
 
+def parse_decimal(token):
+    """Keep scanning sibling JSON fields when an exponent exceeds Decimal's range."""
+    try:
+        return Decimal(token)
+    except InvalidOperation:
+        return None
+
+
 def flagged_source(data,denylist):
     if flagged(data,denylist):
         return True
     try:
-        decoded = json.loads(data,parse_float=Decimal)
+        decoded = json.loads(data,parse_float=parse_decimal)
     except (ValueError,TypeError):
         return False
     return flagged_value(decoded,denylist)

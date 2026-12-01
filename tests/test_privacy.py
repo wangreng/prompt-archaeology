@@ -163,3 +163,38 @@ def test_json_decimal_is_not_rounded_into_a_card():
 
 def test_extreme_json_exponents_do_not_expand():
     assert not privacy.flagged_source('{"measurement":1e100000000}',[])
+
+
+@pytest.mark.parametrize('exponent', ['-10000000000000000000', '10000000000000000000'])
+@pytest.mark.parametrize('sensitive', [False, True])
+def test_unrepresentable_json_exponent_keeps_scanning(tmp_path,exponent,sensitive):
+    raw='{"measurement":0e'+exponent+',"text":"'+('alex\\u0040example.test' if sensitive else 'ordinary')+'"}'
+    export=tmp_path/'input.json';export.write_text(raw)
+    assert privacy.flagged_source(raw,[]) is sensitive
+    result=scan(tmp_path,'--source',str(export))
+    assert (result.returncode!=0) is sensitive
+    assert 'Traceback' not in result.stderr
+    if sensitive:
+        assert 'input.json' in result.stderr
+
+
+@pytest.mark.parametrize('separator', [' ', '-'])
+def test_decimal_table_columns_are_not_mobile_numbers(tmp_path,separator):
+    raw='0.'+'1381234'+separator+'5678'
+    source=tmp_path/'table.txt';source.write_text(raw)
+    assert not privacy.flagged(raw)
+    assert scan(tmp_path,'--source',str(source)).returncode==0
+
+
+def test_integral_graph_float_uses_stored_digits_for_card_check(tmp_path):
+    # Exactly representable binary float; its shortest decimal repr ends in 1200.
+    digits='400000000'+'000001216'
+    number=float(digits)
+    assert int(number)==int(digits)
+    export=tmp_path/'input.json';export.write_text('[]')
+    with Store(tmp_path/'graph') as db:
+        db.execute('CREATE(:Record {number:$number})',{'number':number})
+    result=scan(tmp_path,'--source',str(export),'--store',str(tmp_path/'graph'))
+    assert result.returncode!=0
+    assert 'decoded graph properties' in result.stderr
+    assert digits not in result.stderr
