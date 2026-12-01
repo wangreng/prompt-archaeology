@@ -8,6 +8,10 @@ nodes:
   Conversation:
     label: Conversation
     properties:
+      active_fingerprint:
+        type: STRING
+      branch_metadata:
+        type: STRING
       id:
         type: STRING
       created_at:
@@ -30,6 +34,8 @@ nodes:
   Turn:
     label: Turn
     properties:
+      source_id:
+        type: STRING
       regenerations:
         type: INTEGER
       id:

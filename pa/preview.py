@@ -1,9 +1,8 @@
 """Read-only import previews: no locks, temporary files, embeddings or providers."""
 from contextlib import nullcontext
 from pathlib import Path
-from hashlib import sha256
-import json
 from .store import Store
+from .branches import same_active, branch_metadata, same_branches
 
 
 def counts(unit='conversations'):
@@ -21,15 +20,18 @@ def normalized(rows,store,offline=True):
     if not offline:
         result['analysis']='Not previewed: online enrichment may reanalyze even skipped records after provider, model or analysis-version changes. Counts cover source records only.'
     with existing_store(store) as db:
-        existing={r['id']:r['fingerprint'] for r in db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.fingerprint AS fingerprint')} if db else {}
-    seen=set()
-    for c in rows:
-        if c is None:continue
-        result['found']+=1
-        if c['id'] in seen:
-            result['skipped']+=1;continue
-        seen.add(c['id'])
-        fingerprint=sha256(json.dumps([4,offline,c],sort_keys=True).encode()).hexdigest()
-        result['new' if c['id'] not in existing else 'skipped' if existing[c['id']]==fingerprint else 'updated']+=1
-        existing[c['id']]=fingerprint
+        existing={r['id']:r for r in db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.fingerprint AS fingerprint,c.active_fingerprint AS active_fingerprint')} if db else {}
+        seen=set()
+        for c in rows:
+            if c is None:continue
+            result['found']+=1
+            if c['id'] in seen:
+                result['skipped']+=1;continue
+            seen.add(c['id'])
+            old=existing.get(c['id'])
+            if old:old={**old,**db.execute('MATCH(c:Conversation {id:$id}) RETURN c.branch_metadata AS branch_metadata',{'id':c['id']})[0]}
+            if not old:result['new']+=1;continue
+            metadata=branch_metadata(db,c)
+            unchanged=same_active(db,c,old) and same_branches(db,c,old,metadata)
+            result['skipped' if unchanged else 'updated']+=1
     return result

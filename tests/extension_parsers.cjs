@@ -12,3 +12,5 @@ assert.deepEqual(p.rpc(")]}'\n\n"+Buffer.byteLength(frame)+'\n'+frame+'\n','hNvQ
 const cycle=fixture('chatgpt');cycle.mapping.u.parent='a2';assert.throws(()=>p.chatgpt(cycle,'g1'),/Cyclic/);
 assert.throws(()=>p.gemini([['x',null,['question'],[],null]],'g1'),/timestamp/);
 console.log('PASS: three parsers, active branch/model_slug, Gemini framing and missing timestamps.');
+assert.equal(g.conversation.chat_messages[0].source_id,'u');
+assert.equal(g.conversation.chat_messages[1].source_id,'a2');

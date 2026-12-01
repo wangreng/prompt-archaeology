@@ -12,6 +12,7 @@ import ijson
 import numpy as np
 import requests
 from .store import Store
+from .branches import active_content, branch_metadata, write_branches, fingerprint, same_active, same_branches
 
 EMBED_MODEL = 'sentence-transformers/all-MiniLM-L6-v2'
 CORRECTION = re.compile(r"^(no[, .!]|not quite|actually|wrong|try again|please fix|fix |that.s not|you missed|instead[, ]|incorrect)", re.I)
@@ -87,7 +88,7 @@ def normalize(raw):
         if not text.strip():
             continue
         turn={'text':text, 'length':len(text), 'is_correction':bool(turns and CORRECTION.search(text.strip()))}
-        for key in ('revisions','regenerations'):
+        for key in ('revisions','regenerations','source_id'):
             if key in m:turn[key]=m[key]
         turns.append(turn)
     if not turns:
@@ -110,7 +111,7 @@ def normalize(raw):
     correction_count = sum(t['is_correction'] for t in turns)
     tags = sorted(set(patterns(turns[0]['text']) + (['correction-loop'] if correction_count else [])))
     cid = raw.get('uuid') or sha256(json.dumps(raw, sort_keys=True, default=str).encode()).hexdigest()
-    return {'id':str(cid), 'platform':raw.get('platform') or 'claude', 'title':raw.get('name') or 'Untitled conversation', 'created_at':created.isoformat(),
+    return {**({'branches_complete':True} if raw.get('branches_complete') else {}),'id':str(cid), 'platform':raw.get('platform') or 'claude', 'title':raw.get('name') or 'Untitled conversation', 'created_at':created.isoformat(),
             'last_activity_at':last_activity.isoformat(),'activity_source':activity_source,
             'model':str(model), 'turns':len(turns), 'user_chars':sum(t['length'] for t in turns),
             'corrections':correction_count, 'patterns':tags, 'prompt':turns[0]['text'], 'messages':turns}
@@ -340,22 +341,39 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
         saved_profile = load_profile(db)
         profile_timezone = saved_profile['timezone'] if saved_profile else 'Asia/Shanghai'
         ensure_schema(db)
-        existing = {r['id']:r['fingerprint'] for r in db.execute('MATCH (c:Conversation) RETURN c.id AS id,c.fingerprint AS fingerprint')}
+        existing = {r['id']:r for r in db.execute('MATCH (c:Conversation) RETURN c.id AS id,c.fingerprint AS fingerprint,c.active_fingerprint AS active_fingerprint')}
         tasks = db.execute('MATCH (t:TaskIntent) WHERE coalesce(t.verified,false)=false RETURN t.id AS id,t.label AS label,t.embedding AS embedding')
         def pending():
-            nonlocal skipped
+            nonlocal skipped, processed
             seen = set()
             for c in read_conversations(paths,since,limit):
-                fingerprint = sha256(json.dumps([4,offline,c],sort_keys=True).encode()).hexdigest()
+                active=active_content(c)
+                active_fp=fingerprint(active)
                 if c['id'] in seen:
                     skipped += 1
                     continue
                 seen.add(c['id'])
                 selected_ids.add(c['id'])
-                if existing.get(c['id']) == fingerprint:
-                    skipped += 1
+                old=existing.get(c['id'])
+                if old:old={**old,**db.execute('MATCH(c:Conversation {id:$id}) RETURN c.branch_metadata AS branch_metadata',{'id':c['id']})[0]}
+                metadata=branch_metadata(db,c)
+                unchanged=same_active(db,c,old)
+                c['active_fingerprint']=active_fp
+                if unchanged:
+                    changed=not same_branches(db,c,old,metadata)
+                    if not changed and old['active_fingerprint']==active_fp:
+                        skipped+=1;continue
+                    db.begin()
+                    try:
+                        write_branches(db,c,metadata)
+                        db.commit()
+                    except Exception:
+                        db.rollback();raise
+                    if changed:processed+=1
+                    else:skipped+=1
                     continue
-                c['fingerprint'] = fingerprint
+                c['fingerprint'] = fingerprint([4,offline,active])
+                c['_branch_metadata']=metadata
                 yield c
         # A bounded batch prevents Executor.map from materializing the large export.
         import itertools
@@ -378,7 +396,7 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                         db.execute('MATCH (c:Conversation {id:$id})-[:CONTAINS]->(r:Revision) DETACH DELETE r', {'id':c['id']})
                         db.execute('MATCH (c:Conversation {id:$id})-[:CONTAINS]->(t:Turn) DETACH DELETE t', {'id':c['id']})
                         db.execute('MATCH (c:Conversation {id:$id}) DETACH DELETE c', {'id':c['id']})
-                        props = {k:v for k,v in c.items() if k not in ('messages','task')}
+                        props = {k:v for k,v in c.items() if k not in ('messages','task','_branch_metadata','branches_complete')}
                         props['embedding'] = prompt_vector
                         db.execute('CREATE (c:Conversation) SET c += $props', {'props':props})
                         db.execute('MERGE (t:TaskIntent {id:$id}) SET t.label=$label,t.embedding=$embedding',task)
@@ -390,15 +408,7 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                             tid = c['id'] + ':' + str(i)
                             props={k:v for k,v in turn.items() if k!='revisions'}
                             db.execute('MATCH (c:Conversation {id:$cid}) CREATE (c)-[:CONTAINS]->(t:Turn) SET t += $props',{'cid':c['id'],'props':{**props,'id':tid,'position':i,'embedding':vec}})
-                            versions=[]
-                            for revision in turn.get('revisions',[]):
-                                rid=tid
-                                if revision['off_branch']:
-                                    rid=c['id']+':revision:'+revision['source_id']
-                                    db.execute('MATCH(c:Conversation {id:$cid}) CREATE(c)-[:CONTAINS]->(r:Revision) SET r += $props',{'cid':c['id'],'props':{**revision,'id':rid,'role':'user','active_turn_id':tid}})
-                                versions.append(rid)
-                            for older,newer in zip(versions,versions[1:]):
-                                db.execute('MATCH(a {id:$a}),(b {id:$b}) WHERE (a:Turn OR a:Revision) AND (b:Turn OR b:Revision) CREATE(a)-[:REVISED_TO]->(b)',{'a':older,'b':newer})
+                        write_branches(db,c,c['_branch_metadata'])
                         db.commit()
                     except Exception:
                         db.rollback()

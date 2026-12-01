@@ -121,13 +121,13 @@ def chatgpt(raw):
         date=timestamp(message.get('create_time') if message.get('create_time') is not None else raw.get('create_time'))
         slug=meta.get('model_slug')
         if role=='assistant' and slug:model=slug
-        item={'sender':'human' if role=='user' else 'assistant','text':text,'created_at':date,'model':slug or 'unknown'}
+        item={'source_id':nid,'sender':'human' if role=='user' else 'assistant','text':text,'created_at':date,'model':slug or 'unknown'}
         if role=='user':
             versions=[]
             for sibling in siblings.get((mapping[nid].get('parent'),'user'),[]):
                 other=mapping[sibling]['message'];body=content_text(other)
                 if not body or sibling in seen and sibling!=nid:continue
-                value=other.get('create_time') if other.get('create_time') is not None else raw.get('create_time')
+                value=other.get('create_time')
                 when=timestamp(value) if value is not None else None
                 versions.append({'source_id':sibling,'text':body,'created_at':when,'off_branch':sibling!=nid})
             if len(versions)>1:
@@ -138,7 +138,7 @@ def chatgpt(raw):
                 item['regenerations']=len(replies)-1
         messages.append(item)
     cid=raw.get('conversation_id') or raw.get('id') or digest(raw)
-    return canonical('chatgpt',cid,raw.get('title'),messages,raw.get('create_time'),raw.get('update_time'),model)
+    return {**canonical('chatgpt',cid,raw.get('title'),messages,raw.get('create_time'),raw.get('update_time'),model),'branches_complete':True}
 
 
 class VisibleHTML(HTMLParser):

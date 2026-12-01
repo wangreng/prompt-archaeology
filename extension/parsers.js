@@ -12,7 +12,7 @@ function chatgpt(data,id){
  const chain=[],seen=new Set();
  while(node){const key=node.id||Object.keys(map).find(k=>map[k]===node);if(seen.has(key))throw Error('Cyclic branch');seen.add(key);chain.push(node);if(!node.parent)break;if(!map[node.parent])throw Error('Broken branch');node=map[node.parent];}
  chain.reverse();
- const messages=chain.flatMap(n=>{const m=n.message;const role=m?.author?.role;if(!['user','assistant'].includes(role))return [];const body=text(m.content?.parts);if(!body)return [];return [{sender:role==='user'?'human':'assistant',text:body,created_at:iso(m.create_time??data.create_time),model:m.metadata?.model_slug||undefined}];});
+ const messages=chain.flatMap(n=>{const m=n.message;const role=m?.author?.role;if(!['user','assistant'].includes(role))return [];const body=text(m.content?.parts);if(!body)return [];return [{source_id:n.id||Object.keys(map).find(k=>map[k]===n),sender:role==='user'?'human':'assistant',text:body,created_at:iso(m.create_time??data.create_time),model:m.metadata?.model_slug||undefined}];});
  const model=[...messages].reverse().find(m=>m.model)?.model;
  return envelope('chatgpt',id||data.conversation_id||data.id,data.title,messages,data.create_time,data.update_time||messages.at(-1)?.created_at,model);
 }
