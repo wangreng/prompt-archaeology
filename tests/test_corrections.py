@@ -168,3 +168,16 @@ def test_punctuated_rejection(punctuation):
 def test_correction_after_rhetorical_question(space):
     from pa.corrections import is_correction
     assert is_correction('\u4e0d\u662f\u5e94\u8be5\u5148\u5b89\u88c5\u5417\uff1f'+space+'\u4e0d\u5bf9\uff0c\u4fdd\u7559\u539f\u7248')
+
+
+@pytest.mark.parametrize('text', [
+    '\u4e0d\u662f...\u800c\u662f... \u8fd9\u4e2a\u53e5\u578b\u600e\u4e48\u7528\uff1f',
+    '\u4e0d\u662f..\u800c\u662f.. \u8fd9\u4e2a\u53e5\u578b\u600e\u4e48\u7528\uff1f',
+    '\u4e0d\u662f\u2026\u2026\u800c\u662f\u2026\u2026 \u8fd9\u4e2a\u53e5\u578b\u600e\u4e48\u7528\uff1f',
+    '\u91cd\u65b0\u751f\u6210\u4e00\u904d\u4f1a\u8986\u76d6\u539f\u6587\u4ef6\u5417\uff1f',
+    '\u91cd\u65b0\u751f\u6210\u4e00\u904d \u4f1a\u8986\u76d6\u539f\u6587\u4ef6\u5417\uff1f',
+    '\u4e0d\u662f\u8bf4\u53ef\u4ee5\u76f4\u63a5\u5bfc\u51fa\u5417\uff1f \u91cd\u65b0\u751f\u6210\u4e00\u904d\u4f1a\u8986\u76d6\u539f\u6587\u4ef6\u5417\uff1f',
+])
+def test_grammar_and_informational_redo_questions(text):
+    from pa.corrections import is_correction
+    assert not is_correction(text)
