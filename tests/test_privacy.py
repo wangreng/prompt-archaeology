@@ -130,3 +130,24 @@ def test_decoded_newlines_cannot_hide_identifiers(tmp_path,kind,location):
 def test_decoded_property_name_still_detects_secrets(tmp_path):
     export=tmp_path/'input.json';export.write_text(json.dumps({'service_api_key':'a1'*32}))
     assert scan(tmp_path,'--source',str(export)).returncode!=0
+
+
+def test_scientific_notation_phone_in_export(tmp_path):
+    raw='{"phone":1.3800138e10}'
+    assert not privacy.flagged(raw)
+    export=tmp_path/'input.json';export.write_text(raw)
+    assert scan(tmp_path,'--source',str(export)).returncode!=0
+
+
+def test_scientific_notation_phone_in_graph(tmp_path):
+    export=tmp_path/'input.json';export.write_text('[]')
+    with Store(tmp_path/'graph') as db:db.execute('CREATE(:Contact {phone:$phone})',{'phone':1.3800138e10})
+    assert scan(tmp_path,'--source',str(export),'--store',str(tmp_path/'graph')).returncode!=0
+
+
+def test_fractional_numeric_statistics_are_not_identifiers():
+    assert not privacy.flagged_value({'measurement':0.13800138000},[])
+
+
+def test_fractional_digits_are_not_mobile_numbers():
+    assert not privacy.flagged('measurement=0.'+'138'+'00138000')
