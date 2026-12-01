@@ -149,3 +149,22 @@ def test_offline_update_keeps_relabel_provenance(tmp_path):
 def test_reported_speech_and_conditional_negation(text):
     from pa.corrections import is_correction
     assert not is_correction(text)
+
+
+@pytest.mark.parametrize('prefix', ['\u8fd8\u662f','\u53c8','\u4f9d\u7136','\u4ecd\u7136','\u600e\u4e48\u8fd8\u662f'])
+def test_asymmetric_topic_is_not_a_failure(prefix):
+    from pa.corrections import is_correction
+    assert not is_correction(prefix+'\u4e0d\u5bf9\u79f0\u52a0\u5bc6\u8fd9\u4e2a\u4e3b\u9898\uff0c\u518d\u7ed9\u4e00\u4e2a\u4f8b\u5b50')
+    assert is_correction(prefix+'\u4e0d\u5bf9\uff0c\u6362\u4e00\u79cd\u505a\u6cd5')
+
+
+@pytest.mark.parametrize('punctuation', ['\uff01','\u3002','\uff1b','\uff1a','!', '.', ';', ':'])
+def test_punctuated_rejection(punctuation):
+    from pa.corrections import is_correction
+    assert is_correction('\u4e0d\u662f'+punctuation+'\u4fdd\u7559\u539f\u7248')
+
+
+@pytest.mark.parametrize('space', ['', ' ', '\n'])
+def test_correction_after_rhetorical_question(space):
+    from pa.corrections import is_correction
+    assert is_correction('\u4e0d\u662f\u5e94\u8be5\u5148\u5b89\u88c5\u5417\uff1f'+space+'\u4e0d\u5bf9\uff0c\u4fdd\u7559\u539f\u7248')
