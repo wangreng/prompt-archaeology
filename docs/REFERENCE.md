@@ -481,3 +481,21 @@ connectors, recall, migration and profile calculation, and **Relate embedded** i
 one local process. Optional provider-backed enrichment remains explicit; the
 legacy Claude `ingest` command needs `--offline` for keyless extraction. We do not
 claim to implement an agent-memory service or automated memory distillation.
+
+
+### Export revisions and legacy stores
+
+ChatGPT and Claude sibling prompt versions are retained as off-branch `Revision`
+nodes with `REVISED_TO` links. Regenerated assistant siblings are counted on the
+user turn. Claude exports without `current_leaf_message_uuid` use the last
+exported message's parent path for fresh imports; omitted roots are boundaries.
+Revision nodes have no Turn/SearchTurn label and do not enter default analytics.
+
+Older Claude stores flattened every exported user message. Matching their legacy
+fingerprint preserves that retained view, its Turn IDs, enrichment, and history;
+revision evidence is added separately and `legacy_flattened` records the policy.
+Existing flattened Turns are not silently reclassified or removed. Re-imports do
+not implicitly migrate/rebuild profiles or history. Fingerprints recognize old
+online/offline projections without platform or activity fields. Offline content
+changes retain verified intent provenance and analyzed labels on unchanged text,
+marking the conversation `analysis_stale` until explicit enrichment runs again.

@@ -12,7 +12,7 @@ import ijson
 import numpy as np
 import requests
 from .store import Store
-from .branches import active_content, branch_metadata, write_branches, fingerprint, same_active, same_branches
+from .branches import active_content, branch_metadata, write_branches, fingerprint, same_active, same_branches, select_projection
 
 EMBED_MODEL = 'sentence-transformers/all-MiniLM-L6-v2'
 CORRECTION = re.compile(r"^(no[, .!]|not quite|actually|wrong|try again|please fix|fix |that.s not|you missed|instead[, ]|incorrect)", re.I)
@@ -78,7 +78,16 @@ def parse_date(value):
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 
 
-def normalize(raw):
+def normalize(raw, branch_tree=True):
+    if branch_tree and (raw.get('platform') or 'claude')=='claude':
+        from .connectors.file_importers import claude
+        prepared=claude(raw)
+        if prepared is not raw:
+            result=normalize(prepared,branch_tree=False)
+            legacy=normalize(prepared['_legacy_flat'],branch_tree=False) if '_legacy_flat' in prepared else None
+            if result is not None and legacy is not None:
+                result['_legacy_flat']={**legacy,'legacy_flattened':True}
+            return result
     messages = raw.get('chat_messages') or []
     turns = []
     for m in messages:
@@ -111,7 +120,7 @@ def normalize(raw):
     correction_count = sum(t['is_correction'] for t in turns)
     tags = sorted(set(patterns(turns[0]['text']) + (['correction-loop'] if correction_count else [])))
     cid = raw.get('uuid') or sha256(json.dumps(raw, sort_keys=True, default=str).encode()).hexdigest()
-    return {**({'branches_complete':True} if raw.get('branches_complete') else {}),'id':str(cid), 'platform':raw.get('platform') or 'claude', 'title':raw.get('name') or 'Untitled conversation', 'created_at':created.isoformat(),
+    return {**({'branches_complete':True} if raw.get('branches_complete') else {}),**({'branch_projection':raw['branch_projection']} if raw.get('branch_projection') else {}),'id':str(cid), 'platform':raw.get('platform') or 'claude', 'title':raw.get('name') or 'Untitled conversation', 'created_at':created.isoformat(),
             'last_activity_at':last_activity.isoformat(),'activity_source':activity_source,
             'model':str(model), 'turns':len(turns), 'user_chars':sum(t['length'] for t in turns),
             'corrections':correction_count, 'patterns':tags, 'prompt':turns[0]['text'], 'messages':turns}
@@ -330,10 +339,7 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
     extractor = Extractor(target, offline)
     target.mkdir(parents=True, exist_ok=True, mode=0o700)
     target.chmod(0o700)
-    if embedder is None:
-        from fastembed import TextEmbedding
-        embedder = TextEmbedding(EMBED_MODEL, threads=2)
-    processed = skipped = 0
+    processed = skipped = content_changed = 0
     selected_ids = set()
     with Store(target) as db:
         from .ontology import ensure_schema
@@ -347,8 +353,6 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
             nonlocal skipped, processed
             seen = set()
             for c in read_conversations(paths,since,limit):
-                active=active_content(c)
-                active_fp=fingerprint(active)
                 if c['id'] in seen:
                     skipped += 1
                     continue
@@ -356,12 +360,15 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                 selected_ids.add(c['id'])
                 old=existing.get(c['id'])
                 if old:old={**old,**db.execute('MATCH(c:Conversation {id:$id}) RETURN c.branch_metadata AS branch_metadata',{'id':c['id']})[0]}
+                c=select_projection(db,c,old)
+                active=active_content(c)
+                active_fp=fingerprint(active)
                 metadata=branch_metadata(db,c)
                 unchanged=same_active(db,c,old)
                 c['active_fingerprint']=active_fp
                 if unchanged:
                     changed=not same_branches(db,c,old,metadata)
-                    if not changed and old['active_fingerprint']==active_fp:
+                    if not changed:
                         skipped+=1;continue
                     db.begin()
                     try:
@@ -381,6 +388,11 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
         with ThreadPoolExecutor(max_workers=workers) as pool:
             while batch := list(itertools.islice(source, workers * 2)):
                 for c in pool.map(extractor,batch):
+                    from .retained_analysis import retain_analysis
+                    retained=retain_analysis(db,c) if offline else None
+                    if embedder is None:
+                        from fastembed import TextEmbedding
+                        embedder = TextEmbedding(EMBED_MODEL, threads=2)
                     vectors = [v.tolist() for v in embedder.embed([c['task']] + [t['text'][:8000] for t in c['messages']])]
                     task_vector, prompt_vector = vectors[0],vectors[1]
                     exact = next((t for t in tasks if t['label']==c['task']), None)
@@ -396,11 +408,15 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                         db.execute('MATCH (c:Conversation {id:$id})-[:CONTAINS]->(r:Revision) DETACH DELETE r', {'id':c['id']})
                         db.execute('MATCH (c:Conversation {id:$id})-[:CONTAINS]->(t:Turn) DETACH DELETE t', {'id':c['id']})
                         db.execute('MATCH (c:Conversation {id:$id}) DETACH DELETE c', {'id':c['id']})
-                        props = {k:v for k,v in c.items() if k not in ('messages','task','_branch_metadata','branches_complete')}
+                        props = {k:v for k,v in c.items() if not k.startswith('_') and k not in ('messages','task','branches_complete')}
                         props['embedding'] = prompt_vector
                         db.execute('CREATE (c:Conversation) SET c += $props', {'props':props})
-                        db.execute('MERGE (t:TaskIntent {id:$id}) SET t.label=$label,t.embedding=$embedding',task)
-                        db.execute('MATCH (c:Conversation {id:$cid}),(t:TaskIntent {id:$tid}) CREATE (c)-[:ABOUT]->(t)',{'cid':c['id'],'tid':task['id']})
+                        if retained:
+                            for membership in retained:
+                                db.execute('MATCH(c:Conversation {id:$cid}),(t:TaskIntent {id:$tid}) CREATE(c)-[r:ABOUT]->(t) SET r += $props',{'cid':c['id'],'tid':membership['id'],'props':membership['props']})
+                        else:
+                            db.execute('MERGE (t:TaskIntent {id:$id}) SET t.label=$label,t.embedding=$embedding',task)
+                            db.execute('MATCH (c:Conversation {id:$cid}),(t:TaskIntent {id:$tid}) CREATE (c)-[:ABOUT]->(t)',{'cid':c['id'],'tid':task['id']})
                         db.execute('MATCH (c:Conversation {id:$cid}) MERGE (m:Model {id:$model}) MERGE (c)-[:USED_MODEL]->(m)',{'cid':c['id'],'model':c['model']})
                         for tag in c['patterns']:
                             db.execute('MATCH (c:Conversation {id:$cid}) MERGE (p:Pattern {id:$tag}) MERGE (c)-[:USES_PATTERN]->(p)',{'cid':c['id'],'tag':tag})
@@ -414,14 +430,19 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
                         db.rollback()
                         raise
                     processed += 1
+                    content_changed += 1
                     if processed % 25 == 0:
                         print(json.dumps({'processed':processed,'skipped':skipped}),flush=True)
-        rebuild_similarity(db)
-        consolidate_tasks(db, embedder)
-        edges = rebuild_edges(db)
-        if offline:
-            from .profile import build_profile
-            build_profile(db,profile_timezone)
+        if content_changed:
+            rebuild_similarity(db)
+            consolidate_tasks(db, embedder)
+            edges = rebuild_edges(db)
+            if offline:
+                from .profile import build_profile
+                build_profile(db,profile_timezone)
+        else:
+            # A re-import is not an implicit migration/reanalysis of the store.
+            edges=db.execute('MATCH()-[r:RETRIED_AS|REVISITED_AS]->() RETURN count(r) AS n')[0]['n']
     result = {'processed':processed,'skipped':skipped,'history_edges':edges}
     if not offline:
         from .enrich import enrich

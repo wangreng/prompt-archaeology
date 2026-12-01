@@ -256,3 +256,44 @@ def import_files(platform,paths,store,dry_run=False):
             raise ImportError('Malformed or unsupported export; nothing imported.') from None
         result=ingest([target],store,offline=True) if stats['conversations'] else {'processed':0}
     return {**stats,**result}
+
+
+def claude(raw):
+    """Claude exports omit a selected leaf; the last message is the fallback.
+
+    Keep a flat projection for lossless backfill of older stores that ingested
+    every exported prompt. New stores use the selected path.
+    """
+    entries=raw.get('chat_messages') or []
+    if not entries or not all(m.get('uuid') and 'parent_message_uuid' in m for m in entries):return raw
+    mapping={m['uuid']:m for m in entries}
+    if len(mapping)!=len(entries):raise ImportError('Duplicate Claude message IDs.')
+    cid=raw.get('uuid') or sha256(json.dumps(raw,sort_keys=True,default=str).encode()).hexdigest()
+    groups={}
+    for m in entries:
+        groups.setdefault((m.get('parent_message_uuid'),m.get('sender')),[]).append(m)
+    current=raw.get('current_leaf_message_uuid') or entries[-1]['uuid']
+    if current not in mapping:raise ImportError('Invalid Claude selected leaf.')
+    chain=[];seen=set()
+    while current in mapping:
+        if current in seen:raise ImportError('Invalid Claude message tree.')
+        seen.add(current);chain.append(current);current=mapping[current].get('parent_message_uuid')
+    # Exports may omit the root/earlier context; an external parent is a boundary.
+    def body(m):
+        return m.get('text') or '\n'.join(c.get('text','') for c in m.get('content',[]) if isinstance(c,dict) and c.get('type')=='text')
+    def versions(group):
+        return sorted(({'source_id':m['uuid'],'text':body(m),'created_at':timestamp(m['created_at']) if m.get('created_at') else None,'off_branch':True} for m in group if body(m).strip()),
+                      key=lambda v:(v['created_at'] is not None,datetime.fromisoformat(v['created_at']) if v['created_at'] else None,v['source_id']))
+    def annotate(selected,flat=False):
+        messages=[dict(mapping[nid],source_id=nid) for nid in selected]
+        for m in messages:
+            if m.get('sender') not in ('human','user'):continue
+            siblings=versions(groups.get((m.get('parent_message_uuid'),m['sender']),[]))
+            if len(siblings)>1 and (not flat or m['uuid']==siblings[-1]['source_id']):
+                m['revisions']=[{**v,'off_branch':v['source_id']!=m['uuid']} for v in siblings]
+            replies=groups.get((m['uuid'],'assistant'),[])
+            if len(replies)>1:m['regenerations']=len(replies)-1
+        return {**raw,'uuid':cid,'chat_messages':messages,'branches_complete':True,'branch_projection':'legacy-flat' if flat else 'selected'}
+    result=annotate(reversed(chain))
+    if len(chain)!=len(entries):result['_legacy_flat']=annotate([m['uuid'] for m in entries],flat=True)
+    return result

@@ -10,7 +10,7 @@ def fingerprint(value):
 
 
 def active_content(c):
-    return {**{k:v for k,v in c.items() if k not in ('branches_complete','messages')},
+    return {**{k:v for k,v in c.items() if not k.startswith('_') and k not in ('branches_complete','messages','legacy_flattened','branch_projection')},
             'messages':[{k:v for k,v in t.items() if k not in ('revisions','regenerations','source_id')} for t in c['messages']]}
 
 
@@ -19,8 +19,17 @@ def same_active(db,c,old):
     active=active_content(c)
     if old['active_fingerprint'] is not None:
         return old['active_fingerprint']==fingerprint(active)
-    if old['fingerprint'] in {fingerprint([4,mode,active]) for mode in (True,False)}:
-        return True
+    # Historical normalizers added platform and activity fields independently.
+    # Recompute the original source projection; enrichment overwrites graph
+    # properties, so stored corrections/patterns are not fingerprint inputs.
+    for drop in ((),('platform',),('last_activity_at','activity_source'),('platform','last_activity_at','activity_source')):
+        projection={k:v for k,v in active.items() if k not in drop}
+        for version in (4,3,2,1):
+            for mode in (False,True):
+                if old['fingerprint']==fingerprint([version,mode,projection]):return True
+    mixed={k:v for k,v in c.items() if not k.startswith('_') and k not in ('branches_complete','branch_projection','legacy_flattened','messages')}
+    mixed['messages']=[{k:v for k,v in t.items() if k!='source_id'} for t in c['messages']]
+    if old['fingerprint'] in {fingerprint([4,mode,mixed]) for mode in (True,False)}:return True
     # The first PR hashed branches too. Reconstruct its active-only source
     # projection, not the enriched corrections/patterns that replaced it.
     from .ingest import normalize
@@ -36,7 +45,20 @@ def same_active(db,c,old):
     return active==restored
 
 
+def select_projection(db,c,old):
+    legacy=c.get('_legacy_flat')
+    if legacy and old:
+        rows=db.execute('MATCH(c:Conversation {id:$id}) RETURN c.branch_projection AS projection,c.legacy_flattened AS flat',{'id':c['id']})
+        # Before tree ingestion, every Claude importer retained the flat export,
+        # including on the first import whose active content actually changed.
+        if rows and (rows[0]['flat'] or rows[0]['projection']!='selected'):return legacy
+    return c
+
+
 def same_branches(db,c,old,metadata):
+    if not metadata and old['branch_metadata'] is None:
+        retained=db.execute('MATCH(c:Conversation {id:$id})-[:CONTAINS]->(t) WHERE t:Revision OR t.regenerations IS NOT NULL RETURN count(t) AS n',{'id':c['id']})
+        return retained[0]['n']==0
     if old['branch_metadata']!=json.dumps(metadata,sort_keys=True):return False
     stored=db.execute('MATCH(c:Conversation {id:$id})-[:CONTAINS]->(t:Turn) RETURN t.position AS position,t.source_id AS source_id',{'id':c['id']})
     sources={t['position']:t['source_id'] for t in stored}
@@ -110,6 +132,8 @@ def write_branches(db,c,metadata):
             texts={group['text']} | {v['text'] for v in versions}
             matches=[(i,t) for i,t in enumerate(c['messages']) if t['text'] in texts and (not t.get('source_id') or not group.get('source_id'))]
             if len(matches)==1 and matches[0][1]['text'] in group.get('ambiguous_texts',[]):matches=[]
+        if c.get('legacy_flattened') and len(matches)>1:
+            matches=[(i,t) for i,t in matches if t.get('source_id')==group.get('source_id')]
         active=matches[0] if len(matches)==1 else None
         tid=cid+':'+str(active[0]) if active else None
         same_prompt=active and (active[1].get('source_id')==group.get('source_id') if active[1].get('source_id') and group.get('source_id') else active[1]['text']==group['text'])
@@ -125,5 +149,9 @@ def write_branches(db,c,metadata):
             ids.append(rid)
         for older,newer in zip(ids,ids[1:]):
             db.execute('MATCH(a {id:$a}),(b {id:$b}) WHERE (a:Turn OR a:Revision) AND (b:Turn OR b:Revision) MERGE(a)-[:REVISED_TO]->(b)',{'a':older,'b':newer})
+    if c.get('branch_projection'):
+        db.execute('MATCH(c:Conversation {id:$id}) SET c.branch_projection=$projection',{'id':cid,'projection':c['branch_projection']})
+    if c.get('legacy_flattened'):
+        db.execute('MATCH(c:Conversation {id:$id}) SET c.legacy_flattened=true',{'id':cid})
     db.execute('MATCH(c:Conversation {id:$id}) SET c.branch_metadata=$metadata,c.active_fingerprint=$fingerprint',
                {'id':cid,'metadata':json.dumps(metadata,sort_keys=True),'fingerprint':c['active_fingerprint']})

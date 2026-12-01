@@ -2,7 +2,7 @@
 from contextlib import nullcontext
 from pathlib import Path
 from .store import Store
-from .branches import same_active, branch_metadata, same_branches
+from .branches import same_active, branch_metadata, same_branches, select_projection
 
 
 def counts(unit='conversations'):
@@ -31,6 +31,7 @@ def normalized(rows,store,offline=True):
             old=existing.get(c['id'])
             if old:old={**old,**db.execute('MATCH(c:Conversation {id:$id}) RETURN c.branch_metadata AS branch_metadata',{'id':c['id']})[0]}
             if not old:result['new']+=1;continue
+            c=select_projection(db,c,old)
             metadata=branch_metadata(db,c)
             unchanged=same_active(db,c,old) and same_branches(db,c,old,metadata)
             result['skipped' if unchanged else 'updated']+=1

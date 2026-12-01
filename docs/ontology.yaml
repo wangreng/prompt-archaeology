@@ -8,6 +8,12 @@ nodes:
   Conversation:
     label: Conversation
     properties:
+      branch_projection:
+        type: STRING
+      legacy_flattened:
+        type: BOOLEAN
+      analysis_stale:
+        type: BOOLEAN
       active_fingerprint:
         type: STRING
       branch_metadata:

@@ -189,7 +189,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
             legacy=db.execute('MATCH(t:TaskIntent) WHERE t.verified=true AND t.similarity_threshold IS NOT NULL RETURN max(t.similarity_threshold) AS threshold')
             threshold=settings[0]['threshold'] if settings else (legacy[0]['threshold'] or SIMILARITY_THRESHOLD)
         db.execute('MERGE(s:AnalysisSettings {id:"analysis"}) SET s.threshold=$threshold',{'threshold':threshold})
-        rows=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.title AS title,c.prompt AS prompt,c.created_at AS created_at,c.model AS model,c.platform AS platform,c.fingerprint AS fingerprint,c.analysis_fingerprint AS analysis_fingerprint ORDER BY c.created_at,c.id')
+        rows=db.execute('MATCH(c:Conversation) RETURN c.id AS id,c.title AS title,c.prompt AS prompt,c.created_at AS created_at,c.model AS model,c.platform AS platform,c.fingerprint AS fingerprint,c.analysis_fingerprint AS analysis_fingerprint,c.analysis_stale AS analysis_stale ORDER BY c.created_at,c.id')
         # Invalidate old derived claims before any new semantic facts are exposed.
         db.begin()
         try:
@@ -208,7 +208,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
                 if selected_ids is not None and c['id'] not in selected_ids:
                     continue
                 fingerprint=sha256(json.dumps([ANALYSIS_VERSION,analyst.base,analyst.model,c['fingerprint']]).encode()).hexdigest()
-                if c['analysis_fingerprint']==fingerprint:
+                if c['analysis_fingerprint']==fingerprint and not c['analysis_stale']:
                     continue
                 c['analysis_fingerprint']=fingerprint
                 c['messages']=db.execute('MATCH(c:Conversation {id:$id})-[:CONTAINS]->(t:Turn) RETURN t.id AS id,t.text AS text,t.position AS position ORDER BY position',{'id':c['id']})
@@ -224,7 +224,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
                     props={'intent':analysis['intent'].strip().lower()[:200],'summary':analysis['summary'][:1500],
                            'corrections':labels.count('correction'),'refinements':labels.count('refinement'),'new_questions':labels.count('new-question'),
                            'patterns':tags,'model_era':era['label'],'model_era_start':era['start'],'model_inferred':c['model']=='unknown',
-                           'era_source':era['source'],'analysis_version':ANALYSIS_VERSION,'analysis_fingerprint':c['analysis_fingerprint'],
+                           'era_source':era['source'],'analysis_stale':False,'analysis_version':ANALYSIS_VERSION,'analysis_fingerprint':c['analysis_fingerprint'],
                            'label_source':analyst.model}
                     vectors=list(embedder.embed([props['summary'],props['intent']]))
                     props['semantic_embedding']=vectors[0].tolist()
