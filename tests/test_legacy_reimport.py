@@ -105,3 +105,38 @@ def test_removed_corrections_remove_correction_loop(tmp_path):
         row=db.execute('MATCH(c:Conversation) RETURN c.corrections AS n,c.patterns AS patterns')[0]
         assert row['n']==0 and 'correction-loop' not in row['patterns']
         assert db.execute('MATCH(:Conversation)-[r:USES_PATTERN]->(:Pattern {id:"correction-loop"}) RETURN count(r) AS n')==[{'n':0}]
+
+
+def test_selective_enrichment_and_later_import_preserve_historical_task(tmp_path):
+    class IntentAnalyst(TinyAnalyst):
+        def analyze(self,c):
+            result=super().analyze(c)
+            result['analysis']['intent']='plan travel itineraries' if 'travel' in c['prompt'] else 'optimize PostgreSQL query performance'
+            return result
+    raw=[fixture('early'),fixture('late','2025-01-01T00:00:00Z')]
+    path=tmp_path/'export.json';path.write_text(json.dumps(raw));store=tmp_path/'store'
+    ingest([path],store,offline=True,embedder=TinyEmbedder())
+    enrich(store,embedder=TinyEmbedder(),analyst=IntentAnalyst())
+    with Store(store) as db:
+        historical=db.execute('MATCH(c:Conversation {id:"late"})-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.label AS label')[0]
+    for c in raw:c['chat_messages'][0]={'sender':'human','text':'Plan travel.'}
+    path.write_text(json.dumps(raw));ingest([path],store,offline=True,embedder=TinyEmbedder())
+    enrich(store,selected_ids={'early'},embedder=TinyEmbedder(),analyst=IntentAnalyst())
+    with Store(store) as db:
+        assert db.execute('MATCH(c:Conversation {id:"late"})-[:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.label AS label')==[historical]
+    path.write_text(json.dumps([fixture('unrelated','2026-01-01T00:00:00Z')]))
+    ingest([path],store,offline=True,embedder=TinyEmbedder())
+    with Store(store) as db:
+        assert db.execute('MATCH(c:Conversation {id:"late"})-[r:ABOUT]->(t:TaskIntent) RETURN t.id AS id,t.label AS label,r.previously_verified AS previous')==[{**historical,'previous':True}]
+
+
+def test_empty_selection_preserves_profile_with_only_stale_intents(tmp_path,monkeypatch):
+    raw=fixture();path=tmp_path/'export.json';path.write_text(json.dumps([raw]));store=tmp_path/'store'
+    ingest([path],store,offline=True,embedder=TinyEmbedder());enrich(store,embedder=TinyEmbedder(),analyst=TinyAnalyst())
+    raw['chat_messages'][0]={'sender':'human','text':'Plan travel.'}
+    path.write_text(json.dumps([raw]));ingest([path],store,offline=True,embedder=TinyEmbedder())
+    with Store(store) as db:before=snapshot(db)
+    monkeypatch.setattr('pa.ingest.provider_key',lambda offline:None)
+    result=ingest([path],store,since='2030-01-01',offline=False,embedder=TinyEmbedder())
+    assert result['processed']==0
+    with Store(store) as db:assert snapshot(db)==before

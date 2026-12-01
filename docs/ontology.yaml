@@ -91,6 +91,8 @@ nodes:
   TaskIntent:
     label: TaskIntent
     properties:
+      analyzed:
+        type: BOOLEAN
       id:
         type: STRING
       label:

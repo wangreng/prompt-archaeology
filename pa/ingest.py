@@ -37,7 +37,7 @@ def canonical_task(label):
 
 def consolidate_tasks(db, embedder):
     """Normalize old extraction labels too, without re-extracting source text."""
-    tasks = db.execute('MATCH (t:TaskIntent) WHERE coalesce(t.verified,false)=false RETURN t.id AS id,t.label AS label')
+    tasks = db.execute('MATCH (t:TaskIntent) WHERE coalesce(t.verified,false)=false AND coalesce(t.analyzed,false)=false AND NOT ()-[:ABOUT {previously_verified:true}]->(t) RETURN t.id AS id,t.label AS label')
     canonical = sorted({canonical_task(t['label']) for t in tasks if canonical_task(t['label']) != t['label']})
     if not canonical:
         return
@@ -348,7 +348,7 @@ def ingest(paths, store, since=None, limit=None, offline=False, workers=12, embe
         profile_timezone = saved_profile['timezone'] if saved_profile else 'Asia/Shanghai'
         ensure_schema(db)
         existing = {r['id']:r for r in db.execute('MATCH (c:Conversation) RETURN c.id AS id,c.fingerprint AS fingerprint,c.active_fingerprint AS active_fingerprint')}
-        tasks = db.execute('MATCH (t:TaskIntent) WHERE coalesce(t.verified,false)=false RETURN t.id AS id,t.label AS label,t.embedding AS embedding')
+        tasks = db.execute('MATCH (t:TaskIntent) WHERE coalesce(t.verified,false)=false AND coalesce(t.analyzed,false)=false AND NOT ()-[:ABOUT {previously_verified:true}]->(t) RETURN t.id AS id,t.label AS label,t.embedding AS embedding')
         def pending():
             nonlocal skipped, processed
             seen = set()

@@ -175,6 +175,15 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
     if threshold is not None and not .8<=threshold<=1:
         raise ValueError('Similarity threshold must be between 0.8 and 1')
     store=Path(store).expanduser().resolve()
+    if selected_ids is not None and not selected_ids:
+        with Store(store) as db:
+            settings=db.execute('MATCH(s:AnalysisSettings {id:"analysis"}) RETURN s.threshold AS threshold')
+            if not settings:
+                legacy=db.execute('MATCH(t:TaskIntent) WHERE t.verified=true RETURN max(t.similarity_threshold) AS threshold')[0]['threshold']
+                if legacy is not None:
+                    db.execute('CREATE(:AnalysisSettings {id:"analysis",threshold:$threshold})',{'threshold':legacy})
+            edges=db.execute('MATCH()-[r:RETRIED_AS|REVISITED_AS]->() RETURN count(r) AS n')[0]['n']
+        return {'processed':0,'clusters':0,'history_edges':edges}
     analyst=analyst or Analyst(store)
     if embedder is None:
         from fastembed import TextEmbedding
@@ -195,6 +204,7 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
         try:
             from .profile import invalidate_profile
             invalidate_profile(db)
+            db.execute('MATCH(t:TaskIntent) WHERE t.verified=true SET t.analyzed=true')
             db.execute('MATCH(t:TaskIntent) SET t.verified=false')
             db.execute('MATCH()-[r:ABOUT]->() SET r.intent_verified=false')
             for relation in ('EVOLVED_FROM','RETRIED_AS','REVISITED_AS'):
@@ -274,7 +284,12 @@ def enrich(store,workers=24,threshold=None,embedder=None,analyst=None,selected_i
             for group in groups:
                 anchor=records[group[0]]
                 tid=sha256(('v2:'+anchor['id']).encode()).hexdigest()[:20]
-                db.execute('MERGE(t:TaskIntent {id:$id}) SET t.label=$label,t.embedding=$embedding,t.verified=true,t.similarity_threshold=$threshold',{'id':tid,'label':anchor['intent'],'embedding':anchor['embedding'],'threshold':threshold})
+                # A surviving task still has historical members: never overwrite it.
+                generation=0
+                while db.execute('MATCH(t:TaskIntent {id:$id}) RETURN t.id AS id',{'id':tid}):
+                    generation+=1
+                    tid=sha256(('v2:'+anchor['id']+':'+str(generation)).encode()).hexdigest()[:20]
+                db.execute('CREATE(t:TaskIntent {id:$id}) SET t.label=$label,t.embedding=$embedding,t.verified=true,t.analyzed=true,t.similarity_threshold=$threshold',{'id':tid,'label':anchor['intent'],'embedding':anchor['embedding'],'threshold':threshold})
                 for i in group:
                     db.execute('MATCH(c:Conversation {id:$cid}),(t:TaskIntent {id:$tid}) CREATE(c)-[:ABOUT {intent_verified:true}]->(t)',{'cid':records[i]['id'],'tid':tid})
             refresh_cached_intents(db)
