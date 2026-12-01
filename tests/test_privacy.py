@@ -111,3 +111,22 @@ def test_source_directory_ignores_git_metadata(tmp_path):
     (tmp_path/'hello.txt').write_text('Ordinary source')
     result=scan(tmp_path,'--source',str(tmp_path))
     assert result.returncode==0,result.stderr
+
+
+@pytest.mark.parametrize('kind', ['mobile','denylist'])
+@pytest.mark.parametrize('location', ['export','graph'])
+def test_decoded_newlines_cannot_hide_identifiers(tmp_path,kind,location):
+    text='For assistance:\n'+('138'+'00138000' if kind=='mobile' else 'Sample Person')
+    deny=tmp_path/'local.txt';deny.write_text('Sample Person\n')
+    export=tmp_path/'input.json'
+    export.write_text(json.dumps({'message':text}) if location=='export' else '[]')
+    args=['--source',str(export),'--denylist',str(deny)]
+    if location=='graph':
+        with Store(tmp_path/'graph') as db:db.execute('CREATE(:Turn {text:$text})',{'text':text})
+        args+=['--store',str(tmp_path/'graph')]
+    assert scan(tmp_path,*args).returncode!=0
+
+
+def test_decoded_property_name_still_detects_secrets(tmp_path):
+    export=tmp_path/'input.json';export.write_text(json.dumps({'service_api_key':'a1'*32}))
+    assert scan(tmp_path,'--source',str(export)).returncode!=0

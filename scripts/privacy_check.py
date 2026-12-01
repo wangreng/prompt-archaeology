@@ -69,6 +69,24 @@ def flagged(text,denylist=()):
     return False
 
 
+def flagged_value(value,denylist):
+    """Inspect decoded values without JSON newline/unicode escape artifacts."""
+    if isinstance(value,str):
+        return flagged(value,denylist)
+    if isinstance(value,int) and not isinstance(value,bool):
+        return flagged(str(value),denylist)
+    if isinstance(value,list):
+        return any(flagged_value(item,denylist) for item in value)
+    if isinstance(value,dict):
+        for key,item in value.items():
+            if flagged(str(key),denylist) or flagged_value(item,denylist):
+                return True
+            # Preserve assignment context for otherwise anonymous hex/base64 values.
+            if isinstance(item,(str,int)) and flagged(str(key)+': '+str(item),denylist):
+                return True
+    return False
+
+
 def flagged_source(data,denylist):
     if flagged(data,denylist):
         return True
@@ -76,7 +94,7 @@ def flagged_source(data,denylist):
         decoded = json.loads(data)
     except (ValueError,TypeError):
         return False
-    return flagged(json.dumps(decoded,ensure_ascii=False),denylist)
+    return flagged_value(decoded,denylist)
 
 
 def main(argv=None):
@@ -127,7 +145,7 @@ def main(argv=None):
             for query in ('MATCH (n) RETURN properties(n) AS properties',
                           'MATCH ()-[r]->() RETURN properties(r) AS properties'):
                 for row in db.execute(query):
-                    if flagged(json.dumps(row,ensure_ascii=False),denylist):
+                    if flagged_value(row,denylist):
                         failures.append(str(store)+' (decoded graph properties)')
                         break
     if failures:
