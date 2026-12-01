@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 from hashlib import sha256
 import json
 import re
+import unicodedata
 from datetime import date, timezone as dt_timezone
 from .calendar import local_datetime, saved_timezone
 
@@ -18,6 +19,7 @@ _NEGATED=re.compile(r"\b(?:not|never|haven't|hasn't|didn't|don't|isn't|undecided
 
 
 def classify_commitment(text):
+    text=(text or '').translate(str.maketrans({c:"'" for c in '’‘ʼ'}))
     proposed=bool(_PROPOSED.search(text or ''));decided=bool(_DECIDED.search(text or ''))
     if _NEGATED.search(text or '') or proposed==decided:return 'unknown'
     return 'proposed' if proposed else 'decided'
@@ -36,6 +38,18 @@ def stale_proposals(db):
         f['evidence']=db.execute('MATCH(:Fact {id:$id})-[:EVIDENCE_VERSION]->(e:WikiEvidence) RETURN e.cid AS id,e.title AS title,e.created_at AS date,$id AS fact ORDER BY e.cid',{'id':f['id']})
         proposals.append(f)
     return {'as_of':latest.isoformat() if latest else None,'proposals':proposals}
+
+
+def statement_metric(turn_id,statement):
+    normalized=' '.join(unicodedata.normalize('NFKC',statement).casefold().split())
+    return 'commitment:'+_id([turn_id,normalized])
+
+
+def fact_metric(fact):
+    # Old intent-derived metrics still group with their stable statement revision.
+    if fact.get('turn_id') and fact['metric'].startswith('commitment:'):
+        return statement_metric(fact['turn_id'],fact['statement'])
+    return fact['metric']
 
 
 def compile_wiki(db):
@@ -125,11 +139,11 @@ def compile_wiki(db):
             commitment=classify_commitment(turn['text'])
             if commitment=='unknown':continue
             day=c['date'].date().isoformat()
-            add('profile','commitment:'+subject+':'+turn['id'],turn['text'],turn['text'],[c],day,day,
+            add('profile',statement_metric(turn['id'],turn['text']),turn['text'],turn['text'],[c],day,day,
                 commitment=commitment,subject=subject,subject_label=label,
                 observed_at=c['date'].astimezone(dt_timezone.utc).isoformat(),turn_id=turn['id'],position=turn['position'] or 0,conversation_id=c['id'])
     old=db.execute('MATCH(f:Fact) RETURN properties(f) AS props')
-    old_by_id={r['props']['id']:r['props'] for r in old}
+    old_by_id={r['props']['id']:{**r['props'],'metric':fact_metric(r['props'])} for r in old}
     snapshots=db.execute('MATCH(p:WikiPage) RETURN p.active_facts AS ids')
     active={fid for row in snapshots for fid in row['ids'] or []}
     if not any(row['ids'] is not None for row in snapshots):active=set(old_by_id)
@@ -233,16 +247,20 @@ def compiled_profile(db):
     return json.loads(rows[0]['payload']) if rows and rows[0]['payload'] else None
 
 
-def conflict_component(ids,links):
+def fact_component(ids,links,kinds):
     neighbors=defaultdict(set)
     for edge in links:
-        if edge['kind']=='CONTRADICTS':
+        if edge['kind'] in kinds:
             neighbors[edge['a']].add(edge['b']);neighbors[edge['b']].add(edge['a'])
     found=set(ids);pending=list(ids)
     while pending:
         for peer in neighbors[pending.pop()]-found:
             found.add(peer);pending.append(peer)
     return found
+
+
+def conflict_component(ids,links):
+    return fact_component(ids,links,{'CONTRADICTS'})
 
 
 def read_wiki(db,page='profile',query=''):
@@ -254,8 +272,8 @@ def read_wiki(db,page='profile',query=''):
         from .wiki_view import prose
         titles={p['slug']:p['title'] for p in pages};needle=query.strip().casefold()
         facts=[f for f in facts if any(needle in text.casefold() for text in (f['statement'],prose(f),titles.get(f['page'],'')))]
-        edges=db.execute('MATCH(a:Fact)-[:CONTRADICTS]->(b:Fact) RETURN a.id AS a,b.id AS b,"CONTRADICTS" AS kind')
-        peers=db.execute('MATCH(f:Fact) WHERE f.id IN $ids RETURN properties(f) AS fact',{'ids':sorted(conflict_component([f['id'] for f in facts],edges))})
+        edges=db.execute('MATCH(a:Fact)-[r:CONTRADICTS|LANDED_AS]->(b:Fact) RETURN a.id AS a,b.id AS b,type(r) AS kind')
+        peers=db.execute('MATCH(f:Fact) WHERE f.id IN $ids RETURN properties(f) AS fact',{'ids':sorted(fact_component([f['id'] for f in facts],edges,{'CONTRADICTS','LANDED_AS'}))})
         facts=list({f['id']:f for f in facts+[r['fact'] for r in peers]}.values())
         facts.sort(key=lambda f:(f['period_start'],f['metric'],f['source'],f['id']),reverse=True)
     ids=[f['id'] for f in facts]

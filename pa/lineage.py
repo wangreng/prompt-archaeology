@@ -6,6 +6,7 @@ NOTES = [
     'Arrows follow evidence flow (source → consumer); stored DERIVED_FROM and EVIDENCED_BY point in the reverse direction.',
     'Observation nodes project a stored wiki compilation, not a new extraction or model inference.',
     'SHARED_SOURCE is a deterministic association: fact and bench task cite the same source ID. It does not imply the fact created the task.',
+    'LANDED_AS follows a proposed statement to later decided wording and retains both sources.',
     'Conflicts are annotations, excluded from upstream/downstream traversal.',
 ]
 

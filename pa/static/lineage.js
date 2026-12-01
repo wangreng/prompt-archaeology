@@ -17,6 +17,17 @@ function lineageTrace(id, edges) {
   return {nodes:found,edges:traversed};
 }
 function lineagePath(id, edges) { return lineageTrace(id,edges).nodes; }
+// Select the related fact component before adding each fact's own evidence.
+function lineageVisible(focus, nodes, edges) {
+  const ids=new Set(focus?[focus]:[]);
+  let changed=true;
+  while(changed) {changed=false;for(const e of edges) if(['SUPERSEDED_BY','CONTRADICTS','LANDED_AS'].includes(e.kind)&&(ids.has(e.source)||ids.has(e.target))) for(const id of [e.source,e.target]) if(!ids.has(id)){ids.add(id);changed=true;}}
+  for(const e of edges) if(e.kind==='COMPILED_AS'&&ids.has(e.target)) ids.add(e.source);
+  for(const e of edges) if(e.kind==='EVIDENCE_FOR'&&ids.has(e.target)) ids.add(e.source);
+  for(const e of edges) if(e.kind==='SHARED_SOURCE'&&ids.has(e.source)) ids.add(e.target);
+  if(!focus) nodes.forEach(n=>ids.add(n.id));
+  return {nodes:nodes.filter(n=>ids.has(n.id)),edges:edges.filter(e=>ids.has(e.source)&&ids.has(e.target)&&(!focus||e.kind!=='DERIVED_FROM'))};
+}
 // Stable forward barycenter sweeps preserve source groups through adjacent columns.
 function lineageColumns(nodes, edges) {
   const cols=[0,1,2,3].map(stage=>nodes.filter(n=>n.stage===stage).sort((a,b)=>a.id.localeCompare(b.id)));
@@ -35,7 +46,7 @@ function lineageCurve(a,b,kind) {
   }
   return `M ${a.x+246} ${a.y+50} C ${a.x+284} ${a.y+50}, ${b.x-20} ${b.y+50}, ${b.x} ${b.y+50}`;
 }
-if (typeof module!=='undefined') module.exports={lineageTrace,lineagePath,lineageColumns,lineageCurve};
+if (typeof module!=='undefined') module.exports={lineageVisible,lineageTrace,lineagePath,lineageColumns,lineageCurve};
 if (typeof document!=='undefined') (async function () {
   const shell=document.querySelector('.lineage-shell'), svg=document.querySelector('#lineage-graph');
   const focus=document.querySelector('#lineage-focus'), status=document.querySelector('#lineage-status');
@@ -85,19 +96,8 @@ if (typeof document!=='undefined') (async function () {
       if(links.childElementCount) detail.append(links);
     }
     function render() {
-      const ids=new Set(focus.value?[focus.value]:[]);
-      // Include the complete history/conflict component, then only its own evidence and consumers.
-      let changed=true;
-      while(changed) {changed=false;for(const e of data.edges) if(['SUPERSEDED_BY','CONTRADICTS'].includes(e.kind)&&(ids.has(e.source)||ids.has(e.target))) for(const id of [e.source,e.target]) if(!ids.has(id)){ids.add(id);changed=true;}}
-      for(const e of data.edges) if(e.kind==='COMPILED_AS'&&ids.has(e.target)) ids.add(e.source);
-      for(const e of data.edges) if(e.kind==='EVIDENCE_FOR'&&ids.has(e.target)) ids.add(e.source);
-      for(const e of data.edges) if(e.kind==='SHARED_SOURCE'&&ids.has(e.source)) ids.add(e.target);
-      // With no facts, still show honest source → bench provenance, or isolated sources.
-      if(!facts.length) data.nodes.forEach(n=>ids.add(n.id));
-      visible=data.nodes.filter(n=>ids.has(n.id));edges=data.edges.filter(e=>ids.has(e.source)&&ids.has(e.target));
-      // Direct source → bench edges duplicate the selected fact's shared-source path.
-      // Keep them for the no-facts fallback; the API always retains stored relations.
-      if(facts.length) edges=edges.filter(e=>e.kind!=='DERIVED_FROM');
+      const selected=lineageVisible(focus.value,data.nodes,data.edges);
+      visible=selected.nodes;edges=selected.edges;
       const cols=lineageColumns(visible,edges);
       const height=Math.max(240,Math.max(...cols.map(c=>c.length))*116+70),positions=new Map();
       svg.replaceChildren();svg.setAttribute('viewBox','0 0 1280 '+height);svg.style.height=height+'px';
@@ -113,7 +113,7 @@ if (typeof document!=='undefined') (async function () {
       for(const e of edges) {
         const a=positions.get(e.source),b=positions.get(e.target);
         const d=lineageCurve(a,b,e.kind);
-        const path=el('path',{d,class:'lineage-edge '+(e.kind==='CONTRADICTS'?'conflict':e.kind==='SUPERSEDED_BY'?'history':e.derived?'derived':'stored'),'marker-end':e.kind==='CONTRADICTS'?'':'url(#arrow)'});
+        const path=el('path',{d,'data-kind':e.kind,class:'lineage-edge '+(e.kind==='CONTRADICTS'?'conflict':e.kind==='SUPERSEDED_BY'?'history':e.derived?'derived':'stored'),'marker-end':e.kind==='CONTRADICTS'?'':'url(#arrow)'});
         path.append(el('title',{},e.kind+(e.derived?' · deterministic derivation':'')));svg.append(path);
       }
       for(const n of visible) {

@@ -1,6 +1,7 @@
 """Read-only presentation of compiled observations; never infer new facts."""
 from collections import defaultdict
 from datetime import date
+from .wiki import fact_metric
 
 
 def period_label(fact):
@@ -26,7 +27,7 @@ def present_wiki(data):
         f=dict(raw);f['period_label']=period_label(f)
         f['prose']=prose(f)
         if mixed_timezones:f['period_label']+=f" ({f.get('timezone','unknown')})"
-        buckets[(f['page'],f['metric'])].append(f)
+        buckets[(f['page'],fact_metric(f))].append(f)
     rows=[]
     for key,facts in buckets.items():
         facts.sort(key=lambda f:(f['period_start'],f.get('generation',0),f['id']),reverse=True)

@@ -81,7 +81,8 @@ substrings: `maybe`, `could try`, `should we`, `\u60f3\u8bd5`, `\u8981\u4e0d`, `
 proposed; `decided`, `going with`, `switched to`, `\u7528\u4e86`, `\u5b9a\u4e86`, `\u5df2\u7ecf` suggest
 decided. Both kinds together, neither kind, or negation (`not`, `never`, `haven't`,
 `hasn't`, `didn't`, `don't`, `isn't`, `undecided`, `\u6ca1`, `\u672a`, `\u4e0d` except in `\u8981\u4e0d`)
-mean unknown and emit no statement fact. This deliberately treats a whole turn
+mean unknown and emit no statement fact. Curly and modifier apostrophes are
+normalized before checking contractions such as “haven’t”. This deliberately treats a whole turn
 as one unit, so mixed or long turns can be missed.
 
 The subject is the exact existing `ABOUT → TaskIntent.id`, also used to assign
@@ -112,3 +113,13 @@ Invalid/naive timestamps are excluded, as for period observations. An empty arch
 has no reference date and no stale proposals. Findings do not change the exit code.
 The Profile wiki lists these proposals with saved citations; search exposes both
 proposed and decided statement facts, and Lineage exposes `LANDED_AS` links.
+
+Statement identity uses the retained turn ID and normalized text (Unicode NFKC,
+case folding and collapsed whitespace), not the assigned intent. Intent changes
+create superseding revisions in the same statement row; older intent-based metrics
+are grouped the same way without rewriting their saved evidence. Different turns
+remain separate even when their wording matches. Lineage expands landing links in
+both directions to show both facts and citations; selecting the proposal highlights
+the directed proposal-to-decision path.
+Search expands both ends of a landing link, including their saved citations,
+even if only the proposal or only the decision matches the query.

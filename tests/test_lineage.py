@@ -129,3 +129,19 @@ def test_demo_citations_and_navigation_reach_sources():
             assert response.status_code==200
             assert b'Continue the failed checkout' in response.data or b'Checkout returns 502' in response.data or b'The inventory importer' in response.data
             if 'dataset=demo' in route:assert 'dataset=demo' in href
+
+
+def test_landed_proposal_api_keeps_decision_and_saved_evidence(tmp_path):
+    from test_wiki_commitment import populate
+    from pa.wiki import compile_wiki
+    path=tmp_path/'store'
+    with Store(path) as db:
+        populate(db);compile_wiki(db)
+    data=create_app(path).test_client().get('/api/lineage').json
+    nodes={n['id']:n for n in data['nodes']}
+    landing=next(e for e in data['edges'] if e['kind']=='LANDED_AS')
+    assert nodes[landing['source']]['commitment']=='proposed'
+    assert nodes[landing['target']]['commitment']=='decided'
+    assert nodes[landing['target']]['evidence_ids']==['land']
+    assert nodes[landing['target']]['evidence_node_ids']
+    assert not landing['derived']

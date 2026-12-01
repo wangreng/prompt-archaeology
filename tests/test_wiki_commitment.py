@@ -94,3 +94,60 @@ def test_legacy_unknown_observations_keep_content_identity(tmp_path):
             props['status']='current'
             evidence=db.execute('MATCH(:Fact {id:$id})-[:EVIDENCE_VERSION]->(e:WikiEvidence) RETURN e.cid AS cid,e.id AS vid ORDER BY cid',{'id':f['id']})
             assert f['content_id']==_id([props,[(e['cid'],e['vid']) for e in evidence]])
+
+
+@pytest.mark.parametrize('legacy',[False,True])
+def test_intent_reassignment_keeps_one_statement_entry(tmp_path,legacy):
+    from pa.wiki import read_wiki
+    with Store(tmp_path/'store') as db:
+        populate(db);compile_wiki(db)
+        old=db.execute('MATCH(f:Fact) WHERE f.turn_id="old" RETURN f.id AS id')[0]['id']
+        if legacy:
+            db.execute('MATCH(f:Fact {id:$id}) SET f.metric="commitment:cache:old"',{'id':old})
+        db.execute('MATCH(c:Conversation {id:"old"})-[r:ABOUT]->() DELETE r WITH c MERGE(t:TaskIntent {id:"verified-cache"}) SET t.label="Verified cache" CREATE(c)-[:ABOUT]->(t)')
+        compile_wiki(db)
+        data=read_wiki(db,query='Maybe try caching')
+        rows=[r for r in data['presentation'] if r['lead']['turn_id']=='old']
+        assert len(rows)==1
+        row=rows[0]
+        assert row['lead']['subject']=='verified-cache'
+        assert [f['id'] for f in row['history']]==[old]
+        assert db.execute('MATCH(:Fact {id:$id})-[:SUPERSEDED_BY]->(f:Fact) WHERE f.active=true RETURN f.subject AS subject',{'id':old})==[{'subject':'verified-cache'}]
+        assert len([r for r in read_wiki(db)['commitments'] if r['lead']['turn_id']=='old'])==1
+        before=compile_wiki(db)
+        assert compile_wiki(db)==before
+
+
+def test_normalized_statement_identity_preserves_distinct_turns(tmp_path):
+    from pa.wiki import read_wiki
+    with Store(tmp_path/'store') as db:
+        populate(db);compile_wiki(db)
+        db.execute('MATCH(t:Turn {id:"old"}) SET t.text="  MAYBE   try caching  "')
+        compile_wiki(db)
+        assert len([r for r in read_wiki(db,query='try caching')['presentation'] if r['lead']['commitment']=='proposed'])==1
+        db.execute('MATCH(c:Conversation {id:"old"}) CREATE(t:Turn {id:"another",text:"Maybe try caching",role:"user",position:1}) CREATE(c)-[:CONTAINS]->(t)')
+        compile_wiki(db)
+        assert len([r for r in read_wiki(db,query='try caching')['presentation'] if r['lead']['commitment']=='proposed'])==2
+
+
+@pytest.mark.parametrize('apostrophe',["'",'’','‘','ʼ'])
+def test_smart_apostrophe_negation_cannot_land_a_proposal(tmp_path,apostrophe):
+    text=f'We haven{apostrophe}t decided on caching'
+    assert classify_commitment(text)=='unknown'
+    with Store(tmp_path/'store') as db:
+        populate(db)
+        db.execute('MATCH(t:Turn {id:"land"}) SET t.text=$text',{'text':text})
+        compile_wiki(db)
+        assert not db.execute('MATCH(:Fact)-[:LANDED_AS]->() RETURN count(*) AS n')[0]['n']
+        assert {f['subject'] for f in stale_proposals(db)['proposals']}=={'cache','csv'}
+
+
+def test_search_keeps_landing_peer_and_its_citation(tmp_path):
+    from pa.wiki import read_wiki
+    with Store(tmp_path/'store') as db:
+        populate(db);compile_wiki(db)
+        for query in ['Maybe try caching','We decided on caching']:
+            data=read_wiki(db,query=query)
+            assert {f['turn_id'] for f in data['facts']}=={'old','land'}
+            assert {c['id'] for f in data['facts'] for c in f['evidence']}=={'old','land'}
+            assert len(data['presentation'])==2
