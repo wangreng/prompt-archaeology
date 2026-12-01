@@ -198,3 +198,49 @@ def test_integral_graph_float_uses_stored_digits_for_card_check(tmp_path):
     assert result.returncode!=0
     assert 'decoded graph properties' in result.stderr
     assert digits not in result.stderr
+
+
+@pytest.mark.parametrize('prefix', ['> 1.', 'Contacts: 1.', '>> 2.'])
+def test_inline_quoted_phone_lists(prefix):
+    assert privacy.flagged_source(json.dumps({'text':prefix+'138-'+'0013-8000'}),[])
+
+
+@pytest.mark.parametrize('card', ['4111'+'111111111111', '4111 '+'1111 1111 1111'])
+def test_card_followed_by_expiry(card):
+    assert privacy.flagged(card+' 12/29')
+
+
+def test_bom_export_decodes_escaped_identifiers(tmp_path):
+    source=tmp_path/'export.json'
+    source.write_text('\ufeff["alex\\u0040example.test"]')
+    assert scan(tmp_path,'--source',str(source)).returncode!=0
+
+
+def test_bom_denylist_first_term(tmp_path):
+    deny=tmp_path/'local.txt';deny.write_text('\ufeffSample Person\n')
+    assert privacy.flagged('Sample Person',privacy.load_denylist(deny))
+
+
+def test_directory_scan_excludes_configured_private_denylist(tmp_path):
+    deny=tmp_path/'local.txt';deny.write_text('Sample Person\n')
+    source=tmp_path/'export.json';source.write_text('["ordinary"]')
+    assert scan(tmp_path,'--source',str(tmp_path),'--denylist',str(deny)).returncode==0
+    source.write_text('["Sample Person"]')
+    assert scan(tmp_path,'--source',str(tmp_path),'--denylist',str(deny)).returncode!=0
+
+
+def test_explicit_store_still_checks_sensitive_default_graph(tmp_path):
+    with Store(tmp_path/'demo/store') as db:
+        db.execute('CREATE(:Turn {text:$text})',{'text':'alex'+'@'+'example.test'})
+    with Store(tmp_path/'other-store') as db:
+        db.execute('CREATE(:Turn {text:"ordinary"})')
+    result=scan(tmp_path,'--store',str(tmp_path/'other-store'))
+    assert result.returncode!=0 and 'decoded graph properties' in result.stderr
+
+
+def test_card_final_group_is_not_lost_as_expiry():
+    assert privacy.flagged('Card: '+'6212 3456 '+'7890 0001 '+'01/2029')
+
+
+def test_card_followed_by_unpadded_expiry():
+    assert privacy.flagged('4111'+'111111111111'+' 9/29')
