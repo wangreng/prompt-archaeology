@@ -181,3 +181,13 @@ def test_correction_after_rhetorical_question(space):
 def test_grammar_and_informational_redo_questions(text):
     from pa.corrections import is_correction
     assert not is_correction(text)
+
+
+@pytest.mark.parametrize('text,want', [
+    ('\u91cd\u65b0\u5199\u4e00\u904d\u8fd9\u4e2a\u51fd\u6570',True), ('\u91cd\u65b0\u68c0\u67e5\u4e00\u4e0b\u8fd9\u6bb5\u4ee3\u7801',True), ('\u91cd\u65b0\u751f\u6210\u4e00\u6b21\u8fd9\u4efd\u62a5\u544a',True),
+    ('\u4e0d\u662f...\u8bf7\u7528\u8868\u683c\uff0c\u4e0d\u8981\u7528\u5217\u8868\u3002',True), ('\u4e0d\u662f\u2026\u2026\u8bf7\u7528\u8868\u683c\uff0c\u4e0d\u8981\u7528\u5217\u8868\u3002',True),
+    ('\u91cd\u65b0\u5199\u4e00\u904d\u8fd9\u4e2a\u51fd\u6570\u4f1a\u8986\u76d6\u6587\u4ef6\u5417\uff1f',False), ('\u91cd\u65b0\u751f\u6210\u4e00\u6b21\u8fd9\u4efd\u62a5\u544a\u662f\u4ec0\u4e48\u610f\u601d\uff1f',False),
+])
+def test_targeted_redo_and_ellipsis_pause(text,want):
+    from pa.corrections import is_correction
+    assert is_correction(text) is want
