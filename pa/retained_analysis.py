@@ -21,7 +21,7 @@ def retain_analysis(db,c):
             candidate=by_text.get(turn['text'])
             if candidate and (not turn.get('source_id') or not candidate.get('source_id')):previous=candidate
         if previous and previous['text']==turn['text']:
-            for key in ('followup_kind','label_source','is_correction'):
+            for key in ('followup_kind','label_source','is_correction','previous_followup_kind','correction_rule'):
                 if key in previous:turn[key]=previous[key]
     enriched=('summary','intent','semantic_embedding','intent_embedding','analysis_version','analysis_fingerprint',
               'label_source','patterns','model_era','model_era_start','model_inferred','era_source')

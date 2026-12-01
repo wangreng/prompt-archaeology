@@ -15,6 +15,17 @@ def active_content(c):
 
 
 def same_active(db,c,old):
+    if _same_active(db,c,old):return True
+    # Correction heuristics are derived labels, not a source-content change.
+    # Recognize fingerprints from the previous English-only normalizer too.
+    from .corrections import CORRECTION
+    legacy={**c,'messages':[{**t,'is_correction':bool(i and CORRECTION.search(t['text'].strip()))} for i,t in enumerate(c['messages'])]}
+    legacy['corrections']=sum(t['is_correction'] for t in legacy['messages'])
+    legacy['patterns']=sorted(set(p for p in c['patterns'] if p!='correction-loop') | ({'correction-loop'} if legacy['corrections'] else set()))
+    return _same_active(db,legacy,old)
+
+
+def _same_active(db,c,old):
     if not old or not old['fingerprint']:return False
     active=active_content(c)
     if old['active_fingerprint'] is not None:

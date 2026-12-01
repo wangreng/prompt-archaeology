@@ -499,3 +499,49 @@ not implicitly migrate/rebuild profiles or history. Fingerprints recognize old
 online/offline projections without platform or activity fields. Offline content
 changes retain verified intent provenance and analyzed labels on unchanged text,
 marking the conversation `analysis_stale` until explicit enrichment runs again.
+
+### Deterministic correction proxy (offline)
+
+Offline imports and local-agent logs share `pa.corrections.is_correction`.
+Only noninitial user turns count. The historical English starter rule is
+unchanged. Chinese starters cover bu dui (not right), bu shi (no/not that),
+cuo le (wrong), hai shi bu xing/cuo (still failing/wrong), mei yong (no use),
+explicit redo requests, bie zhe yang / bu yao zhe yang (not like that), and
+suan le (give up). You (again), yi ran and reng ran (still) require a failure
+predicate; bare negation or an ordinary instruction is insufficient. Strong
+markers ni li jie cuo le (you misunderstood) and zen me hai shi + failure
+(why still failing) can occur mid-sentence. Wo shuo de shi (I meant) must
+start the turn or follow an opening clause of at most 24 characters and a
+delimiter; longer reported speech is not evidence. Bu shi requires a delimiter
+to avoid ordinary negated descriptions and the idiom bu shi wo shuo. See the
+Unicode literals and examples in `pa/corrections.py` and `tests/test_corrections.py`.
+ASCII and full-width Chinese punctuation delimit starters. A bu shi ... ma?
+question is excluded; redo verbs require a repeat phrase or delimiter, so
+ordinary sorting and requests for another example do not count.
+
+This remains a friction **proxy**, not a judgment of answer quality. Quoted
+complaints, rhetorical frustration and explicit redo requests can be false
+positives; polite implicit corrections and unlisted dialects can be missed.
+The first user turn never counts. Online enrichment already uses multilingual
+semantic labels and may disagree with this deterministic approximation.
+
+`pa relabel --store /path/to/local-copy` adds the new Chinese signals without keys, models,
+source re-import, or enrichment. It only adds correction flags, retains prior
+follow-up kinds and label sources, updates derived conversation counts and
+existing retry/revisit effort and model-signal properties, and adds correction-loop membership.
+It never deletes nodes, edges or enrichment. Existing positive correction flags
+and conversation counts are retained. A prior refinement/new-question count can
+fall when that turn becomes a correction; correction deltas and friction signals
+can change in either direction. This is an explicit migration: unchanged imports
+remain no-ops. Run `pa compile` separately to refresh the stored profile/wiki;
+relabel marks an existing Profile `correction_labels_stale=true` and preserves it.
+
+Friction audit: `corrections.cypher` consumes turn flags; the strict
+`retries.cypher` query consumes `broke_before`. Ingest pair classification,
+verified edge construction, profile topic shares and wiki friction habits use
+at least 8 user turns **or** at least 3 corrections. These numerical gates are
+language-independent. Local similarity-only edges remain unverified and cannot
+enter the strict-retry query. Benchmark difficulty, score and hidden requirements also consume these counts and flags.
+Profile follow-ups fall back to a correction flag when no semantic kind exists.
+Retained analysis and refresh reuse stored labels;
+use relabel explicitly when updating an existing analyzed store.

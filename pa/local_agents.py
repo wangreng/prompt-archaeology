@@ -11,7 +11,8 @@ from datetime import datetime, timezone
 
 import numpy as np
 
-from .ingest import CORRECTION, EMBED_MODEL, parse_date, patterns
+from .corrections import is_correction
+from .ingest import EMBED_MODEL, parse_date, patterns
 from .privacy import write_private
 from .store import Store
 
@@ -182,7 +183,7 @@ def _finish_session(db, sid, embedder):
     db.execute('MATCH(s:Session {id:$id})-[r:USES_PATTERN]->() DELETE r', {'id': sid})
     corrections = 0
     for i, turn in enumerate(turns):
-        correction = bool(i and CORRECTION.search(turn['text'].strip()))
+        correction = bool(i and is_correction(turn['text']))
         corrections += correction
         db.execute('MATCH(t:Turn {id:$id}) SET t.position=$position,t.is_correction=$correction,t.followup_kind=$kind,t.label_source="local heuristic"', {'id': turn['id'], 'position': i, 'correction': correction, 'kind': 'initial' if i == 0 else 'correction' if correction else 'unclassified'})
     db.execute('MATCH(s:Session {id:$id}) SET s:Conversation', {'id': sid})

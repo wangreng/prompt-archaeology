@@ -15,7 +15,7 @@ from .store import Store
 from .branches import active_content, branch_metadata, write_branches, fingerprint, same_active, same_branches, select_projection
 
 EMBED_MODEL = 'sentence-transformers/all-MiniLM-L6-v2'
-CORRECTION = re.compile(r"^(no[, .!]|not quite|actually|wrong|try again|please fix|fix |that.s not|you missed|instead[, ]|incorrect)", re.I)
+from .corrections import CORRECTION, is_correction
 
 
 def canonical_task(label):
@@ -96,7 +96,7 @@ def normalize(raw, branch_tree=True):
         text = m.get('text') or '\n'.join(c.get('text', '') for c in m.get('content', []) if isinstance(c, dict) and c.get('type') == 'text')
         if not text.strip():
             continue
-        turn={'text':text, 'length':len(text), 'is_correction':bool(turns and CORRECTION.search(text.strip()))}
+        turn={'text':text, 'length':len(text), 'is_correction':bool(turns and is_correction(text))}
         for key in ('revisions','regenerations','source_id'):
             if key in m:turn[key]=m[key]
         turns.append(turn)
