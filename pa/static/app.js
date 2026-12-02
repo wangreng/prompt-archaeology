@@ -115,7 +115,7 @@ if (graphPanel) {
   const scope=document.querySelector('#graph-scope'),start=document.querySelector('#graph-start'),end=document.querySelector('#graph-end');
   const inspector=document.querySelector('#edge-inspector');
   const overview=document.querySelector('#community-overview');
-  const palette=['#315e49','#526d9b','#9a5b38','#765786','#827127','#347c80','#95556a','#596b3c'];
+  const palette=['#475166','#c24e2e','#66748a','#91632c','#353c4d','#a65841','#506766','#755b68'];
   let rows=[],dates=[],communities=[];
   const make=(tag,attrs={},text='')=>{
     const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -173,7 +173,7 @@ if (graphPanel) {
       label.append(dot,document.createTextNode(`Community ${communities.indexOf(community)+1}`));label.title='Connected by similar prompts; not a verified task group.';legend.append(label);
     }
     const defs=make('defs'),marker=make('marker',{id:'history-arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:5,markerHeight:5,orient:'auto-start-reverse'});
-    marker.append(make('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'var(--accent)'}));defs.append(marker);svg.append(defs);
+    marker.append(make('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'context-stroke'}));defs.append(marker);svg.append(defs);
     const seen=new Set();let historyCount=0;
     for(const edge of active){
       const a=points.get(edge.source),b=edge.kind==='uses_pattern'?patternPoints.get(edge.target):edge.kind==='during_era'?eraPoints.get(edge.target):points.get(edge.target);
