@@ -381,7 +381,6 @@
     "a": "0b052920746da0ae6c5ce239d7cab97b",
     "b": "bde16bf3e65d4737a67ce552df31f387",
     "same_task": true,
-    "reason": "Both prompts are identical and request the same explanation of how smartwatches detect handwashing.",
-    "overlap_comparison": true
+    "reason": "Both prompts are identical and request the same explanation of how smartwatches detect handwashing."
   }
 ]

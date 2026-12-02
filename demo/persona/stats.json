@@ -6,7 +6,7 @@
   "revision_chains": 27,
   "revision_nodes": 37,
   "proposals": 23,
-  "strict_retries": 1,
+  "strict_retries": 0,
   "revisits": 3,
   "stale": 21,
   "stale_age_range": [
@@ -14,15 +14,5 @@
     536
   ],
   "as_of": "2026-11-10",
-  "retry_pairs": [
-    {
-      "task_id": "persona-agy-36aa01b18c3b8c9d9f64",
-      "earlier_id": "0b052920746da0ae6c5ce239d7cab97b",
-      "later_id": "bde16bf3e65d4737a67ce552df31f387",
-      "earlier_turns": 9,
-      "later_turns": 3,
-      "earlier_corrections": 3,
-      "later_corrections": 0
-    }
-  ]
+  "retry_pairs": []
 }
