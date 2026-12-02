@@ -198,7 +198,7 @@ def profile_view(profile):
     if profile is None or profile.get('schema_version') != 2:
         return None
     p = json.loads(json.dumps(profile))
-    colors = ['#475166','#c85332','#737e93','#9f723b','#9aa3b2','#b86c51','#5c6978','#bfa072','#545c6d','#d49279','#d4c8b6']
+    colors = ['#3c465c','#58647c','#78849a','#9ba4b6','#c45030','#4a556b','#687389','#b7c0ce','#2d3445','#d47f63','#cfd5df']
     for i,t in enumerate(p['topics']):
         t['color']=colors[i%len(colors)]
     # Heatmap normalizes cells, not hourly totals.
