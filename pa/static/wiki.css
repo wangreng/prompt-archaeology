@@ -2,8 +2,10 @@
 
 .wiki-workspace main { max-width: 1120px; }
 .wiki-workspace aside h2 {
+  font-family: var(--font-sans);
   font-size: var(--text-md);
   font-weight: 600;
+  color: var(--ink);
   padding: 0 var(--sp-2);
   margin-bottom: var(--sp-3);
 }

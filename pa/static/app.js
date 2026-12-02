@@ -115,7 +115,7 @@ if (graphPanel) {
   const scope=document.querySelector('#graph-scope'),start=document.querySelector('#graph-start'),end=document.querySelector('#graph-end');
   const inspector=document.querySelector('#edge-inspector');
   const overview=document.querySelector('#community-overview');
-  const palette=['#315e49','#526d9b','#9a5b38','#765786','#827127','#347c80','#95556a','#596b3c'];
+  const palette=['#475166','#68758c','#2f3647','#828fa6','#c24e2e','#526278','#3f4a5e','#9e523c'];
   let rows=[],dates=[],communities=[];
   const make=(tag,attrs={},text='')=>{
     const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -139,6 +139,8 @@ if (graphPanel) {
     svg.replaceChildren();conversationDetails.clear();inspector.hidden=true;overview.replaceChildren();overview.hidden=scope.value!=='all';svg.parentElement.hidden=scope.value==='all';
     if(!dates.length){status.textContent='No conversations in this view.';svg.dataset.loaded='true';return;}
     const from=dates[Number(start.value)],through=dates[Number(end.value)];
+    const span=Number(end.max),startPct=span>0?(Number(start.value)/span)*100:0,endPct=span>0?(Number(end.value)/span)*100:100;
+    for(const slider of [start,end]){slider.style.setProperty('--range-start',`${startPct}%`);slider.style.setProperty('--range-end',`${endPct}%`);}
     document.querySelector('#graph-start-label').textContent=from;document.querySelector('#graph-end-label').textContent=through;
     const conversations=rows.filter(r=>r.kind==='conversation'&&(!scope.value.startsWith('community-')||r.community===scope.value)&&r.label.slice(0,10)>=from&&r.label.slice(0,10)<=through).sort((a,b)=>scope.value==='all' ? a.community.localeCompare(b.community)||a.label.localeCompare(b.label)||a.id.localeCompare(b.id) : a.label.localeCompare(b.label)||a.id.localeCompare(b.id));
     if(scope.value==='all'){
@@ -173,7 +175,7 @@ if (graphPanel) {
       label.append(dot,document.createTextNode(`Community ${communities.indexOf(community)+1}`));label.title='Connected by similar prompts; not a verified task group.';legend.append(label);
     }
     const defs=make('defs'),marker=make('marker',{id:'history-arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:5,markerHeight:5,orient:'auto-start-reverse'});
-    marker.append(make('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'var(--accent)'}));defs.append(marker);svg.append(defs);
+    marker.append(make('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'context-stroke'}));defs.append(marker);svg.append(defs);
     const seen=new Set();let historyCount=0;
     for(const edge of active){
       const a=points.get(edge.source),b=edge.kind==='uses_pattern'?patternPoints.get(edge.target):edge.kind==='during_era'?eraPoints.get(edge.target):points.get(edge.target);
