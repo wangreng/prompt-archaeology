@@ -129,7 +129,7 @@ if (graphPanel) {
     const lookup=new Map(rows.filter(r=>r.kind==='conversation').map(r=>[r.id,r]));
     document.querySelector('#edge-context').textContent=`${lookup.get(edge.source).label.slice(0,10)} → ${lookup.get(edge.target).label.slice(0,10)} · ${edge.properties.intent_verified ? 'Verified task match' : 'Heuristic prompt match'} · ${edge.label}`;
     const dl=document.querySelector('#edge-properties');dl.replaceChildren();
-    for(const [key,label] of [['gap_minutes',edge.properties.sessions_overlap?'Time between chat starts (sessions overlap)':'Time between chats'],['turns_delta','Change in user turns'],['corrections_delta','Change in corrections'],['prompt_similarity','Prompt similarity']]) {
+    for(const [key,label] of [['gap_minutes','Time between chats'],['turns_delta','Change in user turns'],['corrections_delta','Change in corrections'],['prompt_similarity','Prompt similarity']]) {
       const group=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
       dt.textContent=label; const value=edge.properties[key];dd.textContent=value==null?'Unavailable':key==='gap_minutes'?formatGap(value):key==='prompt_similarity'?Number(value).toFixed(2):countLabel(value,key==='turns_delta'?'user turn':'correction',true);group.append(dt,dd);dl.append(group);
     }

@@ -27,22 +27,25 @@ def collect(store):
         stats['revisits']=len(run_query(db,'revisits'))
         stale=stale_proposals(db);ages=[p['age_days'] for p in stale['proposals']]
         stats.update(stale=len(ages),stale_age_range=[min(ages),max(ages)] if ages else [],as_of=stale['as_of'])
-        # The added coordinated pair is the sole strict retry in this dataset.
         stats['retry_pairs']=[{k:r[k] for k in ('task_id','earlier_id','later_id','earlier_turns','later_turns','earlier_corrections','later_corrections')} for r in retries]
         return stats
 
 
 def section(s):
     ages='–'.join(map(str,s['stale_age_range']))
-    pairs='; '.join(f"{p['earlier_turns']} → {p['later_turns']} user turns, {p['earlier_corrections']} → {p['later_corrections']} corrections" for p in s['retry_pairs'])
+    retries_label=f"{s['strict_retries']} strict {'retry' if s['strict_retries']==1 else 'retries'}"
+    revisits_label=f"{s['revisits']} {'revisit' if s['revisits']==1 else 'revisits'}"
+    if s['retry_pairs']:
+        pairs='; '.join(f"{p['earlier_turns']} → {p['later_turns']} user turns, {p['earlier_corrections']} → {p['later_corrections']} corrections" for p in s['retry_pairs'])
+        retry_note=f"\n\nStrict retry pairs: **{pairs}**. Shorter chats do not establish answer quality."
+    else:
+        retry_note="\n\nUnder the strict non-overlapping retry rule, overlapping sessions (including the 9 → 3 turn wristband/handwashing pair) remain grouped under a shared verified task intent without a `RETRIED_AS` edge."
     return f'''{START}
 ## Second dataset: persona (real structure)
 
 The default homepage remains the synthetic demo. Choose **Persona · real structure** in the dataset switcher, or run `./demo.sh` and open **http://127.0.0.1:8000/?dataset=persona**.
 
-The persona store contains **{s['conversations']} conversations**, **{s['intent_groups']} intent groups** ({s['verified_intent_groups']} verified), **{s['strict_retries']} strict retry** (the wristband/handwashing pair), **{s['revisits']} revisits**, and **{s['revision_chains']} revision chains** across {s['revision_conversations']} conversations ({s['revision_nodes']} revision nodes). Its wiki has **{s['proposals']} active proposals**, **{s['stale']} stale**, aged **{ages} days** as of **{s['as_of']}** (the latest stored conversation date).
-
-Wristband comparison: **{pairs}**. A fresh chat with fewer turns; the sessions overlap, so this doesn't show the restart fixed it. Shorter chats do not establish answer quality, and the assistant's sensor explanations are not independently verified.
+The persona store contains **{s['conversations']} conversations**, **{s['intent_groups']} intent groups** ({s['verified_intent_groups']} verified), **{retries_label}**, **{revisits_label}**, and **{s['revision_chains']} revision chains** across {s['revision_conversations']} conversations ({s['revision_nodes']} revision nodes). Its wiki has **{s['proposals']} active proposals**, **{s['stale']} stale**, aged **{ages} days** as of **{s['as_of']}** (the latest stored conversation date).{retry_note}
 
 Content was rewritten into a fictional engineer with two daughters; timestamps, turn counts, branches and edits/regenerations retain real chat structure. Identifying conversations were dropped. See [derivation and privacy checks](docs/PERSONA_DEMO.md). These figures are generated from the built store by `uv run python scripts/persona_stats.py --write`; CI checks them against the store.
 {END}'''

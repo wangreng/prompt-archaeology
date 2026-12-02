@@ -62,18 +62,12 @@ The current detector reads 9 user turns / 3 corrections versus 3 / 0.
 Both final conversations passed deterministic leak checks and an independent agy
 privacy review; their same-task judgment was refreshed against the rewritten prompts.
 
-Normal edge rebuilding excludes overlapping sessions. The cached judgment therefore
-explicitly marks this pair as an overlap comparison. The replay adds an annotated
-RETRIED_AS edge only after checking shared verified intent, actual overlap, creation
-order, a gap within one day, and whole-session friction. The overlap edge carries
-`whole_session_friction`, not `broke_before`: some corrective turns came after the
-second chat opened. The strict-retry query explicitly includes this annotated
-overlap comparison. It retains actual timestamps and
-uses the creation-time gap, labeled “creation times; sessions overlap.” It does not
-claim a chat ended before the other began. This is the sole strict-retry result.
-
-**A fresh chat with fewer turns; the sessions overlap, so this doesn't show the
-restart fixed it.** No success acknowledgment was invented. The assistant's
+Normal edge rebuilding excludes overlapping sessions (`gap < 0` from the earlier chat's
+`last_activity_at` to the later chat's `created_at`). Because these two chats overlap in
+time, replay keeps them grouped under one shared verified `TaskIntent` with no
+`RETRIED_AS` or `REVISITED_AS` edge, and the strict-retry query returns 0 rows for the
+persona dataset. Actual timestamps are preserved without inventing end gaps or claiming
+a restart caused fewer turns. No success acknowledgment was invented, and the assistant's
 speculative sensor explanations are preserved as chat content, not verified facts.
 
 ## Rebuild and validate

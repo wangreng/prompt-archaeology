@@ -346,9 +346,9 @@ saved timezone. Retained evidence versions remain distinct from revised live cha
 
 The default homepage remains the synthetic demo. Choose **Persona · real structure** in the dataset switcher, or run `./demo.sh` and open **http://127.0.0.1:8000/?dataset=persona**.
 
-The persona store contains **277 conversations**, **228 intent groups** (27 verified), **1 strict retry** (the wristband/handwashing pair), **3 revisits**, and **27 revision chains** across 24 conversations (37 revision nodes). Its wiki has **23 active proposals**, **21 stale**, aged **177–536 days** as of **2026-11-10** (the latest stored conversation date).
+The persona store contains **277 conversations**, **228 intent groups** (27 verified), **0 strict retries**, **3 revisits**, and **27 revision chains** across 24 conversations (37 revision nodes). Its wiki has **23 active proposals**, **21 stale**, aged **177–536 days** as of **2026-11-10** (the latest stored conversation date).
 
-Wristband comparison: **9 → 3 user turns, 3 → 0 corrections**. A fresh chat with fewer turns; the sessions overlap, so this doesn't show the restart fixed it. Shorter chats do not establish answer quality, and the assistant's sensor explanations are not independently verified.
+Under the strict non-overlapping retry rule, overlapping sessions (including the 9 → 3 turn wristband/handwashing pair) remain grouped under a shared verified task intent without a `RETRIED_AS` edge.
 
 Content was rewritten into a fictional engineer with two daughters; timestamps, turn counts, branches and edits/regenerations retain real chat structure. Identifying conversations were dropped. See [derivation and privacy checks](docs/PERSONA_DEMO.md). These figures are generated from the built store by `uv run python scripts/persona_stats.py --write`; CI checks them against the store.
 <!-- persona-stats:end -->
