@@ -65,7 +65,7 @@ function render(data){
   if(n.date)g.append(make('text',{y:badgeY-10,class:'node-date'},n.date.slice(0,10)));
   const badgeText=n.count+' source'+(n.count===1?'':'s');
   const badgeW=Math.max(76,badgeText.length*7+18);
-  g.append(make('rect',{x:-badgeW/2,y:badgeY,width:badgeW,height:22,rx:3,class:'badge-bg'}),make('text',{y:badgeY+15,class:'node-badge'},badgeText));
+  g.append(make('rect',{x:-badgeW/2,y:badgeY,width:badgeW,height:22,rx:11,class:'badge-bg'}),make('text',{y:badgeY+15,class:'node-badge'},badgeText));
   const activate=()=>n.next_level?navigate(n.next_level,n.id):inspect(n);
   g.addEventListener('click',activate);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();activate();}});svg.append(g);
  });

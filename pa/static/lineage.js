@@ -118,7 +118,7 @@ if (typeof document!=='undefined') (async function () {
       }
       for(const n of visible) {
         const {x,y}=positions.get(n.id),g=el('g',{class:'lineage-node stage-'+n.stage,transform:`translate(${x},${y})`,tabindex:0,role:'button','aria-label':n.kind+': '+n.label,'aria-pressed':'false','data-id':n.id});
-        g.append(el('rect',{width:246,height:100,rx:4}));
+        g.append(el('rect',{width:246,height:100,rx:12}));
         g.append(el('text',{x:14,y:21,class:'lineage-meta'},n.kind+(n.status?' / '+n.status:n.date?' / '+n.date.slice(0,10):'')));
         const words=n.label.split(/\s+/),lines=[];let line='';
         for(const word of words){if((line+' '+word).trim().length>30&&line){lines.push(line);line=word;}else line=(line+' '+word).trim();}if(line)lines.push(line);

@@ -115,7 +115,7 @@ if (graphPanel) {
   const scope=document.querySelector('#graph-scope'),start=document.querySelector('#graph-start'),end=document.querySelector('#graph-end');
   const inspector=document.querySelector('#edge-inspector');
   const overview=document.querySelector('#community-overview');
-  const palette=['#475166','#68758c','#2f3647','#828fa6','#c24e2e','#526278','#3f4a5e','#9e523c'];
+  const palette=['#111315','#3d444d','#666f7a','#8d95a0','#f2556b','#282d34','#525a64','#a8b0ba'];
   let rows=[],dates=[],communities=[];
   const make=(tag,attrs={},text='')=>{
     const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -206,8 +206,8 @@ if (graphPanel) {
       group.append(make('rect',{x:x-50,y:y-20,width:100,height:90,fill:'transparent','pointer-events':'all'}),make('title',{},detail),make('circle',{cx:x,cy:y,r:18}),make('text',{x,y:y+4,'text-anchor':'middle',class:'node-number'},String(i+1)),make('text',{x,y:y+43,'text-anchor':'middle'},c.label.slice(0,10)),make('text',{x,y:y+60,'text-anchor':'middle',class:'node-effort'},`${countLabel(c.value||0,'turn')}`));
       conversationDetails.set(c.id,detail);group.addEventListener('click',()=>selectConversation(c.id));group.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();selectConversation(c.id);}});svg.append(group);
     });
-    patterns.forEach(p=>{const {x,y}=patternPoints.get(p.id),g=make('g',{class:'pattern-node'});g.append(make('rect',{x:x-68,y:y-15,width:136,height:30,rx:3}),make('text',{x,y:y+4,'text-anchor':'middle'},p.label));svg.append(g);});
-    eras.forEach(e=>{const {x,y}=eraPoints.get(e.id),g=make('g',{class:'era-node'});g.append(make('rect',{x:x-100,y:y-16,width:200,height:36,rx:3}),make('text',{x,y:y-1,'text-anchor':'middle'},e.label.replace('Claude ','')),make('text',{x,y:y+13,'text-anchor':'middle',class:'node-effort'},'inferred from date'));svg.append(g);});
+    patterns.forEach(p=>{const {x,y}=patternPoints.get(p.id),g=make('g',{class:'pattern-node'});g.append(make('rect',{x:x-68,y:y-15,width:136,height:30,rx:15}),make('text',{x,y:y+4,'text-anchor':'middle'},p.label));svg.append(g);});
+    eras.forEach(e=>{const {x,y}=eraPoints.get(e.id),g=make('g',{class:'era-node'});g.append(make('rect',{x:x-100,y:y-16,width:200,height:36,rx:10}),make('text',{x,y:y-1,'text-anchor':'middle'},e.label.replace('Claude ','')),make('text',{x,y:y+13,'text-anchor':'middle',class:'node-effort'},'inferred from date'));svg.append(g);});
     status.textContent=`${countLabel(conversations.length,'conversation')} · ${countLabel(historyCount,'retry/revisit link')} · ${countLabel(seen.size,'similar-prompt connection')}. Communities describe connected prompts, not verified shared intent. ${scope.value==='task'?'All conversations in this task.':scope.value==='topic'?'Topic evidence · up to 200 recent matching conversations.':'Community within the 200 most recent conversations.'}`;
     svg.dataset.loaded='true';
   };
