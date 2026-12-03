@@ -31,3 +31,6 @@ denylist.local.txt
 !demo/persona/store/**
 !demo/persona/store/wal/*.log
 demo/persona/store/**/.cypherlite.writer
+
+# Local visual review captures; share as attachments, never source files.
+/shots-visual/*.png
