@@ -351,6 +351,16 @@ code {
 .sidebar-list {
   overflow-y: auto;
 }
+@media (min-width: 681px) {
+  /* Reserve four task rows before the footer; short windows scroll the aside. */
+  .sidebar-list {
+    flex: 1 1 auto;
+    min-height: 160px;
+  }
+  .aside-heading, #filter, .aside-note, .aside-footer {
+    flex-shrink: 0;
+  }
+}
 .taskrow {
   display: flex;
   align-items: center;
