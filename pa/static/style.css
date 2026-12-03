@@ -1,76 +1,56 @@
+/* Tidewatch-inspired archive labels: cool gray stock, carbon ink and signal red. */
 :root {
-  /* Surfaces — warm rice-paper ground, dome-vellum cards, cool glass-slate tints */
-  --paper: #fbf1e4;
-  --surface: #fffaf3;
-  --white: #fffcf7;
-  --tint: #f2e6d5;
-  --selected: #ebedf1;
-  --code-bg: #f3e8d8;
-
-  /* Text roles — deep iron-gall book ink & steel-slate secondary */
-  --ink: #242028;
-  --ink-strong: #17141b;
-  --secondary: #4a5162;
-  --muted: #67656f;
-
-  /* Borders & hairlines — warm paper dividers & crisp ink-plate framing */
-  --line: #ddd0be;
-  --line-subtle: #ece1d1;
-  --line-strong: #a79e95;
-  --plate-border: #96908d;
-  --plate-shadow: 2px 2px 0 rgba(36, 32, 40, 0.08);
-
-  /* Primary working accent — architectural steel-slate (links, controls, tracks) */
-  --accent: #3c465c;
-  --accent-mid: #5a647a;
-  --accent-soft: #8d95a8;
-  --accent-wash: rgba(60, 70, 92, 0.14);
-
-  /* Single focal accent — cinnabar vermilion seal & sprout (used sparingly) */
-  --seal: #b64324;
-  --seal-vivid: #ce5634;
-  --seal-bg: #faeae0;
-  --seal-line: #e0b6a0;
-
-  /* Structural steel-slate — railway tracks, switches, glass facets */
-  --steel: #465066;
-  --steel-deep: #353d50;
-  --steel-mid: #5a647a;
-  --steel-soft: #8d95a8;
-  --steel-bg: #ebedf1;
-  --steel-line: #c9cfd9;
-
-  /* Semantic annotation accent — conflicts, review-only (stays in cinnabar family) */
-  --warn: #9e3f24;
-  --warn-bg: #f9ebe2;
-  --warn-line: #e0b6a0;
-  --highlight: #f6dfd1;
-
-  /* Secondary graph tones — cool drafting slate (no third muddy hue) */
-  --edge-sim: #828ca1;
-  --edge-pattern: #a8b0c0;
-  --edge-era: #9da5b5;
-
-  /* Ontology hierarchy fill tints (faceted crystal dome & warm cream paper) */
-  --ont-domain-high: #d7dde7;
-  --ont-domain-mid: #e2e6ee;
-  --ont-domain-low: #eceff3;
-  --ont-topic-high: #dfe4ec;
-  --ont-topic-mid: #eaedf2;
-  --ont-topic-low: #f2f3f6;
-  --ont-type-fill: #f4f1ec;
-  --ont-type-alt: #f7ece0;
-  --ont-entity-fill: #fffaf3;
-  --ont-fact-fill: #fdf3e6;
-  --ont-muted-fill: #efe5d7;
-
-  /* Subtle matte cotton-paper tooth (inline SVG fractalNoise, zero external fetch) */
-  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.78' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.046'/%3E%3C/svg%3E");
-
-  /* Typography — editorial book serif display + crisp UI sans + tabular mono */
-  --font-serif: "Iowan Old Style", "Palatino Linotype", "P052", "Book Antiqua", Georgia, "Liberation Serif", "Noto Serif CJK SC", serif;
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --paper: #ffffff;
+  --surface: #f2f3f3;
+  --white: #ffffff;
+  --tint: #e9ebeb;
+  --selected: #e4e7e7;
+  --code-bg: #e9ecec;
+  --ink: #202425;
+  --ink-strong: #111516;
+  --secondary: #50595b;
+  --muted: #636c6e;
+  --line: #d2d7d7;
+  --line-subtle: #e0e4e4;
+  --line-strong: #929b9d;
+  --plate-border: #dce0e0;
+  --plate-shadow: none;
+  --accent: #202829;
+  --accent-mid: #495557;
+  --accent-soft: #819092;
+  --accent-wash: rgba(32, 40, 41, 0.08);
+  --seal: #ac303d;
+  --seal-vivid: #e44959;
+  --seal-bg: #f9e9eb;
+  --seal-line: #e7b4ba;
+  --steel: #354447;
+  --steel-deep: #202b2d;
+  --steel-mid: #59696c;
+  --steel-soft: #8a999b;
+  --steel-bg: #e7ebeb;
+  --steel-line: #cbd3d4;
+  --warn: #a32d3b;
+  --warn-bg: #faecee;
+  --warn-line: #e7b4ba;
+  --highlight: #f8dce1;
+  --edge-sim: #879497;
+  --edge-pattern: #a6b0b2;
+  --edge-era: #98a6a8;
+  --ont-domain-high: #d0dada;
+  --ont-domain-mid: #dce3e3;
+  --ont-domain-low: #e8eded;
+  --ont-topic-high: #dbe3e3;
+  --ont-topic-mid: #e5eaea;
+  --ont-topic-low: #eef1f1;
+  --ont-type-fill: #e9eded;
+  --ont-type-alt: #f0e9ea;
+  --ont-entity-fill: #f6f7f7;
+  --ont-fact-fill: #f1eded;
+  --ont-muted-fill: #e8eaea;
+  --paper-grain: none;
+  --font-sans: Arial, "Helvetica Neue", "Liberation Sans", sans-serif;
+  --font-serif: var(--font-sans);
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --mono: var(--font-mono);
   --text-2xs: 10px;
   --text-xs: 11px;
@@ -78,8 +58,8 @@
   --text-md: 13px;
   --text-base: 14px;
   --text-lg: 16px;
-  --text-xl: 19px;
-  --text-2xl: 26px;
+  --text-xl: 22px;
+  --text-2xl: 36px;
 
   /* Spacing scale (4px grid) */
   --sp-1: 4px;
@@ -92,11 +72,11 @@
   --sp-8: 32px;
 
   /* Radii & layout */
-  --radius-xs: 2px;
-  --radius-sm: 3px;
-  --radius-md: 4px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 16px;
   --control-h: 34px;
-  --header-h: 56px;
+  --header-h: 72px;
   --sidebar-w: 248px;
   --page-max: 1560px;
   --border: 1px solid var(--line);
@@ -183,8 +163,8 @@ select {
   height: var(--control-h);
   padding: 0 var(--sp-3);
   border: var(--border-control);
-  border-radius: var(--radius-md);
-  background: var(--surface);
+  border-radius: var(--radius-sm);
+  background: var(--white);
   color: var(--ink);
   font-size: var(--text-md);
   line-height: 1.2;
@@ -1309,3 +1289,91 @@ footer {
 .dataset-switcher button:hover{background:var(--steel-bg);border-color:var(--steel);color:var(--ink-strong)}
 .dataset-switcher+ .local{display:none}
 @media(max-width:900px){.site-header{flex-wrap:wrap;gap:12px}.dataset-switcher{margin-left:0}}
+
+/* Artifact typography and micrographics; decorative marks carry no content. */
+h1 { font-weight: 500; letter-spacing: -0.045em; }
+h2 { font-weight: 500; letter-spacing: -0.025em; }
+.eyebrow, .local, .intro-note, .aside-heading, .bench-meta,
+.column-heading time, .prompt-heading, .profile-caption, .ontology-kicker,
+.dataset-switcher, .start-here > span, footer {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.site-header { background: var(--white); border-bottom-color: var(--line); }
+.brand { position: relative; padding-left: 26px; letter-spacing: -0.04em; }
+.brand::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f56877;
+  box-shadow: 0 0 5px 3px #f7a0a9, 0 0 12px 5px #fce4e7;
+}
+.brand-note { font-family: var(--font-mono); font-style: normal; font-size: 10px; letter-spacing: 0; }
+.site-nav a { position: relative; border-bottom: 0; }
+.site-nav a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  bottom: 15px;
+  left: 12px;
+  right: 12px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--ink-strong);
+}
+.workspace > aside { background: var(--surface); border-right: 0; }
+.taskrow { border-radius: var(--radius-sm); margin-bottom: 4px; }
+.taskrow.selected { background: var(--selected); border-left-color: var(--ink-strong); }
+.taskrow.selected .mono { color: var(--ink); }
+.intro, .ontology-intro, .lineage-intro { padding-top: var(--sp-4); margin-bottom: var(--sp-6); }
+.intro h1 { max-width: 680px; }
+.lead { margin-top: var(--sp-2); }
+.intro-note { font-size: 10px; line-height: 1.8; }
+.archive-search { padding: var(--sp-5); border-color: transparent; }
+.archive-search form input { background: var(--white); }
+button, .btn { border-radius: var(--radius-sm); }
+.archive-search form button, .wiki-search button, .dataset-switcher button {
+  background: var(--ink-strong);
+  color: var(--white);
+  border-color: var(--ink-strong);
+}
+.archive-search form button:hover, .wiki-search button:hover, .dataset-switcher button:hover {
+  background: var(--steel);
+  color: var(--white);
+}
+.profile-grid > div, .bench-card { background: var(--surface); border-radius: var(--radius-md); padding: var(--sp-5); }
+.bench-card { border-color: transparent; }
+.bench-card h2, .bench-card h3 { font-size: 20px; letter-spacing: -0.025em; }
+.bench-meta { padding-bottom: var(--sp-3); border-bottom: var(--border); }
+.habit-numbers strong { font-size: 28px; letter-spacing: -0.04em; color: var(--ink-strong); }
+.bench-card::after, .aside-footer::after, .ontology-sidebar-foot::after {
+  content: "";
+  display: block;
+  width: 104px;
+  height: 16px;
+  margin-top: var(--sp-5);
+  background: url("artifact-mark.svg") no-repeat;
+}
+.conversation-reading { padding-top: var(--sp-8); }
+.conversation-reading .conversation { padding: var(--sp-6); border-color: transparent; }
+.conversation-reading .taskheading { padding-top: var(--sp-7); }
+.dataset-switcher select { max-width: 220px; }
+@media (min-width: 681px) and (max-width: 1180px) {
+  .site-header { flex-wrap: wrap; gap: 0 var(--sp-4); padding-bottom: var(--sp-2); }
+  .header-left { width: 100%; justify-content: space-between; }
+  .dataset-switcher { margin-left: auto; }
+  .workspace > aside { top: 112px; height: calc(100vh - 112px); }
+}
+@media (max-width: 680px) {
+  .site-header { position: relative; padding-bottom: var(--sp-3); }
+  .site-nav a[aria-current="page"]::after { bottom: 2px; left: 8px; right: 8px; height: 3px; }
+  .dataset-switcher { width: 100%; }
+  .dataset-switcher select { flex: 1; min-width: 0; max-width: none; }
+  h1, .lineage-shell h1 { font-size: 28px; }
+  .intro, .ontology-intro, .lineage-intro { padding-top: var(--sp-2); }
+  .profile-grid > div { padding: var(--sp-4); }
+  .brand { font-size: 18px; }
+}

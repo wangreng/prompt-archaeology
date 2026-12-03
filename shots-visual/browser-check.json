@@ -1,0 +1,96 @@
+{
+  "capturedAt": "2026-12-03T04:25:15.775Z",
+  "results": [
+    {
+      "page": "fieldbook",
+      "width": 1440,
+      "url": "http://127.0.0.1:8712/",
+      "overflow": false
+    },
+    {
+      "page": "wiki",
+      "width": 1440,
+      "url": "http://127.0.0.1:8712/wiki",
+      "overflow": false
+    },
+    {
+      "page": "profile",
+      "width": 1440,
+      "url": "http://127.0.0.1:8712/wiki?page=profile",
+      "overflow": false
+    },
+    {
+      "page": "ontology",
+      "width": 1440,
+      "url": "http://127.0.0.1:8712/ontology",
+      "overflow": false
+    },
+    {
+      "page": "lineage",
+      "width": 1440,
+      "url": "http://127.0.0.1:8712/lineage",
+      "overflow": false
+    },
+    {
+      "page": "bench",
+      "width": 1440,
+      "url": "http://127.0.0.1:8712/bench",
+      "overflow": false
+    },
+    {
+      "page": "conversation",
+      "width": 1440,
+      "url": "http://127.0.0.1:8712/conversation/synthetic-checkout-a?ref=bench",
+      "overflow": false
+    },
+    {
+      "page": "fieldbook",
+      "width": 390,
+      "url": "http://127.0.0.1:8712/",
+      "overflow": false
+    },
+    {
+      "page": "wiki",
+      "width": 390,
+      "url": "http://127.0.0.1:8712/wiki",
+      "overflow": false
+    },
+    {
+      "page": "profile",
+      "width": 390,
+      "url": "http://127.0.0.1:8712/wiki?page=profile",
+      "overflow": false
+    },
+    {
+      "page": "ontology",
+      "width": 390,
+      "url": "http://127.0.0.1:8712/ontology",
+      "overflow": false
+    },
+    {
+      "page": "lineage",
+      "width": 390,
+      "url": "http://127.0.0.1:8712/lineage",
+      "overflow": false
+    },
+    {
+      "page": "bench",
+      "width": 390,
+      "url": "http://127.0.0.1:8712/bench",
+      "overflow": false
+    },
+    {
+      "page": "conversation",
+      "width": 390,
+      "url": "http://127.0.0.1:8712/conversation/synthetic-checkout-a?ref=bench",
+      "overflow": false
+    }
+  ],
+  "errors": [],
+  "interactions": [
+    "Ontology domain drill-down",
+    "Lineage source selection",
+    "Bench export disclosure",
+    "Wiki evidence navigation"
+  ]
+}
