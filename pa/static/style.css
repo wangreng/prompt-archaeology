@@ -1597,7 +1597,9 @@ footer {
     border-bottom: 1px solid var(--line);
     padding: var(--sp-4);
   }
-  .sidebar-list { max-height: 168px; margin-top: var(--sp-2); }
+  .sidebar-list { max-height: 150px; margin-top: var(--sp-2); }
+  .sidebar-list .taskrow { height: 36px; flex-shrink: 0; }
+  .sidebar-list .taskrow > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .aside-note, .aside-footer { display: none; }
   main, .bench-shell { padding: var(--sp-5) var(--sp-4); }
   h1 { font-size: 24px; }
