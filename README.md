@@ -86,7 +86,7 @@ flowchart LR
 
 [Ontology YAML](docs/ontology.yaml) · [engine verification](docs/M13-CAPABILITIES.md)
 · [migration and graph semantics](docs/REFERENCE.md#design-taxonomy--ontology--knowledge-graph).
-Relate 1.4.0 runs embedded in one local process; no Neo4j server is needed.
+Relate 1.4.0 runs embedded in one local process in directory mode (`./demo/store`); no Neo4j server is needed.
 
 ## Four core Cypher paths
 
