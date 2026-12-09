@@ -88,6 +88,10 @@ flowchart LR
 · [migration and graph semantics](docs/REFERENCE.md#design-taxonomy--ontology--knowledge-graph).
 Relate 1.4.0 runs embedded in one local process in directory mode (`./demo/store`); no Neo4j server is needed.
 
+## How it uses Relate
+
+Mode: **directory** (`demo/store/`). Chat history is private, so the graph lives in a local directory on the user's own machine: no server, no cloud, and it persists between imports. A directory store also lets us ship the demo graph in the repo and open it read-only for agents over MCP.
+
 ## Four core Cypher paths
 
 These short queries run against `demo/store`. The named CLI queries additionally
