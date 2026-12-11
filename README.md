@@ -1,23 +1,59 @@
 # Prompt Archaeology
 
-**Your self-wiki, compiled from your chats.**
+**Dig up your chat history. Put it to work.**
+*What you decided. What you ruled out.*
 
-Know your chats, know yourself. Your AI chat history, as a graph you can query.
+Every new AI chat starts from zero. You re-explain decisions you already made
+and options you already rejected, across Claude, ChatGPT, Codex and Gemini.
+Prompt Archaeology turns your exported chat archive into a local Relate graph,
+then lets you **recall a topic**: one prompt in, a short **Topic Brief** out,
+with the current decision, what was superseded, the corrections you made, and
+the source turns. The same brief goes to any MCP agent through `pa mcp`.
 
-Your history reveals your habits: what you return to, what you correct, and when
-you reopen a fresh chat after one breaks down. Relate keeps the evidence local.
+Runs locally in a Relate directory store. Recall, browsing and MCP need
+**zero API keys** and make no LLM requests.
 
-![Synthetic conversation profile](docs/img/compare.png)
+## Recall a topic
 
-## Stats wrappers vs Relate paths
+1. **Prompt → Topic Brief.** Type what you are about to ask. Hybrid search
+   (Relate vector + full-text indexes) finds the matching topic, then graph
+   links assemble a bounded brief (~1.5–2.5k tokens): match status, current
+   decisions vs superseded ones, past corrections and constraints, a short
+   evolution arc, and IDs to drill down. Weak matches return **no relevant
+   history found** instead of a guess.
+2. **Same brief over MCP.** `pa mcp` is a read-only stdio server next to
+   Relate's own MCP. It adds `recall_topic`, `get_conversation`, `read_cypher`
+   and `get_schema`, and tells clients to call recall at the start of a new
+   topic.
+3. **`/continue` prompt.** Auto tool-calling varies by client, so the
+   `continue` MCP prompt (`topic`, optional `question`) injects the brief
+   deterministically.
 
-| Question | A stats wrapper shows | This Relate graph follows |
-| --- | --- | --- |
-| When do I chat? | Counts and activity charts | Profile → Habit → supporting conversations |
-| What happens after a difficult chat? | Turns and correction totals | Earlier chat → RETRIED_AS → fresh chat, with deltas |
-| Where did I ask this before? | Keyword matches | Words + meaning → matching turn → task and history links |
+The web UI's **Recall a topic** box renders exactly what MCP returns.
 
-These are complementary views, not a benchmark of other products.
+**Limits.** New chats are not captured automatically: re-import or re-sync to
+include them. Retrieval is heuristic, and local embeddings (MiniLM) are
+English-centric, so Chinese queries lean on keyword overlap. Topic quality
+depends on how well your archive clusters.
+
+## How it's built
+
+- **Relate (embedded, directory mode):** one local process, no Neo4j server.
+  Uses Cypher, uniqueness constraints, `CREATE VECTOR INDEX` + vector `SEARCH`,
+  `CREATE FULLTEXT INDEX` + full-text `SEARCH`, and `relate serve --mcp stdio
+  --read-only` for raw graph access. The demo store is committed in the repo.
+- **Graph:** Conversation → Turn, TaskIntent → Topic, `RETRIED_AS` /
+  `REVISITED_AS` between chats, `REVISED_TO` edit chains, Facts with
+  `SUPERSEDED_BY` / `LANDED_AS`, Profile → Habit → evidence.
+- **Imports:** Claude/ChatGPT/Gemini exports, Claude Code/Codex/Antigravity
+  local logs, a local browser extension, and the Chat Archive MCP.
+- **AI tools:** Codex CLI and Antigravity CLI (Gemini 4 Neon) wrote and verified
+  the code; Devin Review reviewed PRs; Quest coordinated. Optional real-data
+  enrichment uses your own OpenAI-compatible LLM key; embeddings run locally
+  with FastEmbed. See [AI tools and provenance](docs/AI_TOOLS.md).
+
+Older views still ship below as setup and evidence: fresh retry (19 → 1 turn),
+Why-graph lineage, the self-wiki, and the stats-wrapper comparison.
 
 ## First useful action
 
@@ -25,7 +61,12 @@ These are complementary views, not a benchmark of other products.
 ./demo.sh
 ```
 
-Open **http://127.0.0.1:8000**, then use the three **Start here** chips:
+Open **http://127.0.0.1:8000** and try **Recall a topic** (for example
+`Should we use AbortController for React data fetching?`). For the same brief
+in your agent, register `uv run pa mcp --store ./demo/store` as a local stdio
+MCP server in Claude Code, Claude Desktop, Codex or Cursor.
+
+Then explore the setup views with the three **Start here** chips:
 
 1. **Fresh retry · 19 → 1 turn** selects the earlier chat and its fresh retry.
 2. **Why-graph** traces sources, facts, and decisions in Lineage.
@@ -60,6 +101,18 @@ with complete-link grouping so unrelated tasks cannot join through a neighbor.
 Missing Claude model IDs stay unknown. Release eras are **inferred from dates**;
 they cannot identify the model used or explain a change causally.
 See [era sources](docs/MODEL_ERAS.md) and [interpretation boundaries](docs/REFERENCE.md).
+
+## Stats wrappers vs Relate paths
+
+![Synthetic conversation profile](docs/img/compare.png)
+
+| Question | A stats wrapper shows | This Relate graph follows |
+| --- | --- | --- |
+| When do I chat? | Counts and activity charts | Profile → Habit → supporting conversations |
+| What happens after a difficult chat? | Turns and correction totals | Earlier chat → RETRIED_AS → fresh chat, with deltas |
+| Where did I ask this before? | Keyword matches | Words + meaning → matching turn → task and history links |
+
+These are complementary views, not a benchmark of other products.
 
 ## Schema: taxonomy → ontology → knowledge graph
 
