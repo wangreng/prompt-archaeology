@@ -137,6 +137,7 @@ ORDER BY supporting_chats DESC
 .venv/bin/pa query corrections --store demo/store
 .venv/bin/pa query profile --store demo/store
 .venv/bin/pa query search "checkout API errors" --store demo/store
+.venv/bin/pa query recall "Our checkout API is throwing 502 errors" --store demo/store
 ```
 
 [Hybrid recall](pa/queries/hybrid_search.cypher) uses native full-text and vector
@@ -173,9 +174,19 @@ Keep real exports, stores and caches outside this checkout. Stop the store's ser
 before importing. [Operations](docs/REFERENCE.md) covers parameters, privacy,
 checkpoint recovery, export limits and migrations.
 
-## Let your agent inspect the graph
+## Let your agent recall topics or inspect the graph
 
-Copy this prompt into an MCP-capable agent with access to this checkout:
+Two local read-only stdio MCP servers can connect to any store:
+
+1. **Topic recall + graph drilldown (`pa mcp`)** — recommended when you want an agent to inject prior topic context at the start of a new conversation or on a clear topic shift about ongoing projects, preferences, or past decisions. Relate's built-in MCP binary only exposes generic `read_cypher` / `get_schema`, so `pa mcp` sits alongside it and adds `recall_topic`, a deterministic `continue` MCP prompt, and `get_conversation` (plus read-only `read_cypher` and `get_schema`):
+
+```sh
+.venv/bin/pa mcp --store ./demo/store
+```
+
+`recall_topic` returns a token-bounded **Topic Brief** (~1.5–2.5k tokens max): match status and top 1–2 topics, current state & latest decisions clearly separated from superseded/landed ones, first-class past corrections & constraints so the agent doesn't repeat rejected paths, a 2–4 bullet chronological evolution arc, and graph/prompt IDs for drill-down via `get_conversation` or Relate's Cypher MCP. If nothing clears the confidence threshold, it explicitly returns **no relevant history found** rather than injecting a weak match, and its tool description tells clients not to call it for generic standalone questions. When you want deterministic injection without relying on auto-tool-calling, invoke the `continue` MCP prompt (`topic`, optional `question`). The homepage **Recall a topic** box renders the exact same Topic Brief.
+
+2. **Raw Relate MCP (`relate serve --mcp stdio`)** — direct Relate-native schema and read-only Cypher without Python or embeddings:
 
 ```text
 Connect a local MCP server using this exact command:
@@ -187,8 +198,7 @@ conversations. Explain what changed without claiming answer quality or causation
 Distinguish recorded model IDs from inferred release eras. Do not modify the store.
 ```
 
-The server uses stdio JSON-RPC, not an HTTP URL. Configure it in your client's
-local MCP server settings. [CLI/MCP details](docs/REFERENCE.md#inspect-with-relate-cli-or-mcp).
+Both servers use stdio JSON-RPC (newline-delimited), not an HTTP URL, and open the store read-only. Configure either in your client's local MCP server settings. [CLI/MCP details](docs/REFERENCE.md#inspect-with-relate-cli-or-mcp).
 
 ## Development and provenance
 

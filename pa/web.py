@@ -1,4 +1,6 @@
 import re
+import shlex
+import sys
 from pathlib import Path
 from importlib.resources import files
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
@@ -7,26 +9,7 @@ from .query import NAMES, query_text, run_query
 from .profile import profile_view
 from .wiki import compiled_profile, read_wiki, conflict_component
 
-_ACRONYMS = {'api': 'API', 'sql': 'SQL', 'csv': 'CSV', 'json': 'JSON', 'http': 'HTTP', 'mcp': 'MCP', 'ui': 'UI', 'ia': 'IA'}
-
-
-def _display_title(value):
-    if not value:
-        return ''
-    text = str(value).strip()
-    if not text:
-        return ''
-    words = text.split()
-    out = []
-    for i, word in enumerate(words):
-        bare = re.sub(r'^[^A-Za-z0-9]+|[^A-Za-z0-9]+$', '', word).lower()
-        if bare in _ACRONYMS:
-            out.append(re.sub(re.escape(bare), _ACRONYMS[bare], word, flags=re.I))
-        elif i == 0 and word.islower():
-            out.append(word[:1].upper() + word[1:])
-        else:
-            out.append(word)
-    return ' '.join(out)
+from .recall import _ACRONYMS, _display_label as _display_title
 
 
 def _page_fact_counts(db):
@@ -75,10 +58,18 @@ def create_app(store):
         response.headers['Content-Security-Policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
         return response
 
+    def _mcp_command_for(name, path):
+        root = Path(__file__).resolve().parents[1]
+        resolved_store = Path(path).expanduser().resolve()
+        if (root / 'pyproject.toml').exists():
+            return f'uv run --directory {shlex.quote(str(root))} pa mcp --store {shlex.quote(str(resolved_store))}'
+        return f'{shlex.quote(sys.executable)} -m pa.cli mcp --store {shlex.quote(str(resolved_store))}'
+
     @app.get('/')
     def index():
         topic_id=request.args.get('topic','').strip()
-        with Store(selected_dataset()[1],read_only=True) as db:
+        ds_name, ds_path = selected_dataset()
+        with Store(ds_path,read_only=True) as db:
             from .bench import cards
             bench_tasks=cards(db)
             selected_topic=None
@@ -115,6 +106,7 @@ def create_app(store):
             selected_topic=selected_topic,bench_count=len(bench_tasks),counts=counts,stale=stale,total=total,
             start_retry=retries[0] if retries else None,start_revisit=revisits[0] if revisits else None,
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
+            mcp_command=_mcp_command_for(ds_name, ds_path),
             queries={name:query_text(name) for name in NAMES})
 
     @app.get('/profile')
@@ -224,6 +216,56 @@ def create_app(store):
             except ValueError as error:
                 return jsonify({'error':str(error)}),400
         return jsonify({'rows':rows})
+
+    @app.post('/api/recall')
+    def recall_api():
+        from .recall import DEFAULT_TOKEN_BUDGET, MAX_PROMPT_CHARS, MAX_TOKEN_BUDGET, MIN_TOKEN_BUDGET, recall_topic
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or not isinstance(payload.get('q'),str):
+            return jsonify({'error':'Provide prompt text as JSON.'}),400
+        text=payload['q'].strip()
+        if not text:
+            return jsonify({'error':'Provide a prompt to recall.'}),400
+        if len(text)>MAX_PROMPT_CHARS:
+            return jsonify({'error':f'Use at most {MAX_PROMPT_CHARS} characters.'}),400
+        max_topics=payload.get('max_topics',2)
+        max_conversations=payload.get('max_conversations',6)
+        max_tokens=payload.get('max_tokens',DEFAULT_TOKEN_BUDGET)
+        if not isinstance(max_topics,int) or isinstance(max_topics,bool) or not 1<=max_topics<=5:
+            return jsonify({'error':'max_topics must be between 1 and 5.'}),400
+        if not isinstance(max_conversations,int) or isinstance(max_conversations,bool) or not 1<=max_conversations<=20:
+            return jsonify({'error':'max_conversations must be between 1 and 20.'}),400
+        if not isinstance(max_tokens,int) or isinstance(max_tokens,bool) or not MIN_TOKEN_BUDGET<=max_tokens<=MAX_TOKEN_BUDGET:
+            return jsonify({'error':f'max_tokens must be between {MIN_TOKEN_BUDGET} and {MAX_TOKEN_BUDGET}.'}),400
+        ds_name, ds_path = selected_dataset()
+        with Store(ds_path,read_only=True) as db:
+            try:
+                data=recall_topic(db,text,max_topics=max_topics,max_conversations=max_conversations,max_tokens=max_tokens)
+            except ValueError as error:
+                return jsonify({'error':str(error)}),400
+        for t in data['topics']:
+            t['wiki_url']=dataset_url(url_for('wiki',page=t['wiki_page'])) if t.get('wiki_page') else None
+            t['graph_url']=dataset_url(url_for('index',topic=t['id'])) + '#relationship-graph' if not t.get('unclustered') else None
+        conv_urls={}
+        for c in data['conversations']:
+            if c.get('matched_turn_id'):
+                c['url']=dataset_url(url_for('conversation',cid=c['id'],turn=c['matched_turn_id'])) + '#matched-turn'
+            else:
+                c['url']=dataset_url(url_for('conversation',cid=c['id']))
+            conv_urls[c['id']]=c['url']
+        for corr in data['corrections']:
+            corr['url']=dataset_url(url_for('conversation',cid=corr['conversation_id'],turn=corr['turn_id'])) + '#matched-turn'
+        brief = data.get('brief') or {}
+        handles = brief.get('handles') or {}
+        for ch in handles.get('conversations') or []:
+            ch['url'] = conv_urls.get(ch['id']) or dataset_url(url_for('conversation',cid=ch['id']))
+        for lt in handles.get('neighbor_topics') or []:
+            lt['graph_url'] = dataset_url(url_for('index',topic=lt['id'])) + '#relationship-graph'
+        data['mcp_command']=_mcp_command_for(ds_name, ds_path)
+        if data.get('match_status') == 'unavailable':
+            data['error'] = (data.get('brief') or {}).get('message') or 'Topic recall search is unavailable.'
+            return jsonify(data), 503
+        return jsonify(data)
 
     @app.get('/api/query/<name>')
     def query(name):
