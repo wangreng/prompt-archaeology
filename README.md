@@ -178,13 +178,13 @@ checkpoint recovery, export limits and migrations.
 
 Two local read-only stdio MCP servers can connect to any store:
 
-1. **Topic recall + graph drilldown (`pa mcp`)** — recommended when you want an agent to inject prior topic context at the start of each new conversation. Relate's built-in MCP binary only exposes generic `read_cypher` / `get_schema`, so `pa mcp` sits alongside it and adds `recall_topic` and `get_conversation` (plus read-only `read_cypher` and `get_schema`):
+1. **Topic recall + graph drilldown (`pa mcp`)** — recommended when you want an agent to inject prior topic context at the start of a new conversation or on a clear topic shift about ongoing projects, preferences, or past decisions. Relate's built-in MCP binary only exposes generic `read_cypher` / `get_schema`, so `pa mcp` sits alongside it and adds `recall_topic`, a deterministic `continue` MCP prompt, and `get_conversation` (plus read-only `read_cypher` and `get_schema`):
 
 ```sh
 .venv/bin/pa mcp --store ./demo/store
 ```
 
-Its server instructions and `recall_topic` tool description tell MCP clients to call `recall_topic` at the start of each new topic: given a prompt, it locates matching topic(s) via local hybrid recall and returns a compact structured subgraph (past prompts, retry/revisit evolution, recorded decisions and open proposals, past corrections, linked topics, and IDs for drilldown). You can also preview what it recalls in the web UI's **Recall a topic** box on the homepage.
+`recall_topic` returns a token-bounded **Topic Brief** (~1.5–2.5k tokens max): match status and top 1–2 topics, current state & latest decisions clearly separated from superseded/landed ones, first-class past corrections & constraints so the agent doesn't repeat rejected paths, a 2–4 bullet chronological evolution arc, and graph/prompt IDs for drill-down via `get_conversation` or Relate's Cypher MCP. If nothing clears the confidence threshold, it explicitly returns **no relevant history found** rather than injecting a weak match, and its tool description tells clients not to call it for generic standalone questions. When you want deterministic injection without relying on auto-tool-calling, invoke the `continue` MCP prompt (`topic`, optional `question`). The homepage **Recall a topic** box renders the exact same Topic Brief.
 
 2. **Raw Relate MCP (`relate serve --mcp stdio`)** — direct Relate-native schema and read-only Cypher without Python or embeddings:
 

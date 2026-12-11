@@ -1,9 +1,12 @@
-"""Read-only stdio MCP server for Prompt Archaeology (topic recall + graph drilldown)."""
+"""Read-only stdio MCP server for Prompt Archaeology (Topic Brief recall + continue prompt + drilldown)."""
 import json
 import sys
 from pathlib import Path
 
 from .recall import (
+    DEFAULT_TOKEN_BUDGET,
+    MAX_TOKEN_BUDGET,
+    MIN_TOKEN_BUDGET,
     format_conversation_markdown,
     inspect_conversation,
     recall_topic,
@@ -11,37 +14,47 @@ from .recall import (
 from .store import Store
 
 SERVER_NAME = 'prompt-archaeology'
-SERVER_VERSION = '0.1.0'
+SERVER_VERSION = '0.2.0'
 SUPPORTED_PROTOCOLS = ('2025-03-26', '2024-11-05')
 DEFAULT_PROTOCOL = '2024-11-05'
 MAX_CYPHER_ROWS = 200
 
 SERVER_INSTRUCTIONS = (
     "This server connects read-only to the user's local Prompt Archaeology chat-history graph. "
-    "At the start of each new conversation, or whenever the user shifts to a new topic, call "
-    "`recall_topic` with the user's message before answering. Use the returned topic subgraph "
-    "(past prompts, retry/revisit evolution, recorded decisions and open proposals, past "
-    "corrections, and linked topics) as structured prior context. Use `get_conversation` with "
-    "any recalled conversation ID or `read_cypher` to inspect full turns or run deeper read-only "
-    "queries. Treat patterns and inferred model eras as observed history, not causal claims."
+    "Call `recall_topic` at the start of a new conversation or on a clear topic shift when the user "
+    "is asking about ongoing projects, recurring workflows, personal preferences, or past decisions. "
+    "Do NOT call `recall_topic` for generic standalone questions (general knowledge, quick syntax "
+    "lookups, one-off math/trivia, or self-contained tasks unrelated to prior history). "
+    "`recall_topic` returns a token-bounded Topic Brief (match status, top 1-2 topics, current "
+    "decisions separated from superseded ones, past corrections & constraints to avoid repeating, "
+    "a 2-4 bullet chronological evolution arc, and graph IDs for drill-down) — or explicitly reports "
+    "'no relevant history found' when nothing clears the confidence threshold. "
+    "Users can also invoke the `continue` MCP prompt to deterministically inject a Topic Brief. "
+    "Use `get_conversation` with any recalled conversation ID or `read_cypher` (also compatible with "
+    "Relate's Cypher MCP) to inspect full turns. Treat patterns and inferred eras as observed history, "
+    "not causal claims."
 )
 
 TOOLS = [
     {
         'name': 'recall_topic',
         'description': (
-            'Call this at the start of each new conversation or topic shift. '
-            'Locates the matching topic(s) in the user\'s chat-history graph and returns a compact '
-            'structured subgraph formatted for context injection: matched intents, related past '
-            'prompts, how thinking evolved across retries/revisits, recorded decisions and open '
-            'proposals, past corrections/constraints, linked topics, and node IDs for drilldown.'
+            'Call at the start of a new conversation or on a clear topic shift when the user is '
+            'asking about ongoing projects, recurring workflows, preferences, or past decisions; '
+            'do NOT call for generic standalone questions (general knowledge, quick syntax lookups, '
+            'or one-off tasks unrelated to prior history). '
+            'Returns a token-bounded Topic Brief (~1.5-2.5k tokens max) with match status, top 1-2 '
+            'topics, current state & latest decisions clearly separated from superseded ones, '
+            'first-class corrections & constraints so you do not repeat rejected approaches, a 2-4 '
+            'bullet chronological evolution arc, and graph/prompt IDs for drill-down — or explicitly '
+            'states "no relevant history found" when nothing clears the confidence threshold.'
         ),
         'inputSchema': {
             'type': 'object',
             'properties': {
                 'prompt': {
                     'type': 'string',
-                    'description': "The user's opening message, question, or current topic.",
+                    'description': "The user's opening message, project/topic reference, or question.",
                 },
                 'max_topics': {
                     'type': 'integer',
@@ -52,22 +65,32 @@ TOOLS = [
                 },
                 'max_conversations': {
                     'type': 'integer',
-                    'description': 'Maximum past conversations to include in the subgraph (1-20, default 6).',
+                    'description': 'Maximum past conversations to include in handles/arc (1-20, default 6).',
                     'minimum': 1,
                     'maximum': 20,
                     'default': 6,
                 },
+                'max_tokens': {
+                    'type': 'integer',
+                    'description': (
+                        f'Approximate token budget for the Topic Brief markdown '
+                        f'({MIN_TOKEN_BUDGET}-{MAX_TOKEN_BUDGET}, default {DEFAULT_TOKEN_BUDGET}).'
+                    ),
+                    'minimum': MIN_TOKEN_BUDGET,
+                    'maximum': MAX_TOKEN_BUDGET,
+                    'default': DEFAULT_TOKEN_BUDGET,
+                },
                 'format': {
                     'type': 'string',
                     'enum': ['markdown', 'json'],
-                    'description': 'Output format: concise LLM-ready markdown (default) or full structured JSON.',
+                    'description': 'Output format: token-bounded Topic Brief markdown (default) or structured JSON.',
                     'default': 'markdown',
                 },
             },
             'required': ['prompt'],
         },
         'annotations': {
-            'title': 'Recall Topic Subgraph',
+            'title': 'Recall Topic Brief',
             'readOnlyHint': True,
             'destructiveHint': False,
             'idempotentHint': True,
@@ -153,6 +176,28 @@ TOOLS = [
     },
 ]
 
+PROMPTS = [
+    {
+        'name': 'continue',
+        'description': (
+            'Deterministically pull a token-bounded Topic Brief from the local chat-history graph '
+            'for an ongoing topic, project, or question, and inject it as prior context.'
+        ),
+        'arguments': [
+            {
+                'name': 'topic',
+                'description': 'Topic, project, or opening question to recall prior history for.',
+                'required': True,
+            },
+            {
+                'name': 'question',
+                'description': 'Optional follow-up question or next step to work on after loading history.',
+                'required': False,
+            },
+        ],
+    },
+]
+
 
 def _json_default(value):
     if hasattr(value, 'tolist'):
@@ -194,11 +239,14 @@ class MCPServer:
                 prompt = arguments.get('prompt')
                 max_topics = arguments.get('max_topics', 2)
                 max_conversations = arguments.get('max_conversations', 6)
+                max_tokens = arguments.get('max_tokens', DEFAULT_TOKEN_BUDGET)
                 fmt = arguments.get('format', 'markdown')
                 if not isinstance(max_topics, int) or isinstance(max_topics, bool):
                     return self._tool_error('max_topics must be an integer.')
                 if not isinstance(max_conversations, int) or isinstance(max_conversations, bool):
                     return self._tool_error('max_conversations must be an integer.')
+                if not isinstance(max_tokens, int) or isinstance(max_tokens, bool):
+                    return self._tool_error('max_tokens must be an integer.')
                 if fmt not in ('markdown', 'json'):
                     return self._tool_error('format must be "markdown" or "json".')
                 try:
@@ -207,6 +255,7 @@ class MCPServer:
                         prompt,
                         max_topics=max_topics,
                         max_conversations=max_conversations,
+                        max_tokens=max_tokens,
                         embedder=self._get_embedder(),
                     )
                 except ValueError as err:
@@ -261,6 +310,51 @@ class MCPServer:
 
         return self._tool_error(f'Unknown tool: {name}')
 
+    def _get_prompt(self, name, arguments):
+        if name != 'continue':
+            return None, f'Unknown prompt: {name}'
+        if not isinstance(arguments, dict):
+            return None, 'Prompt arguments must be a JSON object.'
+        raw_topic = arguments.get('topic')
+        raw_question = arguments.get('question')
+        if raw_topic is None or not isinstance(raw_topic, str) or not raw_topic.strip():
+            return None, "Prompt 'continue' requires a non-empty 'topic' argument."
+        if raw_question is not None and not isinstance(raw_question, str):
+            return None, "Optional 'question' argument must be a string."
+        topic = raw_topic.strip()
+        question = raw_question.strip() if isinstance(raw_question, str) else ''
+        query = f'{topic} — {question}' if question else topic
+
+        with Store(self.store_path, read_only=True) as db:
+            try:
+                result = recall_topic(db, query, embedder=self._get_embedder())
+            except ValueError as err:
+                return None, str(err)
+
+        if result['matched']:
+            lead = (
+                'Here is my grounded Topic Brief recalled from local Prompt Archaeology history. '
+                'Respect active decisions (and distinguish them from superseded/landed ones), '
+                'avoid repeating the listed corrections & constraints, and call `get_conversation` '
+                'or `read_cypher` if you need verbatim turn details.'
+            )
+        else:
+            lead = (
+                'No relevant prior history cleared the confidence threshold in local Prompt Archaeology. '
+                'Treat this as a fresh conversation.'
+            )
+        user_request = f"Now let's continue on: {question or topic}"
+        body = f'{lead}\n\n{result["markdown"]}\n\n---\n{user_request}'
+        return {
+            'description': f'Grounded Topic Brief for continuing: {topic[:100]}',
+            'messages': [
+                {
+                    'role': 'user',
+                    'content': {'type': 'text', 'text': body},
+                }
+            ],
+        }, None
+
     @staticmethod
     def _tool_error(message):
         return {'content': [{'type': 'text', 'text': f'Error: {message}'}], 'isError': True}
@@ -291,7 +385,10 @@ class MCPServer:
             protocol = requested if requested in SUPPORTED_PROTOCOLS else DEFAULT_PROTOCOL
             result = {
                 'protocolVersion': protocol,
-                'capabilities': {'tools': {'listChanged': False}},
+                'capabilities': {
+                    'tools': {'listChanged': False},
+                    'prompts': {'listChanged': False},
+                },
                 'serverInfo': {'name': SERVER_NAME, 'version': SERVER_VERSION},
                 'instructions': SERVER_INSTRUCTIONS,
             }
@@ -307,6 +404,17 @@ class MCPServer:
             if not isinstance(params, dict) or not isinstance(params.get('name'), str):
                 return {'jsonrpc': '2.0', 'id': msg_id, 'error': {'code': -32602, 'message': 'Missing tool name'}}
             result = self._call_tool(params['name'], params.get('arguments') or {})
+            return {'jsonrpc': '2.0', 'id': msg_id, 'result': result}
+
+        if method == 'prompts/list':
+            return {'jsonrpc': '2.0', 'id': msg_id, 'result': {'prompts': PROMPTS}}
+
+        if method == 'prompts/get':
+            if not isinstance(params, dict) or not isinstance(params.get('name'), str):
+                return {'jsonrpc': '2.0', 'id': msg_id, 'error': {'code': -32602, 'message': 'Missing prompt name'}}
+            result, err_msg = self._get_prompt(params['name'], params.get('arguments') or {})
+            if err_msg is not None:
+                return {'jsonrpc': '2.0', 'id': msg_id, 'error': {'code': -32602, 'message': err_msg}}
             return {'jsonrpc': '2.0', 'id': msg_id, 'result': result}
 
         if is_notification:

@@ -73,14 +73,21 @@ for (const button of document.querySelectorAll('.run-query')) {
 const searchSection = document.querySelector('#archive-search');
 const searchForm = document.querySelector('#archive-search-form');
 const recallPanel = document.querySelector('#recall-panel');
+const recallBriefHead = document.querySelector('#recall-brief-head');
 const recallTopicsEl = document.querySelector('#recall-topics');
 const recallGraphWrap = document.querySelector('#recall-graph-wrap');
 const recallSvg = document.querySelector('#recall-svg');
 const recallDigestEl = document.querySelector('#recall-digest');
-const recallTurnsWrap = document.querySelector('#recall-turns-wrap');
+const recallRawWrap = document.querySelector('#recall-raw-wrap');
+const recallTokenMeta = document.querySelector('#recall-token-meta');
+const recallMdPreview = document.querySelector('#recall-markdown-preview');
+const recallMcpHint = document.querySelector('#recall-mcp-hint');
+const recallCopyPromptBtn = document.querySelector('#recall-copy-prompt-btn');
+const recallSetupToggle = document.querySelector('#recall-setup-toggle');
+const recallSetupPopover = document.querySelector('#recall-setup-popover');
 const recallMcpCmd = document.querySelector('#recall-mcp-cmd');
 const recallCopyBtn = document.querySelector('#recall-copy-btn');
-const recallMdPreview = document.querySelector('#recall-markdown-preview');
+let currentStarterPrompt = '';
 
 function truncateText(text, maxLen) {
   const s = String(text || '').replace(/\s+/g, ' ').trim();
@@ -183,7 +190,7 @@ function renderRecallSubgraph(svg, data) {
 
   const height = Math.max(220, nextY + 12);
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  svg.style.minWidth = `${Math.min(width, 580)}px`;
+  svg.style.minWidth = `${Math.min(width, Math.max(460, convs.length * 88))}px`;
 
   // Arrow markers
   const defs = make('defs');
@@ -300,7 +307,7 @@ function renderRecallSubgraph(svg, data) {
     g.append(make('circle', {cx: p.x, cy: p.y, r: 16, class: 'rc-conv-dot'}));
     g.append(make('text', {x: p.x, y: p.y + 4, 'text-anchor': 'middle', class: 'rc-conv-turns'}, `${c.turns || 0}t`));
     g.append(make('text', {x: p.x, y: p.y + 33, 'text-anchor': 'middle', class: 'rc-conv-date'}, c.date || 'undated'));
-    const sub = c.corrections > 0 ? `${c.corrections} corr` : truncateText(c.label, 14);
+    const sub = c.corrections > 0 ? `${c.corrections} corr` : (c.matched ? 'matched' : '0 corr');
     g.append(make('text', {x: p.x, y: p.y + 47, 'text-anchor': 'middle', class: `rc-conv-sub ${c.corrections > 0 ? 'has-corr' : ''}`}, sub));
     g.append(make('title', {}, `${c.date || ''} · ${c.label}\n${countLabel(c.turns || 0, 'turn')} · ${countLabel(c.corrections || 0, 'correction')}\n${full.matched_excerpt || full.prompt || ''}`));
     wrapper.append(g);
@@ -310,7 +317,17 @@ function renderRecallSubgraph(svg, data) {
   for (const f of facts) {
     const p = pos.get(f.id);
     const state = f.state || 'current';
-    const baseTag = state === 'decided' ? 'DECIDED' : state === 'open_proposal' ? 'OPEN PROPOSAL' : state === 'landed' ? 'PROPOSED → LANDED' : 'OBSERVATION';
+    const baseTag = state === 'decided'
+      ? 'DECIDED'
+      : state === 'open_proposal'
+        ? 'OPEN PROPOSAL'
+        : state === 'landed'
+          ? 'PROPOSED → LANDED'
+          : state === 'superseded'
+            ? 'SUPERSEDED'
+            : state === 'conflict'
+              ? 'CONFLICT'
+              : 'OBSERVATION';
     const tag = f.period ? `${baseTag} · ${f.period}` : baseTag;
     const g = make('g', {class: `rc-node-fact is-${state}`});
     g.append(make('rect', {x: p.x - p.w / 2, y: p.y - p.h / 2, width: p.w, height: p.h, rx: 8, class: 'rc-fact-box'}));
@@ -335,44 +352,71 @@ function renderRecallSubgraph(svg, data) {
   return true;
 }
 
+function closeSetupPopover() {
+  if (recallSetupPopover) recallSetupPopover.hidden = true;
+  if (recallSetupToggle) recallSetupToggle.setAttribute('aria-expanded', 'false');
+}
+
 function renderRecallResult(data, queryText) {
   const status = document.querySelector('#search-status');
-  const results = document.querySelector('#search-results');
+  const brief = data.brief || {};
+  recallBriefHead.replaceChildren();
   recallTopicsEl.replaceChildren();
   recallDigestEl.replaceChildren();
-  results.replaceChildren();
   recallSvg.replaceChildren();
+  closeSetupPopover();
 
   if (data.mcp_command && recallMcpCmd) recallMcpCmd.textContent = data.mcp_command;
   if (recallMdPreview) recallMdPreview.textContent = data.markdown || '';
+  currentStarterPrompt = brief.starter_prompt || '';
 
   if (!data.matched) {
-    status.textContent = 'No matching topic found in this graph. Try another phrase or inspect all tasks below.';
+    status.textContent = '';
+    const card = document.createElement('div');
+    card.className = 'recall-no-match';
+    const badge = document.createElement('span');
+    badge.className = 'recall-status-pill is-none mono';
+    badge.textContent = 'No relevant history found';
+    const msg = document.createElement('p');
+    msg.textContent = brief.message || 'Nothing in this local graph cleared the confidence threshold. Treat this as a fresh conversation.';
+    card.append(badge, msg);
+    recallBriefHead.append(card);
     recallGraphWrap.hidden = true;
-    recallTurnsWrap.hidden = true;
+    if (recallRawWrap) recallRawWrap.hidden = true;
+    if (recallMcpHint) recallMcpHint.hidden = true;
     recallPanel.hidden = false;
     return;
   }
 
-  const topics = data.topics || [];
-  const convs = data.conversations || [];
-  const evo = data.evolution || [];
-  const decisions = data.decisions || [];
-  const proposals = data.proposals || [];
-  const corrections = data.corrections || [];
-  const linked = data.linked_topics || [];
-  const patterns = data.patterns || [];
+  const topics = brief.topics || data.topics || [];
+  const currentState = brief.current_state || [];
+  const superseded = brief.superseded || [];
+  const corrections = brief.corrections || [];
+  const evolutionArc = brief.evolution_arc || [];
+  const handles = brief.handles || {};
+  const neighborTopics = handles.neighbor_topics || [];
+  const convHandles = handles.conversations || [];
+  const patterns = handles.patterns || [];
+  const habits = handles.habits || [];
+  const cypherHint = handles.cypher_hint || '';
 
-  const statusParts = [
-    `Located ${countLabel(topics.length, 'topic')}`,
-    `${convs.length} in subgraph`,
-  ];
-  if (evo.length) statusParts.push(countLabel(evo.length, 'evolution link'));
-  if (decisions.length || proposals.length) statusParts.push(countLabel(decisions.length + proposals.length, 'decision/proposal'));
-  if (corrections.length) statusParts.push(countLabel(corrections.length, 'correction'));
-  status.textContent = statusParts.join(' · ');
+  const matchLabel = brief.match_status === 'strong' ? 'Strong match' : 'Moderate match';
+  const tokStr = brief.approx_tokens ? `~${brief.approx_tokens} tokens` : '';
+  status.textContent = '';
 
-  // 1. Located topic rows
+  // 1. Topic Brief status bar (mirrors MCP header)
+  const headBar = document.createElement('div');
+  headBar.className = 'recall-brief-bar';
+  const pill = document.createElement('span');
+  pill.className = `recall-status-pill ${brief.match_status === 'strong' ? 'is-strong' : 'is-moderate'} mono`;
+  pill.textContent = `${matchLabel} · ${Number(brief.confidence || 0).toFixed(2)}`;
+  const briefMeta = document.createElement('span');
+  briefMeta.className = 'mono muted recall-brief-budget';
+  briefMeta.textContent = tokStr + (brief.trimmed ? ' (trimmed to budget)' : ' · Topic Brief');
+  headBar.append(pill, briefMeta);
+  recallBriefHead.append(headBar);
+
+  // Located top 1-2 topics
   for (const t of topics) {
     const row = document.createElement('div');
     row.className = 'recall-topic-row';
@@ -421,144 +465,207 @@ function renderRecallResult(data, queryText) {
     recallTopicsEl.append(row);
   }
 
-  // 2. Visual subgraph
+  // Visual subgraph overview
   const drew = renderRecallSubgraph(recallSvg, data);
   recallGraphWrap.hidden = !drew;
 
-  // 3. Restrained list-like digest
-  const addSection = (title, items) => {
-    if (!items.length) return;
+  const makeSection = (title) => {
     const sec = document.createElement('div');
     sec.className = 'recall-section';
     const h = document.createElement('h3');
     h.className = 'recall-subhead';
     h.textContent = title;
-    const list = document.createElement('ul');
-    list.className = 'recall-list';
-    for (const el of items) list.append(el);
-    sec.append(h, list);
-    recallDigestEl.append(sec);
+    sec.append(h);
+    return sec;
   };
 
-  const convLookup = new Map(convs.map(c => [c.id, c]));
-
-  // Decisions & open proposals
-  const commitItems = [];
-  for (const d of decisions.slice(0, 3)) {
-    const li = document.createElement('li');
-    const tag = document.createElement('span');
-    tag.className = 'recall-tag is-decided';
-    tag.textContent = 'decided';
-    const txt = document.createElement('span');
-    txt.className = 'recall-list-text';
-    txt.textContent = d.statement;
-    const meta = document.createElement('span');
-    meta.className = 'mono muted recall-list-meta';
-    meta.textContent = d.period || '';
-    li.append(tag, txt, meta);
-    commitItems.push(li);
+  // 2. Current state & decisions (clearly separated from superseded/landed)
+  if (currentState.length || superseded.length) {
+    const sec = makeSection('Current state & decisions');
+    if (currentState.length) {
+      const list = document.createElement('ul');
+      list.className = 'recall-list';
+      for (const item of currentState) {
+        const li = document.createElement('li');
+        const state = item.state || 'current';
+        const tag = document.createElement('span');
+        tag.className = `recall-tag ${state === 'decided' ? 'is-decided' : state === 'open_proposal' ? 'is-proposed' : state === 'conflict' ? 'is-conflict' : 'is-observed'}`;
+        tag.textContent = state === 'decided' ? 'decided' : state === 'open_proposal' ? 'open proposal' : state === 'conflict' ? 'conflict' : 'observed';
+        const txt = document.createElement('span');
+        txt.className = 'recall-list-text';
+        txt.textContent = item.statement;
+        const meta = document.createElement('span');
+        meta.className = 'mono muted recall-list-meta';
+        meta.textContent = [item.period, item.id ? item.id.slice(0, 10) : ''].filter(Boolean).join(' · ');
+        meta.title = `fact ${item.id || ''}`;
+        li.append(tag, txt, meta);
+        list.append(li);
+      }
+      sec.append(list);
+    }
+    if (superseded.length) {
+      const subBlock = document.createElement('div');
+      subBlock.className = 'recall-superseded-block';
+      const subHead = document.createElement('h4');
+      subHead.className = 'recall-superseded-head';
+      subHead.textContent = 'Superseded / landed earlier (historical)';
+      const subList = document.createElement('ul');
+      subList.className = 'recall-list recall-list-muted';
+      for (const item of superseded) {
+        const li = document.createElement('li');
+        const isLanded = item.state === 'landed';
+        const tag = document.createElement('span');
+        tag.className = `recall-tag ${isLanded ? 'is-landed' : 'is-superseded'}`;
+        tag.textContent = isLanded ? 'landed' : 'superseded';
+        const txt = document.createElement('span');
+        txt.className = 'recall-list-text';
+        txt.textContent = item.statement;
+        const meta = document.createElement('span');
+        meta.className = 'mono muted recall-list-meta';
+        meta.textContent = item.period || '';
+        li.append(tag, txt, meta);
+        subList.append(li);
+      }
+      subBlock.append(subHead, subList);
+      sec.append(subBlock);
+    }
+    recallDigestEl.append(sec);
   }
-  for (const p of proposals.slice(0, 3)) {
-    const li = document.createElement('li');
-    const tag = document.createElement('span');
-    tag.className = `recall-tag ${p.state === 'open_proposal' ? 'is-proposed' : 'is-landed'}`;
-    tag.textContent = p.state === 'open_proposal' ? 'open proposal' : 'landed';
-    const txt = document.createElement('span');
-    txt.className = 'recall-list-text';
-    txt.textContent = p.statement;
-    const meta = document.createElement('span');
-    meta.className = 'mono muted recall-list-meta';
-    meta.textContent = p.period || '';
-    li.append(tag, txt, meta);
-    commitItems.push(li);
+
+  // 3. Corrections & constraints (first-class)
+  if (corrections.length) {
+    const sec = makeSection('Corrections & constraints');
+    const list = document.createElement('ul');
+    list.className = 'recall-list';
+    for (const corr of corrections) {
+      const li = document.createElement('li');
+      const link = document.createElement('a');
+      link.className = 'recall-list-text recall-quote';
+      link.href = corr.url || datasetUrl(`/conversation/${encodeURIComponent(corr.conversation_id)}?turn=${encodeURIComponent(corr.turn_id)}#matched-turn`);
+      link.textContent = `“${corr.text}”`;
+      const meta = document.createElement('span');
+      meta.className = 'mono muted recall-list-meta';
+      meta.textContent = corr.date || '';
+      meta.title = `${corr.conversation_id} / ${corr.turn_id}`;
+      li.append(link, meta);
+      list.append(li);
+    }
+    sec.append(list);
+    recallDigestEl.append(sec);
   }
-  addSection('Decisions & proposals', commitItems);
 
-  // Evolution
-  const evoItems = evo.slice(0, 4).map(e => {
-    const a = convLookup.get(e.source) || {};
-    const b = convLookup.get(e.target) || {};
-    const li = document.createElement('li');
-    const tag = document.createElement('span');
-    tag.className = `recall-tag ${e.relation === 'RETRIED_AS' ? 'is-retry' : ''}`;
-    tag.textContent = e.relation === 'RETRIED_AS' ? 'retry' : 'revisit';
-    const txt = document.createElement('span');
-    txt.className = 'recall-list-text';
-    const era = e.inferred_era_from && e.inferred_era_to && e.inferred_era_from !== e.inferred_era_to ? ` · ${e.inferred_era_from} → ${e.inferred_era_to} (inferred)` : '';
-    txt.textContent = `${a.date || '?'} (${a.turns ?? '?'}t) → ${b.date || '?'} (${b.turns ?? '?'}t)${era}`;
-    const meta = document.createElement('span');
-    meta.className = 'mono muted recall-list-meta';
-    const dParts = [];
-    if (e.gap_minutes != null) dParts.push(formatGap(e.gap_minutes));
-    if (e.turns_delta != null) dParts.push(countLabel(e.turns_delta, 'turn', true));
-    if (e.corrections_delta != null) dParts.push(countLabel(e.corrections_delta, 'corr', true));
-    meta.textContent = dParts.join(' · ');
-    li.append(tag, txt, meta);
-    return li;
-  });
-  addSection('How thinking evolved', evoItems);
+  // 4. Evolution arc (2-4 chronological bullets)
+  if (evolutionArc.length) {
+    const sec = makeSection('Evolution arc');
+    const list = document.createElement('ul');
+    list.className = 'recall-list';
+    for (const b of evolutionArc) {
+      const li = document.createElement('li');
+      const tag = document.createElement('span');
+      const kind = b.kind || 'milestone';
+      tag.className = `recall-tag ${kind === 'retry' ? 'is-retry' : kind === 'decision' ? 'is-decided' : ''}`;
+      tag.textContent = kind;
+      const txt = document.createElement('span');
+      txt.className = 'recall-list-text';
+      const dateEl = document.createElement('strong');
+      dateEl.className = 'mono recall-arc-date';
+      dateEl.textContent = b.date || 'undated';
+      txt.append(dateEl, document.createTextNode(` — ${b.summary}`));
+      li.append(tag, txt);
+      list.append(li);
+    }
+    sec.append(list);
+    recallDigestEl.append(sec);
+  }
 
-  // Past corrections
-  const corrItems = corrections.slice(0, 4).map(corr => {
-    const li = document.createElement('li');
-    const link = document.createElement('a');
-    link.className = 'recall-list-text recall-quote';
-    link.href = corr.url || datasetUrl(`/conversation/${encodeURIComponent(corr.conversation_id)}?turn=${encodeURIComponent(corr.turn_id)}#matched-turn`);
-    link.textContent = `“${corr.text}”`;
-    const meta = document.createElement('span');
-    meta.className = 'mono muted recall-list-meta';
-    meta.textContent = corr.date || '';
-    li.append(link, meta);
-    return li;
-  });
-  addSection('Past corrections', corrItems);
-
-  // Linked topics & patterns (single quiet strip)
-  if (linked.length || patterns.length) {
-    const strip = document.createElement('div');
+  // 5. Drill-down handles (neighbor topics, clickable conversation/prompt IDs, patterns/habits, Cypher)
+  const handlesSec = makeSection('Drill-down handles');
+  if (neighborTopics.length) {
+    const nb = document.createElement('div');
+    nb.className = 'recall-neighbors mono';
+    const lbl = document.createElement('span');
+    lbl.className = 'muted';
+    lbl.textContent = 'Neighbor topics: ';
+    nb.append(lbl);
+    neighborTopics.forEach((lt, idx) => {
+      if (idx > 0) nb.append(document.createTextNode(' · '));
+      const el = lt.graph_url ? document.createElement('a') : document.createElement('span');
+      if (lt.graph_url) el.href = lt.graph_url;
+      el.textContent = `${lt.label} (${lt.detail})`;
+      el.title = lt.id;
+      nb.append(el);
+    });
+    handlesSec.append(nb);
+  }
+  if (convHandles.length) {
+    const list = document.createElement('ol');
+    list.id = 'search-results';
+    list.className = 'recall-list recall-handles-list';
+    for (const ch of convHandles) {
+      const li = document.createElement('li');
+      const main = document.createElement('div');
+      main.className = 'recall-handle-main';
+      const titleRow = document.createElement('div');
+      titleRow.className = 'recall-handle-title';
+      const a = document.createElement('a');
+      a.href = ch.url || datasetUrl(`/conversation/${encodeURIComponent(ch.id)}`);
+      a.textContent = ch.title || ch.id;
+      const idSpan = document.createElement('code');
+      idSpan.className = 'recall-handle-id';
+      idSpan.textContent = ch.matched_turn_id || ch.id;
+      titleRow.append(a, idSpan);
+      main.append(titleRow);
+      if (ch.excerpt) {
+        const ex = document.createElement('p');
+        ex.className = 'recall-handle-excerpt search-excerpt';
+        highlightTerms(ex, ch.excerpt, queryText);
+        main.append(ex);
+      }
+      const meta = document.createElement('span');
+      meta.className = 'mono muted recall-list-meta';
+      const mParts = [ch.date, `${ch.turns}t`, `${ch.corrections}c`];
+      if (ch.match_channels) mParts.push(ch.match_channels);
+      meta.textContent = mParts.filter(Boolean).join(' · ');
+      li.append(main, meta);
+      list.append(li);
+    }
+    handlesSec.append(list);
+  }
+  if (patterns.length || habits.length) {
+    const strip = document.createElement('p');
     strip.className = 'recall-context-line mono';
     const bits = [];
-    if (linked.length) bits.push('Linked topics: ' + linked.map(l => `${l.label} (${l.detail})`).join(', '));
     if (patterns.length) bits.push('Patterns: ' + patterns.slice(0, 4).map(p => `${p.name} (${p.count})`).join(', '));
+    if (habits.length) bits.push('Habits: ' + habits.slice(0, 3).map(h => h.formatted).join(', '));
     strip.textContent = bits.join(' · ');
-    recallDigestEl.append(strip);
+    handlesSec.append(strip);
   }
-
-  // 4. Matching turns (#search-results)
-  const rows = data.rows || [];
-  if (rows.length) {
-    for (const row of rows.slice(0, 5)) {
-      const item = document.createElement('li');
-      const heading = document.createElement('h3');
-      const link = document.createElement('a');
-      link.textContent = row.title || 'Untitled conversation';
-      link.href = datasetUrl(`/conversation/${encodeURIComponent(row.id)}?turn=${encodeURIComponent(row.turn_id)}#matched-turn`);
-      heading.append(link);
-      const meta = document.createElement('p');
-      meta.className = 'search-meta';
-      meta.title = 'RRF combines word and meaning ranks; the score is a ranking value, not confidence.';
-      meta.textContent = `${(row.created_at || 'Date unavailable').slice(0, 10)} · ${row.fulltext_rank && row.vector_rank ? 'Matched words and meaning' : row.fulltext_rank ? 'Matched words' : 'Matched meaning'} · ${countLabel(row.turns, 'user turn')} · ${countLabel(row.corrections, 'correction')} · RRF ${row.score.toFixed(4)}`;
-      const excerpt = document.createElement('p');
-      excerpt.className = 'search-excerpt';
-      highlightTerms(excerpt, row.excerpt, queryText);
-      item.append(heading, meta, excerpt);
-      results.append(item);
-    }
-    recallTurnsWrap.hidden = false;
-  } else {
-    recallTurnsWrap.hidden = true;
+  if (cypherHint) {
+    const cypherLine = document.createElement('p');
+    cypherLine.className = 'recall-cypher-line mono';
+    const lbl = document.createElement('span');
+    lbl.className = 'muted';
+    lbl.textContent = 'Relate Cypher: ';
+    const code = document.createElement('code');
+    code.textContent = cypherHint;
+    cypherLine.append(lbl, code);
+    handlesSec.append(cypherLine);
   }
+  recallDigestEl.append(handlesSec);
 
+  if (recallRawWrap) {
+    recallRawWrap.open = false;
+    recallRawWrap.hidden = false;
+  }
+  if (recallTokenMeta) {
+    recallTokenMeta.textContent = tokStr ? `${tokStr} · Markdown` : 'Markdown';
+  }
+  if (recallMcpHint) recallMcpHint.hidden = false;
   recallPanel.hidden = false;
+
   if (drew) {
     const scroller = recallSvg.parentElement;
-    if (scroller) {
-      requestAnimationFrame(() => {
-        if (scroller.scrollWidth > scroller.clientWidth) {
-          scroller.scrollLeft = Math.max(0, Math.round((scroller.scrollWidth - scroller.clientWidth) / 2));
-        }
-      });
-    }
+    if (scroller) scroller.scrollLeft = 0;
   }
 }
 
@@ -599,6 +706,31 @@ for (const sampleBtn of document.querySelectorAll('[data-start-search]')) {
     input.focus({preventScroll: true});
   });
 }
+
+recallCopyPromptBtn?.addEventListener('click', async () => {
+  if (!currentStarterPrompt) return;
+  try {
+    await navigator.clipboard.writeText(currentStarterPrompt);
+    recallCopyPromptBtn.textContent = 'Copied starter prompt';
+  } catch {
+    recallCopyPromptBtn.textContent = 'Copy unavailable';
+  }
+  setTimeout(() => { recallCopyPromptBtn.textContent = 'Copy starter prompt'; }, 1800);
+});
+
+recallSetupToggle?.addEventListener('click', () => {
+  if (!recallSetupPopover) return;
+  const open = recallSetupPopover.hidden;
+  recallSetupPopover.hidden = !open;
+  recallSetupToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && recallSetupPopover && !recallSetupPopover.hidden) {
+    closeSetupPopover();
+    recallSetupToggle?.focus();
+  }
+});
 
 recallCopyBtn?.addEventListener('click', async () => {
   const cmd = recallMcpCmd?.textContent?.trim();

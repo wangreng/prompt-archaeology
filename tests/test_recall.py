@@ -1,9 +1,11 @@
-"""Tests for topic recall subgraph extraction and /api/recall web route (synthetic fixtures)."""
+"""Tests for Topic Brief recall, confidence thresholds, token bounding, and /api/recall (synthetic fixtures)."""
 import numpy as np
 import pytest
 
 from pa.ontology import ensure_schema, materialize_lexical
 from pa.recall import (
+    _display_label,
+    _tokens,
     format_conversation_markdown,
     inspect_conversation,
     recall_topic,
@@ -54,8 +56,12 @@ def seed_rich_graph(path):
             'CREATE (p1:WikiPage {slug:"topic-topic-api", title:"Checkout api errors"}) '
             'CREATE (f_prop:Fact {id:"fact-prop", page:"profile", metric:"commitment:1", statement:"Maybe we could try raising upstream keepalive timeout.", commitment:"proposed", subject:"intent-api", subject_label:"diagnose checkout api errors", period_start:"2025-03-01", period_end:"2025-03-01", status:"current", active:true, source:"all", evidence_count:1}) '
             'CREATE (f_dec:Fact {id:"fact-dec", page:"profile", metric:"commitment:2", statement:"We decided on raising upstream keepalive timeout above load balancer idle.", commitment:"decided", subject:"intent-api", subject_label:"diagnose checkout api errors", period_start:"2025-03-02", period_end:"2025-03-02", status:"current", active:true, source:"all", evidence_count:1}) '
-            'CREATE (f_open:Fact {id:"fact-open", page:"profile", metric:"commitment:3", statement:"Should we add circuit breaker metrics?", commitment:"proposed", subject:"intent-api", subject_label:"diagnose checkout api errors", period_start:"2025-03-02", period_end:"2025-03-02", status:"current", active:true, source:"all", evidence_count:1}) '
-            'CREATE (f_prop)-[:LANDED_AS]->(f_dec)',
+            'CREATE (f_dup:Fact {id:"fact-dec-gen1", page:"profile", metric:"commitment:2", statement:"We decided on raising upstream keepalive timeout above load balancer idle.", commitment:"decided", subject:"intent-api", subject_label:"diagnose checkout api errors", period_start:"2025-03-02", period_end:"2025-03-02", status:"superseded", active:false, source:"all", evidence_count:1}) '
+            'CREATE (f_old_dec:Fact {id:"fact-old-dec", page:"profile", metric:"commitment:0", statement:"We decided on disabling HTTP keepalive completely.", commitment:"decided", subject:"intent-api", subject_label:"diagnose checkout api errors", period_start:"2025-02-10", period_end:"2025-02-10", status:"superseded", active:false, source:"all", evidence_count:1}) '
+            'CREATE (f_open:Fact {id:"fact-open", page:"profile", metric:"commitment:3", statement:"Should we add circuit breaker metrics?", commitment:"proposed", subject:"intent-api", subject_label:"diagnose checkout api errors", period_start:"2025-06-15", period_end:"2025-06-15", status:"current", active:true, source:"all", evidence_count:1}) '
+            'CREATE (f_prop)-[:LANDED_AS]->(f_dec) '
+            'CREATE (f_dup)-[:SUPERSEDED_BY]->(f_dec) '
+            'CREATE (f_old_dec)-[:SUPERSEDED_BY]->(f_dec)',
             {'v1': v_api, 'v2': v_linked, 'v3': v_other},
         )
         convs = [
@@ -72,23 +78,26 @@ def seed_rich_graph(path):
                 'WITH c MATCH (i:TaskIntent {id:$iid}) CREATE (c)-[:ABOUT]->(i)',
                 {'id': cid, 'title': title, 'prompt': prompt, 'ts': ts, 'turns': turns, 'corr': corr, 'model': model, 'era': era, 'pats': pats, 'tid': f'{cid}:0', 'vec': vec, 'iid': iid},
             )
-        # Add correction turn and history edges
+        # Add both substantive correction and trivial 2-char noise correction to verify filtering.
         db.execute(
             'MATCH (c1:Conversation {id:"c1"}), (c2:Conversation {id:"c2"}), (c3:Conversation {id:"c3"}), '
             '(t1:Turn {id:"c1:0"}), (t4:Turn {id:"c4:0"}), '
-            '(fp:Fact {id:"fact-prop"}), (fd:Fact {id:"fact-dec"}), (fo:Fact {id:"fact-open"}) '
+            '(fp:Fact {id:"fact-prop"}), (fd:Fact {id:"fact-dec"}), (fo:Fact {id:"fact-open"}), (fold:Fact {id:"fact-old-dec"}) '
             'CREATE (c1)-[:CONTAINS]->(:Turn {id:"c1:1", text:"No, the app is not crashing; check upstream keepalive ordering.", position:1, role:"user", is_correction:true}) '
+            'CREATE (c3)-[:CONTAINS]->(:Turn {id:"c3:1", text:"不是", position:1, role:"user", is_correction:true}) '
+            'CREATE (c3)-[:CONTAINS]->(:Turn {id:"c3:2", text:"no", position:2, role:"user", is_correction:true}) '
             'CREATE (c1)-[:RETRIED_AS {intent_verified:true, schema_version:3, gap_minutes:25.0, turns_delta:-10, corrections_delta:-4, prompt_similarity:0.95}]->(c2) '
             'CREATE (c2)-[:REVISITED_AS {intent_verified:true, schema_version:3, gap_minutes:152640.0, turns_delta:1, corrections_delta:1, inferred_era_from:"Claude 3 era", inferred_era_to:"Claude 4 era"}]->(c3) '
             'CREATE (t1)-[:SIMILAR_TO {score:0.84}]->(t4) '
             'CREATE (fp)-[:EVIDENCED_BY]->(c1) '
             'CREATE (fd)-[:EVIDENCED_BY]->(c2) '
-            'CREATE (fo)-[:EVIDENCED_BY]->(c3)'
+            'CREATE (fo)-[:EVIDENCED_BY]->(c3) '
+            'CREATE (fold)-[:EVIDENCED_BY]->(c1)'
         )
         materialize_lexical(db)
 
 
-def test_recall_locates_topic_and_builds_complete_subgraph(tmp_path):
+def test_recall_builds_ordered_token_bounded_topic_brief(tmp_path):
     store_path = tmp_path / 'store'
     seed_rich_graph(store_path)
     embedder = FixedEmbedder(
@@ -99,42 +108,89 @@ def test_recall_locates_topic_and_builds_complete_subgraph(tmp_path):
         res = recall_topic(db, 'Our checkout API is throwing 502 errors', embedder=embedder)
 
     assert res['matched'] is True
+    assert res['match_status'] == 'strong'
+    assert res['approx_tokens'] <= res['token_budget']
     assert [t['id'] for t in res['topics']] == ['topic-api']
     assert res['topics'][0]['label'] == 'Checkout API errors'
     assert res['topics'][0]['wiki_page'] == 'topic-topic-api'
     assert [c['id'] for c in res['conversations']] == ['c1', 'c2', 'c3']
-    assert any(e['relation'] == 'RETRIED_AS' and e['turns_delta'] == -10 for e in res['evolution'])
-    assert any(e['relation'] == 'REVISITED_AS' for e in res['evolution'])
-    assert len(res['decisions']) == 1
-    assert any(p['state'] == 'landed' and p['landed_as'] == 'fact-dec' for p in res['proposals'])
-    assert any(p['state'] == 'open_proposal' for p in res['proposals'])
-    assert any('keepalive ordering' in c['text'] for c in res['corrections'])
-    assert any(lt['id'] == 'topic-gw' for lt in res['linked_topics'])
-    node_kinds = {n['kind'] for n in res['subgraph']['nodes']}
-    assert {'Topic', 'TaskIntent', 'Conversation', 'Fact', 'LinkedTopic'} <= node_kinds
-    edge_rels = {e['relation'] for e in res['subgraph']['edges']}
-    assert {'IN_TOPIC', 'ABOUT', 'RETRIED_AS', 'REVISITED_AS', 'LANDED_AS', 'LINKED_TOPIC'} <= edge_rels
+
+    brief = res['brief']
+    # Active current decisions/open proposals separated from landed & superseded facts;
+    # identical-text recompilation duplicate (fact-dec-gen1) is suppressed.
+    current_ids = {f['id'] for f in brief['current_state']}
+    superseded_ids = {f['id'] for f in brief['superseded']}
+    assert {'fact-dec', 'fact-open'} <= current_ids
+    assert {'fact-prop', 'fact-old-dec'} <= superseded_ids
+    assert 'fact-dec-gen1' not in superseded_ids
+
+    # First-class corrections keep substantive constraint and drop 2-char noise ("不是", "no").
+    corr_texts = [c['text'] for c in brief['corrections']]
+    assert any('keepalive ordering' in t for t in corr_texts)
+    assert '不是' not in corr_texts
+    assert 'no' not in corr_texts
+
+    # 2-4 bullet chronological evolution arc.
+    assert 2 <= len(brief['evolution_arc']) <= 4
+
+    # Drill-down handles include neighbor topics, conversation IDs, and Cypher handle.
+    assert any(lt['id'] == 'topic-gw' for lt in brief['handles']['neighbor_topics'])
+    assert [c['id'] for c in brief['handles']['conversations']] == ['c1', 'c2', 'c3']
+    assert 'MATCH (c:Conversation' in brief['handles']['cypher_hint']
+    assert 'Checkout API errors' in brief['starter_prompt']
+
+    # Markdown follows exact Topic Brief order without a raw subgraph edge dump.
     md = res['markdown']
-    assert '# Recalled Topic: Checkout API errors' in md
-    assert 'Decisions & open proposals' in md
-    assert 'How thinking evolved' in md
-    assert 'Past corrections & constraints' in md
-    assert 'Linked topics' in md
+    assert '# Topic Brief: Checkout API errors' in md
+    assert '## Subgraph' not in md
+    idx_current = md.index('## Current state & decisions')
+    idx_sup = md.index('### Superseded / landed earlier')
+    idx_corr = md.index('## Corrections & constraints')
+    idx_arc = md.index('## Evolution arc')
+    idx_handles = md.index('## Drill-down handles')
+    assert idx_current < idx_sup < idx_corr < idx_arc < idx_handles
 
 
-def test_recall_returns_empty_for_unrelated_prompt_and_ignores_stopwords(tmp_path):
+def test_recall_token_budget_trims_cleanly(tmp_path):
     store_path = tmp_path / 'store'
     seed_rich_graph(store_path)
-    # Orthogonal vector to all seeded turns -> vector score ~ 0.5 < MIN_VECTOR_SCORE.
-    orthogonal = np.zeros(384, dtype=float)
-    orthogonal[9] = 1.0
-    embedder = FixedEmbedder(default=orthogonal.tolist())
+    embedder = FixedEmbedder(mapping={'checkout': _vec(1.0, 0.0, 0.0)}, default=_vec(0.0, 1.0, 0.0))
     with Store(store_path, read_only=True) as db:
-        res = recall_topic(db, 'Should we try quantum chromodynamics for this?', embedder=embedder)
-    assert res['matched'] is False
-    assert res['topics'] == []
-    assert res['subgraph'] == {'nodes': [], 'edges': []}
-    assert 'No matching topic found' in res['markdown']
+        res = recall_topic(db, 'Our checkout API is throwing 502 errors', max_tokens=600, embedder=embedder)
+    assert res['matched'] is True
+    assert res['approx_tokens'] <= 600
+    assert '# Topic Brief: Checkout API errors' in res['markdown']
+
+
+def test_recall_confidence_threshold_rejects_weak_and_generic_prompts(tmp_path):
+    store_path = tmp_path / 'store'
+    seed_rich_graph(store_path)
+    # Vector with cosine 0.30 to v_api (Relate similarity 0.65 < MIN_VECTOR_ONLY_SCORE 0.72)
+    # and orthogonal to v_linked/v_other in dim 5.
+    weak = np.zeros(384, dtype=float)
+    weak[0], weak[5] = 0.30, float(np.sqrt(1.0 - 0.30 ** 2))
+    embedder = FixedEmbedder(default=weak.tolist())
+    with Store(store_path, read_only=True) as db:
+        res_weak = recall_topic(db, 'Explain quicksort time complexity', embedder=embedder)
+        res_noise = recall_topic(db, 'so if no up go', embedder=embedder)
+    for res in (res_weak, res_noise):
+        assert res['matched'] is False
+        assert res['match_status'] == 'none'
+        assert res['topics'] == []
+        assert res['subgraph'] == {'nodes': [], 'edges': []}
+        assert 'no relevant history found' in res['markdown'].lower()
+        assert res['brief']['starter_prompt'] == ''
+
+
+def test_acronym_casing_and_two_letter_token_filtering():
+    assert _display_label('ai model') == 'AI model'
+    assert _display_label('diagnose checkout api errors') == 'Diagnose checkout API errors'
+    assert _display_label('fix sql join totals') == 'Fix SQL join totals'
+    # Generic 2-letter English words are dropped; real 2-letter tech tokens are kept.
+    assert 'if' not in _tokens('if so no up go')
+    assert 'so' not in _tokens('if so no up go')
+    assert 'ai' in _tokens('ai model drift')
+    assert 'ui' in _tokens('ui layout')
 
 
 def test_recall_unclustered_fallback_without_topics(tmp_path):
@@ -152,6 +208,7 @@ def test_recall_unclustered_fallback_without_topics(tmp_path):
     assert res['matched'] is True
     assert res['topics'][0]['unclustered'] is True
     assert res['conversations'][0]['id'] == 'u1'
+    assert len(res['brief']['evolution_arc']) == 1
 
 
 def test_recall_validation_and_conversation_drilldown(tmp_path):
@@ -164,6 +221,8 @@ def test_recall_validation_and_conversation_drilldown(tmp_path):
             recall_topic(db, 'x' * 2001)
         with pytest.raises(ValueError):
             recall_topic(db, 'checkout', max_topics=0)
+        with pytest.raises(ValueError):
+            recall_topic(db, 'checkout', max_tokens=100)
         detail = inspect_conversation(db, 'c1')
         assert detail is not None
         assert len(detail['turns']) == 2
@@ -178,32 +237,48 @@ def test_web_recall_api_and_homepage_ui(tmp_path, monkeypatch):
 
     store_path = tmp_path / 'store'
     seed_rich_graph(store_path)
-    embedder = FixedEmbedder(mapping={'checkout': _vec(1.0, 0.0, 0.0)}, default=_vec(0.0, 1.0, 0.0))
+    orthogonal = np.zeros(384, dtype=float)
+    orthogonal[9] = 1.0
+    embedder = FixedEmbedder(mapping={'checkout': _vec(1.0, 0.0, 0.0)}, default=orthogonal.tolist())
     monkeypatch.setattr(retrieval, 'local_embedder', lambda: embedder)
 
     client = create_app(store_path).test_client()
-    # Homepage renders recall box, MCP hint, and safely escapes ?q=
+    # Homepage renders recall box, muted MCP footer hint (initially hidden), and safely escapes ?q=
     home = client.get('/?q=<script>alert(1)</script>')
     assert home.status_code == 200
     assert b'Recall a topic' in home.data
-    assert b'Continue this in your own agent' in home.data
+    assert b'Continue this in your AI client via MCP' in home.data
+    assert b'Copy starter prompt' in home.data
+    assert b'MCP setup' in home.data
     assert b'pa mcp --store' in home.data
     assert b'<script>alert(1)</script>' not in home.data
     assert b'&lt;script&gt;alert(1)&lt;/script&gt;' in home.data
 
-    # Valid /api/recall call
+    # Valid /api/recall call returns mirrored Topic Brief + URLs
     resp = client.post('/api/recall', json={'q': 'checkout API 502'})
     assert resp.status_code == 200
     data = resp.get_json()
     assert data['matched'] is True
-    assert data['topics'][0]['id'] == 'topic-api'
-    assert data['topics'][0]['wiki_url'].startswith('/wiki?')
-    assert data['topics'][0]['graph_url'].endswith('#relationship-graph')
-    assert data['conversations'][0]['url'].startswith('/conversation/c1')
+    assert data['brief']['match_status'] == 'strong'
+    assert data['brief']['topics'][0]['id'] == 'topic-api'
+    assert data['brief']['topics'][0]['wiki_url'].startswith('/wiki?')
+    assert data['brief']['topics'][0]['graph_url'].endswith('#relationship-graph')
+    assert data['brief']['handles']['conversations'][0]['url'].startswith('/conversation/c1')
+    assert data['brief']['handles']['neighbor_topics'][0]['graph_url'].endswith('#relationship-graph')
+    assert 'Checkout API errors' in data['brief']['starter_prompt']
     assert 'pa mcp --store' in data['mcp_command']
+
+    # No-match /api/recall call returns matched=False & explicit no relevant history found
+    miss = client.post('/api/recall', json={'q': 'What is the capital of France?'})
+    assert miss.status_code == 200
+    miss_data = miss.get_json()
+    assert miss_data['matched'] is False
+    assert miss_data['brief']['match_status'] == 'none'
+    assert 'no relevant history found' in miss_data['markdown'].lower()
 
     # Validation errors
     assert client.post('/api/recall', json={'q': '   '}).status_code == 400
     assert client.post('/api/recall', json={'q': 'x' * 2001}).status_code == 400
     assert client.post('/api/recall', json={'q': 'ok', 'max_topics': 9}).status_code == 400
+    assert client.post('/api/recall', json={'q': 'ok', 'max_tokens': 50}).status_code == 400
     assert client.post('/api/recall', json={}).status_code == 400
