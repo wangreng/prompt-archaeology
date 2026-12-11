@@ -1,4 +1,4 @@
-/* Data lineage why-graph — Tidewatch / PILA Papers specimen system */
+/* Data lineage why-graph — specimen card system */
 .lineage-shell { max-width: 1440px; margin: 0 auto; padding: var(--sp-8) 40px; color: var(--ink); }
 .lineage-intro { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--sp-6); flex-wrap: wrap; }
 .lineage-shell h1 { font-size: var(--text-2xl); letter-spacing: -0.035em; margin: 4px 0 6px; }
@@ -132,11 +132,9 @@
 
 .lineage-notes {
   margin-top: var(--sp-5);
-  padding-bottom: 32px;
   font-size: var(--text-sm);
   color: var(--secondary);
   line-height: 1.7;
-  background: var(--morse-mark) no-repeat left bottom / 96px 13px;
 }
 
 @media (max-width: 700px) {

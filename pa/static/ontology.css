@@ -1,4 +1,4 @@
-/* Ontology drill-down — Tidewatch / PILA Papers specimen system */
+/* Ontology drill-down — specimen card system */
 
 .ontology-shell {
   min-height: calc(100vh - var(--header-h));
@@ -96,15 +96,6 @@
   line-height: 1.65;
 }
 .ontology-sidebar-foot p { margin-top: var(--sp-2); }
-.ontology-sidebar-foot::after {
-  content: "";
-  display: block;
-  width: 96px;
-  height: 13px;
-  margin-top: var(--sp-3);
-  background: var(--morse-mark) no-repeat left center / contain;
-  opacity: 0.88;
-}
 
 /* Sidebar search results */
 #ontology-search-status {
