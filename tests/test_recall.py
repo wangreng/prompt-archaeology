@@ -825,6 +825,8 @@ def test_multi_part_hyphenated_policy_is_a_constraint():
     # Devin Review PR #49 (2e00f79): modifier/politeness tails are still bare retries.
     for retry in ("No, just-fix-it.", "No, re-run-it-thanks.", "No, fix-it-thank-you.", "No, sorry-re-run-it."):
         assert not _is_substantive_correction(retry), retry
+    assert _is_substantive_correction("No, keep it OK-only.")
+    assert _is_substantive_correction("No, use copy-on-write.")
     assert _is_substantive_correction("No, add-on.")
     assert _is_substantive_correction("No, use stop-and-wait.")
     assert not _is_substantive_correction("No, re-write it.")

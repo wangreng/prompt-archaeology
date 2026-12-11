@@ -420,40 +420,31 @@ def _strip_leading_correction_markers(text):
     return had_marker, rem
 
 
-_HYPHEN_NOISE_PARTS = frozenset({'re', 'try', 'uh', 'oh', 'ah', 'um', 'hmm', 'huh', 'oops', 'whoa', 'yeah', 'ok', 'okay', 'it', 'this', 'that'})
-
-
-# Only these may surround a single directive in a bare retry (re-run-it,
-# fix-it-please). General fillers like 'on' / 'and' / 'wait' are excluded so
-# real compounds (add-on, stop-and-wait) stay concrete.
-_HYPHEN_RETRY_PARTS = frozenset({
-    're', 'it', 'this', 'that', 'them', 'please', 'pls', 'again', 'now',
-    'just', 'thanks', 'thank', 'thx', 'sorry', 'ok', 'okay', 'pls', 'plz', 'you',
-})
+# Hyphen compounds are concrete targets unless they match one of these exact
+# noise shapes (allowlist, not a filler heuristic):
+#   1. pure interjection / retry word: uh-oh, so-so, re-try
+#   2. bare retry: [prefix...]-<one verb>-[tail...] where prefixes and tails come
+#      from small fixed sets: re-run, fix-it, re-run-it, just-fix-it,
+#      fix-it-please, sorry-re-run-it, re-run-it-thanks, fix-it-thank-you
+# Everything else (OK-only, add-on, stop-and-wait, copy-on-write, read-write)
+# names something concrete.
+_HYPHEN_INTERJECTION_PARTS = frozenset({'uh', 'oh', 'ah', 'um', 'hmm', 'huh', 'oops', 'whoa', 'so', 're', 'try'})
+_HYPHEN_RETRY_PREFIXES = frozenset({'re', 'just', 'please', 'pls', 'plz', 'sorry'})
+_HYPHEN_RETRY_TAILS = frozenset({'it', 'this', 'that', 'them', 'again', 'now', 'please', 'pls', 'plz', 'thanks', 'thank', 'thx', 'you'})
+_HYPHEN_RETRY_VERBS = _EN_DIRECTIVE_WORDS | frozenset({'do', 'try', 'redo', 'retry'})
 
 
 def _is_noise_hyphen_compound(parts):
-    """True only for known-noise compound shapes, not any compound made of stopwords.
-
-    Noise: interjections/fillers only (uh-oh, so-so, re-try), or a two-part
-    single directive plus retry-prefix/pronoun/politeness parts
-    (re-run, re-write, fix-it, re-run-it, fix-it-please). Multi-part
-    terms such as copy-on-write or pass-by-copy name a concrete policy even
-    when every part is individually a directive or filler word.
-    """
-    noise_or_filler = _HYPHEN_NOISE_PARTS | _EN_FILLER_TOKENS
-    if all(p in noise_or_filler for p in parts):
+    """True only when the compound matches an explicit noise shape (see above)."""
+    if all(p in _HYPHEN_INTERJECTION_PARTS for p in parts):
         return True
-    # A bare retry/repair: exactly one directive word, everything else a retry
-    # prefix, pronoun, interjection or politeness word (re-run, fix-it,
-    # re-run-it, fix-it-please, re-do-this). Two or more directive words
-    # (copy-on-write, pass-by-copy, read-write) name a concrete policy.
-    directives = [p for p in parts if p in _EN_DIRECTIVE_WORDS]
-    if len(directives) == 1 and all(
-        p in _EN_DIRECTIVE_WORDS or p in _HYPHEN_RETRY_PARTS for p in parts
-    ):
-        return True
-    return False
+    k = 0
+    while k < len(parts) and parts[k] in _HYPHEN_RETRY_PREFIXES:
+        k += 1
+    if k >= len(parts) or parts[k] not in _HYPHEN_RETRY_VERBS:
+        return False
+    tail = parts[k + 1:]
+    return all(p in _HYPHEN_RETRY_TAILS for p in tail) and (k > 0 or bool(tail))
 
 
 def _has_concrete_ascii_target(text):
@@ -471,7 +462,7 @@ def _has_concrete_ascii_target(text):
         # interjections (re-run, fix-it, uh-oh) carry nothing to preserve.
         # Option literals like no-store / non-blocking stay concrete even
         # when the base word doubles as a directive.
-        if parts[0] in ('no', 'non') and len(parts) > 1 and parts[1] not in _EN_FILLER_TOKENS and parts[1] not in _HYPHEN_NOISE_PARTS:
+        if parts[0] in ('no', 'non') and len(parts) > 1 and parts[1] not in _EN_FILLER_TOKENS and parts[1] not in _HYPHEN_INTERJECTION_PARTS:
             return True
         if not _is_noise_hyphen_compound(parts):
             return True
