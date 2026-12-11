@@ -75,10 +75,21 @@ def create_app(store):
         response.headers['Content-Security-Policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
         return response
 
+    def _mcp_command_for(name, path):
+        root = Path(__file__).resolve().parents[1]
+        try:
+            rel = path.resolve().relative_to(root)
+            display = str(rel)
+        except ValueError:
+            display = str(path)
+        return f'.venv/bin/pa mcp --store {__import__("shlex").quote(display)}'
+
     @app.get('/')
     def index():
         topic_id=request.args.get('topic','').strip()
-        with Store(selected_dataset()[1],read_only=True) as db:
+        initial_query=request.args.get('q','').strip()[:500]
+        ds_name, ds_path = selected_dataset()
+        with Store(ds_path,read_only=True) as db:
             from .bench import cards
             bench_tasks=cards(db)
             selected_topic=None
@@ -115,6 +126,7 @@ def create_app(store):
             selected_topic=selected_topic,bench_count=len(bench_tasks),counts=counts,stale=stale,total=total,
             start_retry=retries[0] if retries else None,start_revisit=revisits[0] if revisits else None,
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
+            initial_query=initial_query,mcp_command=_mcp_command_for(ds_name, ds_path),
             queries={name:query_text(name) for name in NAMES})
 
     @app.get('/profile')
@@ -224,6 +236,42 @@ def create_app(store):
             except ValueError as error:
                 return jsonify({'error':str(error)}),400
         return jsonify({'rows':rows})
+
+    @app.post('/api/recall')
+    def recall_api():
+        from .recall import MAX_PROMPT_CHARS, recall_topic
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or not isinstance(payload.get('q'),str):
+            return jsonify({'error':'Provide prompt text as JSON.'}),400
+        text=payload['q'].strip()
+        if not text:
+            return jsonify({'error':'Provide a prompt to recall.'}),400
+        if len(text)>MAX_PROMPT_CHARS:
+            return jsonify({'error':f'Use at most {MAX_PROMPT_CHARS} characters.'}),400
+        max_topics=payload.get('max_topics',2)
+        max_conversations=payload.get('max_conversations',6)
+        if not isinstance(max_topics,int) or isinstance(max_topics,bool) or not 1<=max_topics<=5:
+            return jsonify({'error':'max_topics must be between 1 and 5.'}),400
+        if not isinstance(max_conversations,int) or isinstance(max_conversations,bool) or not 1<=max_conversations<=20:
+            return jsonify({'error':'max_conversations must be between 1 and 20.'}),400
+        ds_name, ds_path = selected_dataset()
+        with Store(ds_path,read_only=True) as db:
+            try:
+                data=recall_topic(db,text,max_topics=max_topics,max_conversations=max_conversations)
+            except ValueError as error:
+                return jsonify({'error':str(error)}),400
+        for t in data['topics']:
+            t['wiki_url']=dataset_url(url_for('wiki',page=t['wiki_page'])) if t.get('wiki_page') else None
+            t['graph_url']=dataset_url(url_for('index',topic=t['id'])) + '#relationship-graph' if not t.get('unclustered') else None
+        for c in data['conversations']:
+            if c.get('matched_turn_id'):
+                c['url']=dataset_url(url_for('conversation',cid=c['id'],turn=c['matched_turn_id'])) + '#matched-turn'
+            else:
+                c['url']=dataset_url(url_for('conversation',cid=c['id']))
+        for corr in data['corrections']:
+            corr['url']=dataset_url(url_for('conversation',cid=corr['conversation_id'],turn=corr['turn_id'])) + '#matched-turn'
+        data['mcp_command']=_mcp_command_for(ds_name, ds_path)
+        return jsonify(data)
 
     @app.get('/api/query/<name>')
     def query(name):

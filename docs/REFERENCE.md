@@ -443,13 +443,25 @@ intent matches. The bounded retry-chain query uses native quantified paths and
 ### Inspect with Relate CLI or MCP
 
 ```sh
+.venv/bin/pa mcp --store ./demo/store
 relate info --database ./demo/store --json
 relate query 'CALL db.schema.nodeTypeProperties()' --database ./demo/store --read-only
 relate serve --mcp stdio --database ./demo/store --read-only
 ```
 
-The last command runs a local JSON-RPC MCP server for an MCP client, exposing
-schema and read-Cypher tools. Read the loaded schema before composing queries:
+`pa mcp --store DIR` runs a local read-only stdio JSON-RPC MCP server alongside Relate's
+built-in MCP binary (which only hosts `read_cypher` and `get_schema`). `pa mcp` exposes:
+
+- `recall_topic(prompt, max_topics=2, max_conversations=6, format="markdown"|"json")` —
+  locates matching topic(s) using local hybrid recall and returns a compact subgraph
+  (intents, related conversations, `RETRIED_AS`/`REVISITED_AS` evolution, recorded
+  decisions/open proposals, past corrections, and linked topics) with node IDs.
+- `get_conversation(conversation_id, max_turns=30)` — read-only turn drilldown.
+- `read_cypher(statement, parameters)` and `get_schema()` — read-only Relate inspection.
+
+`relate serve --mcp stdio --database ./demo/store --read-only` remains available for raw
+Relate-native schema and read-only Cypher without loading local embeddings. Read the loaded
+schema before composing queries:
 
 ```sh
 RELATE_PREVIEW=ontology relate query 'CALL db.ontology.get()' --database ./demo/store --read-only

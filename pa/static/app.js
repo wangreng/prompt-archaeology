@@ -21,7 +21,7 @@ function formatGap(value) {
   return countLabel(Math.round(n/1440),'day');
 }
 function highlightTerms(element, text, query) {
-  const terms=[...new Set(query.match(/[\p{L}\p{N}_]+/gu)||[])].sort((a,b)=>b.length-a.length);
+  const terms=[...new Set((query.match(/[\p{L}\p{N}_]+/gu)||[]).filter(t=>t.length>=3||/[^\x00-\x7F]/.test(t)))].sort((a,b)=>b.length-a.length);
   if(!terms.length){element.textContent=text;return;}
   let cursor=0;
   for(const match of text.matchAll(new RegExp(terms.join('|'),'giu'))){
@@ -70,39 +70,551 @@ for (const button of document.querySelectorAll('.run-query')) {
 }
 
 
+const searchSection = document.querySelector('#archive-search');
 const searchForm = document.querySelector('#archive-search-form');
-searchForm?.addEventListener('submit', async event => {
-  event.preventDefault();
-  const button = searchForm.querySelector('button');
+const recallPanel = document.querySelector('#recall-panel');
+const recallTopicsEl = document.querySelector('#recall-topics');
+const recallGraphWrap = document.querySelector('#recall-graph-wrap');
+const recallSvg = document.querySelector('#recall-svg');
+const recallDigestEl = document.querySelector('#recall-digest');
+const recallTurnsWrap = document.querySelector('#recall-turns-wrap');
+const recallMcpCmd = document.querySelector('#recall-mcp-cmd');
+const recallCopyBtn = document.querySelector('#recall-copy-btn');
+const recallMdPreview = document.querySelector('#recall-markdown-preview');
+
+function truncateText(text, maxLen) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  return s.length <= maxLen ? s : s.slice(0, maxLen - 1).trimEnd() + '…';
+}
+
+function renderRecallSubgraph(svg, data) {
+  svg.replaceChildren();
+  const sg = data.subgraph || {nodes: [], edges: []};
+  const nodes = sg.nodes || [];
+  const edges = sg.edges || [];
+  if (!nodes.length) return false;
+
+  const make = (tag, attrs = {}, text = '') => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+    if (text) el.textContent = text;
+    return el;
+  };
+
+  const topics = nodes.filter(n => n.kind === 'Topic');
+  const intents = nodes.filter(n => n.kind === 'TaskIntent');
+  const convs = nodes.filter(n => n.kind === 'Conversation');
+  const facts = nodes.filter(n => n.kind === 'Fact').slice(0, 4);
+  const linked = nodes.filter(n => n.kind === 'LinkedTopic').slice(0, 4);
+  const convMap = new Map((data.conversations || []).map(c => [c.id, c]));
+
+  const width = Math.max(720, Math.max(convs.length, facts.length * 1.4, 3) * 116 + 56);
+  const pos = new Map();
+
+  // Tier 1: Topic pills
+  const topicY = 34;
+  const topicWidths = topics.map(t => Math.min(280, Math.max(150, t.label.length * 7.2 + 52)));
+  const topicGap = 24;
+  const topicTotalW = topicWidths.reduce((a, b) => a + b, 0) + Math.max(0, topics.length - 1) * topicGap;
+  let cursorX = (width - topicTotalW) / 2;
+  topics.forEach((t, i) => {
+    const w = topicWidths[i];
+    pos.set(t.id, {x: cursorX + w / 2, y: topicY, w, h: 32, kind: 'Topic'});
+    cursorX += w + topicGap;
+  });
+
+  // Tier 2: TaskIntent pills (optional)
+  const hasIntents = intents.length > 0;
+  const intentY = 92;
+  if (hasIntents) {
+    const intentWidths = intents.map(n => Math.min(250, Math.max(130, n.label.length * 6.5 + 34)));
+    const gap = 16;
+    const totalW = intentWidths.reduce((a, b) => a + b, 0) + Math.max(0, intents.length - 1) * gap;
+    let ix = Math.max(24, (width - totalW) / 2);
+    intents.forEach((n, i) => {
+      const w = intentWidths[i];
+      pos.set(n.id, {x: ix + w / 2, y: intentY, w, h: 26, kind: 'TaskIntent'});
+      ix += w + gap;
+    });
+  }
+
+  // Tier 3: Chronological Conversation chain
+  const convY = hasIntents ? 184 : 138;
+  if (convs.length === 1) {
+    pos.set(convs[0].id, {x: width / 2, y: convY, r: 17, kind: 'Conversation'});
+  } else if (convs.length > 1) {
+    const pad = 76;
+    const step = (width - pad * 2) / (convs.length - 1);
+    convs.forEach((c, i) => {
+      pos.set(c.id, {x: pad + i * step, y: convY, r: 17, kind: 'Conversation'});
+    });
+  }
+
+  // Tier 4: Facts (decisions / proposals / topic observations)
+  let nextY = convY + 72;
+  if (facts.length) {
+    const factY = nextY + 26;
+    const gap = 28;
+    const pad = 28;
+    const cardW = Math.min(310, Math.floor((width - pad * 2 - gap * (facts.length - 1)) / facts.length));
+    const totalW = facts.length * cardW + (facts.length - 1) * gap;
+    let fx = (width - totalW) / 2;
+    facts.forEach(f => {
+      pos.set(f.id, {x: fx + cardW / 2, y: factY, w: cardW, h: 48, kind: 'Fact'});
+      fx += cardW + gap;
+    });
+    nextY = factY + 42;
+  }
+
+  // Tier 5: Linked topics (optional)
+  if (linked.length) {
+    const linkedY = nextY + 26;
+    const widths = linked.map(l => Math.min(200, Math.max(120, l.label.length * 6.5 + 32)));
+    const gap = 14;
+    const totalW = widths.reduce((a, b) => a + b, 0) + (linked.length - 1) * gap;
+    let lx = Math.max(24, (width - totalW) / 2);
+    linked.forEach((l, i) => {
+      const w = widths[i];
+      pos.set(l.id, {x: lx + w / 2, y: linkedY, w, h: 30, kind: 'LinkedTopic'});
+      lx += w + gap;
+    });
+    nextY = linkedY + 32;
+  }
+
+  const height = Math.max(220, nextY + 12);
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.style.minWidth = `${Math.min(width, 580)}px`;
+
+  // Arrow markers
+  const defs = make('defs');
+  for (const [id, fill] of [['rc-arrow-retry', '#f2556b'], ['rc-arrow-revisit', '#111315'], ['rc-arrow-fact', '#4a525c']]) {
+    const marker = make('marker', {id, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 5, markerHeight: 5, orient: 'auto-start-reverse'});
+    marker.append(make('path', {d: 'M 0 1 L 9 5 L 0 9 z', fill}));
+    defs.append(marker);
+  }
+  svg.append(defs);
+
+  // Layer 1: Structural & background edges
+  const edgeLayer = make('g', {class: 'rc-edges'});
+  const convIndex = new Map(convs.map((c, i) => [c.id, i]));
+  for (const e of edges) {
+    const a = pos.get(e.source), b = pos.get(e.target);
+    if (!a || !b) continue;
+    if (e.relation === 'IN_TOPIC') {
+      const midY = (a.y + b.y) / 2;
+      edgeLayer.append(make('path', {d: `M ${a.x} ${a.y - a.h / 2} C ${a.x} ${midY}, ${b.x} ${midY}, ${b.x} ${b.y + b.h / 2}`, class: 'rc-edge rc-edge-tax'}));
+    } else if (e.relation === 'ABOUT') {
+      const topY = b.y + (b.h ? b.h / 2 : 16);
+      const botY = a.y - (a.r ? a.r + 3 : a.h / 2);
+      const midY = (topY + botY) / 2;
+      edgeLayer.append(make('path', {d: `M ${a.x} ${botY} C ${a.x} ${midY}, ${b.x} ${midY}, ${b.x} ${topY}`, class: 'rc-edge rc-edge-about'}));
+    } else if (e.relation === 'EVIDENCED_BY') {
+      const midY = (a.y - a.h / 2 + b.y + (b.r || 16) + 26) / 2;
+      edgeLayer.append(make('path', {d: `M ${a.x} ${a.y - a.h / 2} C ${a.x} ${midY}, ${b.x} ${midY}, ${b.x} ${b.y + (b.r || 16) + 34}`, class: 'rc-edge rc-edge-evidence'}));
+    } else if (e.relation === 'SIMILAR_TO') {
+      const dist = Math.abs(b.x - a.x);
+      const lift = Math.min(54, 24 + dist * 0.08);
+      const d = `M ${a.x} ${a.y - 18} Q ${(a.x + b.x) / 2} ${a.y - 18 - lift}, ${b.x} ${b.y - 18}`;
+      edgeLayer.append(make('path', {d, class: 'rc-edge rc-edge-sim'}));
+    } else if (e.relation === 'LINKED_TOPIC') {
+      const d = `M ${a.x} ${a.y + a.h / 2} C ${a.x} ${(a.y + b.y) / 2}, ${b.x} ${(a.y + b.y) / 2}, ${b.x} ${b.y - b.h / 2}`;
+      edgeLayer.append(make('path', {d, class: 'rc-edge rc-edge-linked'}));
+    } else if (e.relation === 'LANDED_AS' || e.relation === 'SUPERSEDED_BY' || e.relation === 'CONTRADICTS') {
+      const dir = b.x >= a.x ? 1 : -1;
+      const x1 = a.x + dir * (a.w / 2);
+      const x2 = b.x - dir * (b.w / 2 + 2);
+      const p = make('path', {d: `M ${x1} ${a.y} L ${x2} ${b.y}`, class: 'rc-edge rc-edge-factlink', 'marker-end': 'url(#rc-arrow-fact)'});
+      edgeLayer.append(p);
+    }
+  }
+
+  // Highlighted evolution edges (RETRIED_AS / REVISITED_AS) drawn on top of structural edges
+  for (const e of edges) {
+    if (e.relation !== 'RETRIED_AS' && e.relation !== 'REVISITED_AS') continue;
+    const a = pos.get(e.source), b = pos.get(e.target);
+    if (!a || !b) continue;
+    const ia = convIndex.get(e.source) ?? 0, ib = convIndex.get(e.target) ?? 0;
+    const span = Math.abs(ib - ia);
+    const dir = b.x >= a.x ? 1 : -1;
+    const isRetry = e.relation === 'RETRIED_AS';
+    let d, labelX, labelY;
+    if (span <= 1) {
+      const x1 = a.x + dir * 22, x2 = b.x - dir * 23;
+      d = `M ${x1} ${a.y} L ${x2} ${b.y}`;
+      labelX = (x1 + x2) / 2;
+      labelY = a.y - 10;
+    } else {
+      const lift = Math.min(58, 28 + span * 10);
+      d = `M ${a.x} ${a.y - 20} Q ${(a.x + b.x) / 2} ${a.y - 20 - lift}, ${b.x} ${b.y - 20}`;
+      labelX = (a.x + b.x) / 2;
+      labelY = a.y - 20 - lift * 0.54;
+    }
+    const g = make('g', {class: `rc-evo ${isRetry ? 'is-retry' : 'is-revisit'}`});
+    g.append(make('path', {
+      d,
+      class: `rc-edge ${isRetry ? 'rc-edge-retry' : 'rc-edge-revisit'}`,
+      'marker-end': isRetry ? 'url(#rc-arrow-retry)' : 'url(#rc-arrow-revisit)',
+    }));
+    if (e.turns_delta != null) {
+      const sign = e.turns_delta >= 0 ? '+' : '';
+      const deltaText = `${sign}${e.turns_delta}t`;
+      const tw = deltaText.length * 6.5 + 10;
+      g.append(make('rect', {x: labelX - tw / 2, y: labelY - 10, width: tw, height: 15, rx: 4, class: 'rc-delta-bg'}));
+      g.append(make('text', {x: labelX, y: labelY + 1, 'text-anchor': 'middle', class: `rc-delta-text ${isRetry ? 'is-retry' : ''}`}, deltaText));
+    }
+    g.append(make('title', {}, `${e.relation}${e.gap_minutes != null ? ' · ' + formatGap(e.gap_minutes) : ''}${e.turns_delta != null ? ' · ' + countLabel(e.turns_delta, 'turn', true) : ''}`));
+    edgeLayer.append(g);
+  }
+  svg.append(edgeLayer);
+
+  // Layer 2: Nodes
+  const nodeLayer = make('g', {class: 'rc-nodes'});
+
+  for (const t of topics) {
+    const p = pos.get(t.id);
+    const g = make('g', {class: 'rc-node-topic'});
+    g.append(make('rect', {x: p.x - p.w / 2, y: p.y - p.h / 2, width: p.w, height: p.h, rx: 16}));
+    g.append(make('circle', {cx: p.x - p.w / 2 + 16, cy: p.y, r: 4, class: 'rc-topic-dot'}));
+    g.append(make('text', {x: p.x + 6, y: p.y + 4, 'text-anchor': 'middle'}, truncateText(t.label, 30)));
+    g.append(make('title', {}, `Topic: ${t.label} (${t.id}) · ${countLabel(t.conversation_count || 0, 'conversation')}`));
+    nodeLayer.append(g);
+  }
+
+  for (const n of intents) {
+    const p = pos.get(n.id);
+    const g = make('g', {class: 'rc-node-intent'});
+    g.append(make('rect', {x: p.x - p.w / 2, y: p.y - p.h / 2, width: p.w, height: p.h, rx: 13}));
+    g.append(make('text', {x: p.x, y: p.y + 4, 'text-anchor': 'middle'}, truncateText(n.label, 30)));
+    g.append(make('title', {}, `TaskIntent: ${n.label} (${n.id})`));
+    nodeLayer.append(g);
+  }
+
+  for (const c of convs) {
+    const p = pos.get(c.id);
+    const full = convMap.get(c.id) || {};
+    const wrapper = full.url ? make('a', {href: full.url, class: 'rc-conv-link'}) : make('g', {});
+    const g = make('g', {class: `rc-node-conv ${c.matched ? 'is-matched' : ''}`});
+    if (c.matched) {
+      g.append(make('circle', {cx: p.x, cy: p.y, r: 21, class: 'rc-conv-halo'}));
+    }
+    g.append(make('circle', {cx: p.x, cy: p.y, r: 16, class: 'rc-conv-dot'}));
+    g.append(make('text', {x: p.x, y: p.y + 4, 'text-anchor': 'middle', class: 'rc-conv-turns'}, `${c.turns || 0}t`));
+    g.append(make('text', {x: p.x, y: p.y + 33, 'text-anchor': 'middle', class: 'rc-conv-date'}, c.date || 'undated'));
+    const sub = c.corrections > 0 ? `${c.corrections} corr` : truncateText(c.label, 14);
+    g.append(make('text', {x: p.x, y: p.y + 47, 'text-anchor': 'middle', class: `rc-conv-sub ${c.corrections > 0 ? 'has-corr' : ''}`}, sub));
+    g.append(make('title', {}, `${c.date || ''} · ${c.label}\n${countLabel(c.turns || 0, 'turn')} · ${countLabel(c.corrections || 0, 'correction')}\n${full.matched_excerpt || full.prompt || ''}`));
+    wrapper.append(g);
+    nodeLayer.append(wrapper);
+  }
+
+  for (const f of facts) {
+    const p = pos.get(f.id);
+    const state = f.state || 'current';
+    const baseTag = state === 'decided' ? 'DECIDED' : state === 'open_proposal' ? 'OPEN PROPOSAL' : state === 'landed' ? 'PROPOSED → LANDED' : 'OBSERVATION';
+    const tag = f.period ? `${baseTag} · ${f.period}` : baseTag;
+    const g = make('g', {class: `rc-node-fact is-${state}`});
+    g.append(make('rect', {x: p.x - p.w / 2, y: p.y - p.h / 2, width: p.w, height: p.h, rx: 8, class: 'rc-fact-box'}));
+    g.append(make('rect', {x: p.x - p.w / 2, y: p.y - p.h / 2, width: 3.5, height: p.h, rx: 2, class: 'rc-fact-bar'}));
+    g.append(make('text', {x: p.x - p.w / 2 + 12, y: p.y - 6, class: 'rc-fact-tag'}, tag));
+    const maxChars = Math.max(22, Math.floor((p.w - 22) / 5.7));
+    g.append(make('text', {x: p.x - p.w / 2 + 12, y: p.y + 12, class: 'rc-fact-label'}, truncateText(f.label, maxChars)));
+    g.append(make('title', {}, `[${tag}] ${f.label}`));
+    nodeLayer.append(g);
+  }
+
+  for (const l of linked) {
+    const p = pos.get(l.id);
+    const g = make('g', {class: 'rc-node-linked'});
+    g.append(make('rect', {x: p.x - p.w / 2, y: p.y - p.h / 2, width: p.w, height: p.h, rx: 15}));
+    g.append(make('text', {x: p.x, y: p.y + 4, 'text-anchor': 'middle'}, truncateText(l.label, 24)));
+    g.append(make('title', {}, `Linked topic: ${l.label} (${l.detail || l.link_relation || ''})`));
+    nodeLayer.append(g);
+  }
+
+  svg.append(nodeLayer);
+  return true;
+}
+
+function renderRecallResult(data, queryText) {
   const status = document.querySelector('#search-status');
   const results = document.querySelector('#search-results');
-  button.disabled = true; status.textContent = 'Searching your local archive…'; results.replaceChildren();
-  try {
-    const response = await fetch(datasetUrl('/api/search'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:document.querySelector('#archive-search-input').value})});
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Search is unavailable. Check the local embedding model and migrate the store.');
-    for (const row of data.rows) {
+  recallTopicsEl.replaceChildren();
+  recallDigestEl.replaceChildren();
+  results.replaceChildren();
+  recallSvg.replaceChildren();
+
+  if (data.mcp_command && recallMcpCmd) recallMcpCmd.textContent = data.mcp_command;
+  if (recallMdPreview) recallMdPreview.textContent = data.markdown || '';
+
+  if (!data.matched) {
+    status.textContent = 'No matching topic found in this graph. Try another phrase or inspect all tasks below.';
+    recallGraphWrap.hidden = true;
+    recallTurnsWrap.hidden = true;
+    recallPanel.hidden = false;
+    return;
+  }
+
+  const topics = data.topics || [];
+  const convs = data.conversations || [];
+  const evo = data.evolution || [];
+  const decisions = data.decisions || [];
+  const proposals = data.proposals || [];
+  const corrections = data.corrections || [];
+  const linked = data.linked_topics || [];
+  const patterns = data.patterns || [];
+
+  const statusParts = [
+    `Located ${countLabel(topics.length, 'topic')}`,
+    `${convs.length} in subgraph`,
+  ];
+  if (evo.length) statusParts.push(countLabel(evo.length, 'evolution link'));
+  if (decisions.length || proposals.length) statusParts.push(countLabel(decisions.length + proposals.length, 'decision/proposal'));
+  if (corrections.length) statusParts.push(countLabel(corrections.length, 'correction'));
+  status.textContent = statusParts.join(' · ');
+
+  // 1. Located topic rows
+  for (const t of topics) {
+    const row = document.createElement('div');
+    row.className = 'recall-topic-row';
+    const left = document.createElement('div');
+    left.className = 'recall-topic-main';
+    const head = document.createElement('div');
+    head.className = 'recall-topic-title';
+    const dot = document.createElement('i');
+    dot.className = 'recall-topic-dot';
+    const name = document.createElement('strong');
+    name.textContent = t.label;
+    const idTag = document.createElement('span');
+    idTag.className = 'mono muted';
+    idTag.textContent = t.id;
+    head.append(dot, name, idTag);
+    const meta = document.createElement('p');
+    meta.className = 'recall-topic-meta mono';
+    const span = t.first_date && t.last_date && t.first_date !== t.last_date ? `${t.first_date} → ${t.last_date}` : (t.first_date || 'undated');
+    const parts = [countLabel(t.conversation_count, 'chat'), span];
+    if (t.retry_count) parts.push(`${t.retry_count} ${t.retry_count === 1 ? 'retry' : 'retries'}`);
+    if (t.revisit_count) parts.push(countLabel(t.revisit_count, 'revisit'));
+    meta.textContent = parts.join(' · ');
+    left.append(head, meta);
+    if (t.intents && t.intents.length) {
+      const intentLine = document.createElement('p');
+      intentLine.className = 'recall-topic-intents';
+      intentLine.textContent = 'Intents: ' + t.intents.slice(0, 3).map(i => i.label).join(', ');
+      left.append(intentLine);
+    }
+    row.append(left);
+    const links = document.createElement('div');
+    links.className = 'recall-topic-links mono';
+    if (t.wiki_url) {
+      const a = document.createElement('a');
+      a.href = t.wiki_url;
+      a.textContent = 'Wiki ↗';
+      links.append(a);
+    }
+    if (t.graph_url) {
+      const a = document.createElement('a');
+      a.href = t.graph_url;
+      a.textContent = 'Graph ↓';
+      links.append(a);
+    }
+    if (links.childNodes.length) row.append(links);
+    recallTopicsEl.append(row);
+  }
+
+  // 2. Visual subgraph
+  const drew = renderRecallSubgraph(recallSvg, data);
+  recallGraphWrap.hidden = !drew;
+
+  // 3. Restrained list-like digest
+  const addSection = (title, items) => {
+    if (!items.length) return;
+    const sec = document.createElement('div');
+    sec.className = 'recall-section';
+    const h = document.createElement('h3');
+    h.className = 'recall-subhead';
+    h.textContent = title;
+    const list = document.createElement('ul');
+    list.className = 'recall-list';
+    for (const el of items) list.append(el);
+    sec.append(h, list);
+    recallDigestEl.append(sec);
+  };
+
+  const convLookup = new Map(convs.map(c => [c.id, c]));
+
+  // Decisions & open proposals
+  const commitItems = [];
+  for (const d of decisions.slice(0, 3)) {
+    const li = document.createElement('li');
+    const tag = document.createElement('span');
+    tag.className = 'recall-tag is-decided';
+    tag.textContent = 'decided';
+    const txt = document.createElement('span');
+    txt.className = 'recall-list-text';
+    txt.textContent = d.statement;
+    const meta = document.createElement('span');
+    meta.className = 'mono muted recall-list-meta';
+    meta.textContent = d.period || '';
+    li.append(tag, txt, meta);
+    commitItems.push(li);
+  }
+  for (const p of proposals.slice(0, 3)) {
+    const li = document.createElement('li');
+    const tag = document.createElement('span');
+    tag.className = `recall-tag ${p.state === 'open_proposal' ? 'is-proposed' : 'is-landed'}`;
+    tag.textContent = p.state === 'open_proposal' ? 'open proposal' : 'landed';
+    const txt = document.createElement('span');
+    txt.className = 'recall-list-text';
+    txt.textContent = p.statement;
+    const meta = document.createElement('span');
+    meta.className = 'mono muted recall-list-meta';
+    meta.textContent = p.period || '';
+    li.append(tag, txt, meta);
+    commitItems.push(li);
+  }
+  addSection('Decisions & proposals', commitItems);
+
+  // Evolution
+  const evoItems = evo.slice(0, 4).map(e => {
+    const a = convLookup.get(e.source) || {};
+    const b = convLookup.get(e.target) || {};
+    const li = document.createElement('li');
+    const tag = document.createElement('span');
+    tag.className = `recall-tag ${e.relation === 'RETRIED_AS' ? 'is-retry' : ''}`;
+    tag.textContent = e.relation === 'RETRIED_AS' ? 'retry' : 'revisit';
+    const txt = document.createElement('span');
+    txt.className = 'recall-list-text';
+    const era = e.inferred_era_from && e.inferred_era_to && e.inferred_era_from !== e.inferred_era_to ? ` · ${e.inferred_era_from} → ${e.inferred_era_to} (inferred)` : '';
+    txt.textContent = `${a.date || '?'} (${a.turns ?? '?'}t) → ${b.date || '?'} (${b.turns ?? '?'}t)${era}`;
+    const meta = document.createElement('span');
+    meta.className = 'mono muted recall-list-meta';
+    const dParts = [];
+    if (e.gap_minutes != null) dParts.push(formatGap(e.gap_minutes));
+    if (e.turns_delta != null) dParts.push(countLabel(e.turns_delta, 'turn', true));
+    if (e.corrections_delta != null) dParts.push(countLabel(e.corrections_delta, 'corr', true));
+    meta.textContent = dParts.join(' · ');
+    li.append(tag, txt, meta);
+    return li;
+  });
+  addSection('How thinking evolved', evoItems);
+
+  // Past corrections
+  const corrItems = corrections.slice(0, 4).map(corr => {
+    const li = document.createElement('li');
+    const link = document.createElement('a');
+    link.className = 'recall-list-text recall-quote';
+    link.href = corr.url || datasetUrl(`/conversation/${encodeURIComponent(corr.conversation_id)}?turn=${encodeURIComponent(corr.turn_id)}#matched-turn`);
+    link.textContent = `“${corr.text}”`;
+    const meta = document.createElement('span');
+    meta.className = 'mono muted recall-list-meta';
+    meta.textContent = corr.date || '';
+    li.append(link, meta);
+    return li;
+  });
+  addSection('Past corrections', corrItems);
+
+  // Linked topics & patterns (single quiet strip)
+  if (linked.length || patterns.length) {
+    const strip = document.createElement('div');
+    strip.className = 'recall-context-line mono';
+    const bits = [];
+    if (linked.length) bits.push('Linked topics: ' + linked.map(l => `${l.label} (${l.detail})`).join(', '));
+    if (patterns.length) bits.push('Patterns: ' + patterns.slice(0, 4).map(p => `${p.name} (${p.count})`).join(', '));
+    strip.textContent = bits.join(' · ');
+    recallDigestEl.append(strip);
+  }
+
+  // 4. Matching turns (#search-results)
+  const rows = data.rows || [];
+  if (rows.length) {
+    for (const row of rows.slice(0, 5)) {
       const item = document.createElement('li');
       const heading = document.createElement('h3');
       const link = document.createElement('a');
       link.textContent = row.title || 'Untitled conversation';
       link.href = datasetUrl(`/conversation/${encodeURIComponent(row.id)}?turn=${encodeURIComponent(row.turn_id)}#matched-turn`);
       heading.append(link);
-      const meta = document.createElement('p');meta.className='search-meta';meta.title='RRF combines word and meaning ranks; the score is a ranking value, not confidence.';
-      meta.textContent = `${(row.created_at || 'Date unavailable').slice(0,10)} · ${row.fulltext_rank && row.vector_rank ? 'Matched words and meaning' : row.fulltext_rank ? 'Matched words' : 'Matched meaning'} · ${countLabel(row.turns,'user turn')} · ${countLabel(row.corrections,'correction')} · RRF score ${row.score.toFixed(4)}`;
-      const excerpt = document.createElement('p');excerpt.className='search-excerpt';highlightTerms(excerpt,row.excerpt,document.querySelector('#archive-search-input').value);
-      item.append(heading,meta,excerpt); results.append(item);
+      const meta = document.createElement('p');
+      meta.className = 'search-meta';
+      meta.title = 'RRF combines word and meaning ranks; the score is a ranking value, not confidence.';
+      meta.textContent = `${(row.created_at || 'Date unavailable').slice(0, 10)} · ${row.fulltext_rank && row.vector_rank ? 'Matched words and meaning' : row.fulltext_rank ? 'Matched words' : 'Matched meaning'} · ${countLabel(row.turns, 'user turn')} · ${countLabel(row.corrections, 'correction')} · RRF ${row.score.toFixed(4)}`;
+      const excerpt = document.createElement('p');
+      excerpt.className = 'search-excerpt';
+      highlightTerms(excerpt, row.excerpt, queryText);
+      item.append(heading, meta, excerpt);
+      results.append(item);
     }
-    status.textContent = data.rows.length ? `${countLabel(data.rows.length,'conversation')} · ranked by words and meaning` : 'No matching conversations.';
-  } catch (error) {status.textContent=error.message;}
-  finally {button.disabled=false;}
+    recallTurnsWrap.hidden = false;
+  } else {
+    recallTurnsWrap.hidden = true;
+  }
+
+  recallPanel.hidden = false;
+  if (drew) {
+    const scroller = recallSvg.parentElement;
+    if (scroller) {
+      requestAnimationFrame(() => {
+        if (scroller.scrollWidth > scroller.clientWidth) {
+          scroller.scrollLeft = Math.max(0, Math.round((scroller.scrollWidth - scroller.clientWidth) / 2));
+        }
+      });
+    }
+  }
+}
+
+searchForm?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const input = document.querySelector('#archive-search-input');
+  const queryText = input.value.trim();
+  if (!queryText) return;
+  const button = searchForm.querySelector('button[type="submit"]');
+  const status = document.querySelector('#search-status');
+  button.disabled = true;
+  status.textContent = 'Locating topic & subgraph…';
+  try {
+    const response = await fetch(datasetUrl('/api/recall'), {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({q: queryText}),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Topic recall is unavailable. Check the local embedding model and store.');
+    renderRecallResult(data, queryText);
+  } catch (error) {
+    status.textContent = error.message;
+    if (recallPanel) recallPanel.hidden = true;
+  } finally {
+    button.disabled = false;
+  }
 });
 
-document.querySelector('[data-start-search]')?.addEventListener('click',event=>{
-  const input=document.querySelector('#archive-search-input');
-  if(event.currentTarget.dataset.startSearch){input.value=event.currentTarget.dataset.startSearch;searchForm.requestSubmit();}
-  document.querySelector('.archive-search').scrollIntoView({behavior:'smooth',block:'start'});input.focus({preventScroll:true});
+for (const sampleBtn of document.querySelectorAll('[data-start-search]')) {
+  sampleBtn.addEventListener('click', event => {
+    const input = document.querySelector('#archive-search-input');
+    if (event.currentTarget.dataset.startSearch) {
+      input.value = event.currentTarget.dataset.startSearch;
+      searchForm.requestSubmit();
+    }
+    document.querySelector('.archive-search').scrollIntoView({behavior: 'smooth', block: 'start'});
+    input.focus({preventScroll: true});
+  });
+}
+
+recallCopyBtn?.addEventListener('click', async () => {
+  const cmd = recallMcpCmd?.textContent?.trim();
+  if (!cmd) return;
+  try {
+    await navigator.clipboard.writeText(cmd);
+    recallCopyBtn.textContent = 'Copied';
+  } catch {
+    recallCopyBtn.textContent = 'Select command';
+  }
+  setTimeout(() => { recallCopyBtn.textContent = 'Copy'; }, 1600);
 });
+
+if (searchSection?.dataset.initialQuery && searchForm) {
+  searchForm.requestSubmit();
+}
 const graphPanel = document.querySelector('#relationship-graph');
 const conversationDetails = new Map();
 function selectConversation(id) {

@@ -20,10 +20,27 @@
 <div class="intro"><div><h1>Know your chats, know yourself.</h1><p class="lead">Your AI chat history, as a graph you can query.</p></div><p class="intro-note">Explore the habits in your conversations.<br>{% if synthetic %}Synthetic histories · not a benchmark{% else %}{% if persona %}Fictional content · real chat structure{% else %}Observed patterns, not causal conclusions{% endif %}{% endif %}</p></div>
 <nav class="start-here" aria-label="Start here"><span>Start here</span>{% if start_retry %}<a href="{{url_for('index',task=start_retry.task_id,from=start_retry.earlier_id)}}#retry-comparison">1. Fresh retry · {{start_retry.earlier_turns}} → {{start_retry.later_turns}} {{'turn' if start_retry.later_turns==1 else 'turns'}}</a>{% endif %}<a href="{{url_for('lineage')}}">2. Why-graph</a><a href="{{url_for('wiki')}}">3. Self-wiki</a></nav>
 <p class="trust-note">3+ chats per habit · local Relate · no API keys</p>
-<section id="archive-search" class="archive-search archive-search-compact" aria-labelledby="search-title">
-<div class="archive-search-head"><h2 id="search-title">Find a conversation</h2><span class="muted">Words &amp; meaning · local only</span>{% if synthetic %}<button type="button" class="sample-query" data-start-search="checkout API errors">Try “checkout API errors” ↗</button>{% else %}<button type="button" class="sample-query" data-start-search="">Hybrid search</button>{% endif %}</div>
-<form id="archive-search-form"><label class="sr-only" for="archive-search-input">Search your conversations</label><input id="archive-search-input" type="search" maxlength="500" placeholder="Search what you wrote — e.g. “checkout API errors”" required><button type="submit">Search archive</button></form>
-<p id="search-status" role="status"></p><ol id="search-results"></ol></section>
+<section id="archive-search" class="archive-search archive-search-compact" aria-labelledby="search-title" data-mcp-command="{{mcp_command}}" data-initial-query="{{initial_query}}">
+<div class="archive-search-head"><h2 id="search-title">Recall a topic</h2><span class="muted">Locate topic &amp; subgraph · local only</span><div class="sample-queries">{% if synthetic %}<button type="button" class="sample-query" data-start-search="Our checkout API is throwing 502 errors">Try “checkout API errors” ↗</button><button type="button" class="sample-query" data-start-search="Should we use AbortController for React data fetching?">“React AbortController” ↗</button>{% elif persona %}<button type="button" class="sample-query" data-start-search="Fixing mac Claude Desktop">Try “Claude Desktop” ↗</button><button type="button" class="sample-query" data-start-search="omarchy">“omarchy” ↗</button>{% else %}<button type="button" class="sample-query" data-start-search="">Topic recall</button>{% endif %}</div></div>
+<form id="archive-search-form"><label class="sr-only" for="archive-search-input">Enter a prompt to recall its topic subgraph</label><input id="archive-search-input" type="search" maxlength="2000" value="{{initial_query}}" placeholder="Type a prompt — e.g. “Our checkout API is throwing 502 errors”" required><button type="submit">Recall</button></form>
+<p id="search-status" role="status"></p>
+<div id="recall-panel" class="recall-panel" hidden>
+  <div id="recall-topics" class="recall-topics"></div>
+  <div id="recall-graph-wrap" class="recall-graph-wrap" hidden>
+    <div class="recall-svg-scroll"><svg id="recall-svg" role="img" aria-label="Recalled topic subgraph"></svg></div>
+    <div class="recall-legend"><span class="rl-matched">Matched chat</span><span class="rl-retry">RETRIED_AS</span><span class="rl-revisit">REVISITED_AS</span><span class="rl-sim">SIMILAR_TO</span><span class="rl-fact">Decision / proposal</span></div>
+  </div>
+  <div id="recall-digest" class="recall-digest"></div>
+  <div id="recall-turns-wrap" class="recall-turns-wrap" hidden><h3 class="recall-subhead">Matching turns</h3><ol id="search-results"></ol></div>
+  <div class="recall-mcp-hint">
+    <div class="recall-mcp-row">
+      <span class="recall-mcp-text">Continue this in your own agent → connect via MCP</span>
+      <span class="recall-mcp-cmd-wrap"><code id="recall-mcp-cmd">{{mcp_command}}</code><button type="button" id="recall-copy-btn" class="recall-copy-btn">Copy</button></span>
+    </div>
+    <details class="recall-inject-preview"><summary><span>Preview injected context</span><span>Markdown</span></summary><pre><code id="recall-markdown-preview"></code></pre></details>
+  </div>
+</div>
+</section>
 {% if stale %}<p class="caveat">This store needs a local relationship migration. Stop this server and run <code>pa refresh --store DIR</code>. No provider or key is needed.</p>{% endif %}
 {% if task %}
 <section class="taskheading"><div><p class="eyebrow">01 / RETRIED_AS · Broke → re-asked → cost down</p><h2>{{task.label}}</h2><p>Strongest finding: reopening a fresh chat after one breaks down — and where back-and-forth went down.</p><p class="mono muted">{{task.count|quantity('conversation')}} · {{task.first[:10]}} to {{task.last[:10]}}</p></div><a class="graph-jump" href="#relationship-graph">Explore relationships ↓</a></section>

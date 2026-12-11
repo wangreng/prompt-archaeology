@@ -137,6 +137,7 @@ ORDER BY supporting_chats DESC
 .venv/bin/pa query corrections --store demo/store
 .venv/bin/pa query profile --store demo/store
 .venv/bin/pa query search "checkout API errors" --store demo/store
+.venv/bin/pa query recall "Our checkout API is throwing 502 errors" --store demo/store
 ```
 
 [Hybrid recall](pa/queries/hybrid_search.cypher) uses native full-text and vector
@@ -173,9 +174,19 @@ Keep real exports, stores and caches outside this checkout. Stop the store's ser
 before importing. [Operations](docs/REFERENCE.md) covers parameters, privacy,
 checkpoint recovery, export limits and migrations.
 
-## Let your agent inspect the graph
+## Let your agent recall topics or inspect the graph
 
-Copy this prompt into an MCP-capable agent with access to this checkout:
+Two local read-only stdio MCP servers can connect to any store:
+
+1. **Topic recall + graph drilldown (`pa mcp`)** — recommended when you want an agent to inject prior topic context at the start of each new conversation. Relate's built-in MCP binary only exposes generic `read_cypher` / `get_schema`, so `pa mcp` sits alongside it and adds `recall_topic` and `get_conversation` (plus read-only `read_cypher` and `get_schema`):
+
+```sh
+.venv/bin/pa mcp --store ./demo/store
+```
+
+Its server instructions and `recall_topic` tool description tell MCP clients to call `recall_topic` at the start of each new topic: given a prompt, it locates matching topic(s) via local hybrid recall and returns a compact structured subgraph (past prompts, retry/revisit evolution, recorded decisions and open proposals, past corrections, linked topics, and IDs for drilldown). You can also preview what it recalls in the web UI's **Recall a topic** box on the homepage.
+
+2. **Raw Relate MCP (`relate serve --mcp stdio`)** — direct Relate-native schema and read-only Cypher without Python or embeddings:
 
 ```text
 Connect a local MCP server using this exact command:
@@ -187,8 +198,7 @@ conversations. Explain what changed without claiming answer quality or causation
 Distinguish recorded model IDs from inferred release eras. Do not modify the store.
 ```
 
-The server uses stdio JSON-RPC, not an HTTP URL. Configure it in your client's
-local MCP server settings. [CLI/MCP details](docs/REFERENCE.md#inspect-with-relate-cli-or-mcp).
+Both servers use stdio JSON-RPC (newline-delimited), not an HTTP URL, and open the store read-only. Configure either in your client's local MCP server settings. [CLI/MCP details](docs/REFERENCE.md#inspect-with-relate-cli-or-mcp).
 
 ## Development and provenance
 

@@ -7,7 +7,7 @@ from .ingest import CredentialError
 def main():
     parser = argparse.ArgumentParser(prog='pa')
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ('status', 'serve', 'refresh', 'profile', 'pair', 'migrate', 'compile', 'relabel'):
+    for name in ('status', 'serve', 'refresh', 'profile', 'pair', 'migrate', 'compile', 'relabel', 'mcp'):
         sub = commands.add_parser(name)
         sub.add_argument('--store', default='demo/store')
         if name == 'migrate':
@@ -39,7 +39,7 @@ def main():
     sub.add_argument('--offline', action='store_true')
     sub.add_argument('--workers', type=int, default=12)
     sub = commands.add_parser('query')
-    sub.add_argument('name', choices=('retries','revisits','corrections','profile','retry-chain','search'))
+    sub.add_argument('name', choices=('retries','revisits','corrections','profile','retry-chain','search','recall'))
     sub.add_argument('text', nargs='?')
     sub.add_argument('--store', default='demo/store')
     sub.add_argument('--task', default='')
@@ -127,12 +127,15 @@ def main():
         return
     if args.command == 'query':
         from .query import run_query
-        if args.name == 'search' and not args.text:
-            parser.error('Search requires query text')
+        if args.name in ('search', 'recall') and not args.text:
+            parser.error(f'{args.name.capitalize()} requires query text')
         with Store(args.store,read_only=True) as db:
             if args.name == 'search':
                 from .search import search
                 rows = search(db,args.text)
+            elif args.name == 'recall':
+                from .recall import recall_topic
+                rows = recall_topic(db,args.text)
             else:
                 rows = run_query(db,args.name,args.task)
             print(json.dumps(rows,ensure_ascii=False,indent=2))
@@ -188,9 +191,20 @@ def main():
         with Store(args.store) as db:
             print(json.dumps({'history_edges':rebuild_edges(db)}))
         return
+    if args.command == 'mcp':
+        from .mcp_server import serve_stdio
+        try:
+            serve_stdio(args.store)
+        except (FileNotFoundError, OSError) as error:
+            parser.error(str(error))
+        return
     if args.command == 'status':
         with Store(args.store, read_only=True) as db:
             print(json.dumps(db.execute('MATCH (n) RETURN count(n) AS nodes')))
     elif args.command == 'serve':
         from .web import create_app
         create_app(args.store).run(host='127.0.0.1', port=args.port, threaded=False)
+
+
+if __name__ == '__main__':
+    main()
