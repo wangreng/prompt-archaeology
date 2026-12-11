@@ -139,11 +139,25 @@ flowchart LR
 
 [Ontology YAML](docs/ontology.yaml) · [engine verification](docs/M13-CAPABILITIES.md)
 · [migration and graph semantics](docs/REFERENCE.md#design-taxonomy--ontology--knowledge-graph).
-Relate 1.4.0 runs embedded in one local process in directory mode (`./demo/store`); no Neo4j server is needed.
 
 ## How it uses Relate
 
-Mode: **directory** (`demo/store/`). Chat history is private, so the graph lives in a local directory on the user's own machine: no server, no cloud, and it persists between imports. A directory store also lets us ship the demo graph in the repo and open it read-only for agents over MCP.
+- **Mode:** directory (`demo/store/`), with Relate 1.4.0 embedded in one local process; no Neo4j server.
+- **Why this mode:** Chat history is private, so the graph lives in a local directory on the user's own machine: no server, no cloud, and it persists between imports. A directory store also lets us ship the demo graph in the repo and open it read-only for agents over MCP.
+- **What the graph models:** Conversations and their turns; `RETRIED_AS` / `REVISITED_AS` edges between conversations carrying gap, turn delta and correction delta; task intents grouped under topics; habits evidenced by 3+ conversations; and a compiled self-wiki whose facts keep links to their source conversations.
+
+**Relate features we use:**
+
+- **Embedded directory store:** the demo graph is committed at `demo/store/` and opened in-process.
+- **Hybrid recall:** [one Cypher statement](pa/queries/hybrid_search.cypher) runs vector `SEARCH` and full-text `SEARCH` and fuses them by reciprocal-rank fusion.
+- **Property edges:** retries and revisits are `RETRIED_AS` / `REVISITED_AS` edges with `gap_minutes`, `turns_delta` and `corrections_delta`.
+- **Provenance:** wiki facts link to supporting conversations via `EVIDENCED_BY`; contradicting facts get `CONTRADICTS` and status `conflict` instead of being deleted.
+- **Read-only MCP:** `pa mcp` opens the store read-only, next to `relate serve --mcp stdio --read-only`.
+
+## Where the data lives
+
+- **Demo:** `demo/store/` in this repo (synthetic, 72 conversations).
+- **Your own archive:** `~/.local/share/prompt-archaeology/store` is the default for `pa sync`; imports take any `--store DIR`. Keep real stores outside this checkout.
 
 ## Four core Cypher paths
 
