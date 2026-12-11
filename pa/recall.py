@@ -423,6 +423,12 @@ def _strip_leading_correction_markers(text):
 _HYPHEN_NOISE_PARTS = frozenset({'re', 'try', 'uh', 'oh', 'ah', 'um', 'hmm', 'huh', 'oops', 'whoa', 'yeah', 'ok', 'okay', 'it', 'this', 'that'})
 
 
+# Only these may surround a single directive in a bare retry (re-run-it,
+# fix-it-please). General fillers like 'on' / 'and' / 'wait' are excluded so
+# real compounds (add-on, stop-and-wait) stay concrete.
+_HYPHEN_RETRY_PARTS = frozenset({'re', 'it', 'this', 'that', 'them', 'please', 'pls', 'again', 'now'})
+
+
 def _is_noise_hyphen_compound(parts):
     """True only for known-noise compound shapes, not any compound made of stopwords.
 
@@ -441,7 +447,7 @@ def _is_noise_hyphen_compound(parts):
     # (copy-on-write, pass-by-copy, read-write) name a concrete policy.
     directives = [p for p in parts if p in _EN_DIRECTIVE_WORDS]
     if len(directives) == 1 and all(
-        p in _EN_DIRECTIVE_WORDS or p in noise_or_filler for p in parts
+        p in _EN_DIRECTIVE_WORDS or p in _HYPHEN_RETRY_PARTS for p in parts
     ):
         return True
     return False
