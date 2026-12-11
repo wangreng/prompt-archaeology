@@ -817,6 +817,10 @@ def test_multi_part_hyphenated_policy_is_a_constraint():
     assert _is_substantive_correction("No, read-write.")
     # Known noise shapes stay dropped.
     assert not _is_substantive_correction("No, re-run it.")
+    # Devin Review PR #49 (b226fca): hyphenated pronoun/politeness tails are still bare retries.
+    for retry in ("No, re-run-it.", "No, fix-it-please.", "No, re-do-it.", "No, re-try-it."):
+        assert not _is_substantive_correction(retry), retry
+    assert _is_substantive_correction("No, use read-write.")
     assert not _is_substantive_correction("No, re-write it.")
     assert not _is_substantive_correction("No, please fix-it.")
     assert not _is_substantive_correction("No, uh-oh.")
@@ -832,7 +836,8 @@ def test_hyphenated_policy_corrections_survive_into_topic_brief(tmp_path):
             'MATCH (c2:Conversation {id:"c2"}), (c3:Conversation {id:"c3"}) '
             'CREATE (c3)-[:CONTAINS]->(:Turn {id:"c3:3", text:"No, use copy-on-write.", position:3, role:"user", is_correction:true}) '
             'CREATE (c2)-[:CONTAINS]->(:Turn {id:"c2:1", text:"No, pass-by-copy.", position:1, role:"user", is_correction:true}) '
-            'CREATE (c2)-[:CONTAINS]->(:Turn {id:"c2:2", text:"No, re-run it.", position:2, role:"user", is_correction:true})'
+            'CREATE (c2)-[:CONTAINS]->(:Turn {id:"c2:2", text:"No, re-run it.", position:2, role:"user", is_correction:true}) '
+            'CREATE (c2)-[:CONTAINS]->(:Turn {id:"c2:4", text:"No, re-run-it.", position:4, role:"user", is_correction:true})'
         )
     embedder = FixedEmbedder(mapping={'checkout': _vec(1.0, 0.0, 0.0)}, default=_vec(0.0, 1.0, 0.0))
     with Store(store_path, read_only=True) as db:

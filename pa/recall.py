@@ -427,19 +427,23 @@ def _is_noise_hyphen_compound(parts):
     """True only for known-noise compound shapes, not any compound made of stopwords.
 
     Noise: interjections/fillers only (uh-oh, so-so, re-try), or a two-part
-    directive + retry-prefix/pronoun (re-run, re-write, fix-it). Multi-part
+    single directive plus retry-prefix/pronoun/politeness parts
+    (re-run, re-write, fix-it, re-run-it, fix-it-please). Multi-part
     terms such as copy-on-write or pass-by-copy name a concrete policy even
     when every part is individually a directive or filler word.
     """
     noise_or_filler = _HYPHEN_NOISE_PARTS | _EN_FILLER_TOKENS
     if all(p in noise_or_filler for p in parts):
         return True
-    if len(parts) == 2:
-        a, b = parts
-        if (a in _EN_DIRECTIVE_WORDS and b in _HYPHEN_NOISE_PARTS) or (
-            b in _EN_DIRECTIVE_WORDS and a in _HYPHEN_NOISE_PARTS
-        ):
-            return True
+    # A bare retry/repair: exactly one directive word, everything else a retry
+    # prefix, pronoun, interjection or politeness word (re-run, fix-it,
+    # re-run-it, fix-it-please, re-do-this). Two or more directive words
+    # (copy-on-write, pass-by-copy, read-write) name a concrete policy.
+    directives = [p for p in parts if p in _EN_DIRECTIVE_WORDS]
+    if len(directives) == 1 and all(
+        p in _EN_DIRECTIVE_WORDS or p in noise_or_filler for p in parts
+    ):
+        return True
     return False
 
 
