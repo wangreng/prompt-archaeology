@@ -252,7 +252,7 @@ def test_web_recall_api_and_homepage_ui(tmp_path, monkeypatch):
     assert b'Continue this in your AI client via MCP' in home.data
     assert b'Copy starter prompt' in home.data
     assert b'MCP setup' in home.data
-    assert b'pa mcp --store' in home.data
+    assert b'mcp --store' in home.data
     assert b'<script>alert(1)</script>' not in home.data
     assert b'&lt;script&gt;alert(1)&lt;/script&gt;' not in home.data
     assert b'data-initial-query' not in home.data
@@ -269,7 +269,7 @@ def test_web_recall_api_and_homepage_ui(tmp_path, monkeypatch):
     assert data['brief']['handles']['conversations'][0]['url'].startswith('/conversation/c1')
     assert data['brief']['handles']['neighbor_topics'][0]['graph_url'].endswith('#relationship-graph')
     assert 'Checkout API errors' in data['brief']['starter_prompt']
-    assert 'pa mcp --store' in data['mcp_command']
+    assert 'mcp --store' in data['mcp_command']
     assert not data['mcp_command'].startswith('.venv/')
 
     # No-match /api/recall call returns matched=False & explicit no relevant history found
@@ -554,6 +554,14 @@ def test_recall_evolution_arc_does_not_merge_separate_or_branching_revisit_chain
     'No, use Go.',
     'No, SQL only.',
     'Actually, use Rust',
+    'Actually, use C instead.',
+    'No, use R.',
+    'No, use C++.',
+    'Use C instead.',
+    'No, make it read-only.',
+    'No, make it read only.',
+    'Make it read-only.',
+    'No, make it write-only.',
     'Wrong, port 8080',
     'Instead, return 404',
     'Not quite, use UTC',
@@ -561,6 +569,7 @@ def test_recall_evolution_arc_does_not_merge_separate_or_branching_revisit_chain
     'Use Go instead.',
     'No, the app is not crashing; check upstream keepalive ordering.',
     '不是，用 Go',
+    '不是，用 C',
     '不对，用Go',
     '不对，改用 SQL',
     '不要用正则',
@@ -585,6 +594,11 @@ def test_is_substantive_correction_keeps_directives_en_and_zh(text):
     'No, try again.',
     'No, not that.',
     'No, thanks.',
+    'No, use a.',
+    'No, use it.',
+    'R u sure?',
+    'No, so-so.',
+    'No, re-try.',
     'Really?',
     'Are you sure?',
     'oops wrong file',
@@ -620,14 +634,18 @@ def test_recall_short_correction_retained_and_noise_dropped_end_to_end(tmp_path)
             'CREATE (t:Topic {id:"topic-cli", label:"cli service"}) '
             'CREATE (i:TaskIntent {id:"intent-cli", label:"build cli service", verified:true, embedding:$v}) '
             'CREATE (i)-[:IN_TOPIC]->(t) '
-            'CREATE (c:Conversation {id:"cc1", title:"CLI language choice", prompt:"Build a small CLI service", created_at:"2025-08-01T10:00:00Z", turns:6, corrections:5}) '
+            'CREATE (c:Conversation {id:"cc1", title:"CLI language choice", prompt:"Build a small CLI service", created_at:"2025-08-01T10:00:00Z", turns:10, corrections:9}) '
             'CREATE (c)-[:ABOUT]->(i) '
             'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:0", text:"Build a small CLI service", position:0, role:"user", embedding:$v}) '
             'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:1", text:"No, use Go.", position:1, role:"user", is_correction:true}) '
-            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:2", text:"不是，改用 SQLite", position:2, role:"user", is_correction:true}) '
-            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:3", text:"真的上过么", position:3, role:"user", is_correction:true}) '
-            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:4", text:"找到了 刚才传文件点错了😂", position:4, role:"user", is_correction:true}) '
-            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:5", text:"不是", position:5, role:"user", is_correction:true})',
+            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:2", text:"Actually, use C instead.", position:2, role:"user", is_correction:true}) '
+            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:3", text:"No, make it read-only.", position:3, role:"user", is_correction:true}) '
+            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:4", text:"不是，用 Go", position:4, role:"user", is_correction:true}) '
+            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:5", text:"不是，改用 SQLite", position:5, role:"user", is_correction:true}) '
+            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:6", text:"no", position:6, role:"user", is_correction:true}) '
+            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:7", text:"真的上过么", position:7, role:"user", is_correction:true}) '
+            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:8", text:"找到了 刚才传文件点错了😂", position:8, role:"user", is_correction:true}) '
+            'CREATE (c)-[:CONTAINS]->(:Turn {id:"cc1:9", text:"不是", position:9, role:"user", is_correction:true})',
             {'v': v_lang},
         )
         materialize_lexical(db)
@@ -636,7 +654,11 @@ def test_recall_short_correction_retained_and_noise_dropped_end_to_end(tmp_path)
         res = recall_topic(db, 'Build a small CLI service', embedder=FixedEmbedder(default=v_lang))
     corr_texts = [c['text'] for c in res['brief']['corrections']]
     assert 'No, use Go.' in corr_texts
+    assert 'Actually, use C instead.' in corr_texts
+    assert 'No, make it read-only.' in corr_texts
+    assert '不是，用 Go' in corr_texts
     assert '不是，改用 SQLite' in corr_texts
+    assert 'no' not in corr_texts
     assert '真的上过么' not in corr_texts
     assert '找到了 刚才传文件点错了😂' not in corr_texts
     assert '不是' not in corr_texts
@@ -704,9 +726,11 @@ def test_web_mcp_command_is_portable_for_demo_and_external_stores(tmp_path, monk
     import shlex
     from pathlib import Path
     import pa.search as retrieval
+    import pa.web as web_mod
 
     embedder = FixedEmbedder(mapping={'checkout': _vec(1.0, 0.0, 0.0)}, default=_vec(0.0, 1.0, 0.0))
     monkeypatch.setattr(retrieval, 'local_embedder', lambda: embedder)
+    monkeypatch.setattr(web_mod.shutil, 'which', lambda name: '/usr/bin/uv' if name == 'uv' else None)
 
     # 1) External store with a space in the path
     ext_store = tmp_path / 'my external store' / 'store'
@@ -732,3 +756,36 @@ def test_web_mcp_command_is_portable_for_demo_and_external_stores(tmp_path, monk
         assert 'uv run --directory' in demo_home
         assert '.venv/bin/pa' not in demo_home
         assert str(demo_store.resolve()) in demo_home
+
+
+def test_web_mcp_command_falls_back_when_uv_is_absent(tmp_path, monkeypatch):
+    import html
+    import shlex
+    import sys
+    from pathlib import Path
+    import pa.search as retrieval
+    import pa.web as web_mod
+
+    embedder = FixedEmbedder(mapping={'checkout': _vec(1.0, 0.0, 0.0)}, default=_vec(0.0, 1.0, 0.0))
+    monkeypatch.setattr(retrieval, 'local_embedder', lambda: embedder)
+    monkeypatch.setattr(web_mod.shutil, 'which', lambda name: None)
+
+    ext_store = tmp_path / 'pip store' / 'store'
+    seed_rich_graph(ext_store)
+    client = create_app(ext_store).test_client()
+    expected = f'{shlex.quote(sys.executable)} -m pa.cli mcp --store {shlex.quote(str(ext_store.resolve()))}'
+
+    home = html.unescape(client.get('/').text)
+    assert expected in home
+    assert 'uv run --directory' not in home
+
+    resp = client.post('/api/recall', json={'q': 'checkout API'})
+    assert resp.status_code == 200
+    assert resp.get_json()['mcp_command'] == expected
+
+    demo_store = Path(__file__).resolve().parents[1] / 'demo' / 'store'
+    if (demo_store / 'manifest.json').exists():
+        demo_expected = f'{shlex.quote(sys.executable)} -m pa.cli mcp --store {shlex.quote(str(demo_store.resolve()))}'
+        demo_home = html.unescape(create_app(demo_store).test_client().get('/').text)
+        assert demo_expected in demo_home
+        assert 'uv run --directory' not in demo_home

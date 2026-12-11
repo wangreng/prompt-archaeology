@@ -1,15 +1,15 @@
 # Prompt Archaeology
 
-**Dig up your chat history. Put it to work.**
+**Dig up your chat history. Put it to work.**  
+*Your AI chat history, as local memory any agent can use.*
 
-Every new AI chat starts from zero. You re-explain settled decisions, constraints,
-and options you already rejected across Claude, ChatGPT, Codex, and Gemini.
-
-Prompt Archaeology turns your imported chat archive into a local graph—linking
-topics, decisions, past corrections, retries, and revisits on your own machine
-with **zero API keys**. Before you start a thread, **recall a topic** to pull a
-bounded **Topic Brief** with current decisions, rejected paths, and source turns,
-either in the local web UI or directly in Claude/Codex via `pa mcp`.
+Stop re-explaining settled decisions, constraints, and options you already
+rejected across Claude, ChatGPT, Codex, and Gemini. Prompt Archaeology turns
+your imported archive into a local graph—linking topics, decisions, past
+corrections, retries, and revisits on your own machine with **zero API keys**.
+Before you start a thread, **recall a topic** to pull a bounded **Topic Brief**
+with current decisions, rejected paths, and source turns in the web UI or via
+`pa mcp`.
 
 Everything stays local in a Relate directory store. New chats are not captured
 automatically—re-import or re-sync to include them. Retrieval is heuristic

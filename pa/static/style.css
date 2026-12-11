@@ -172,11 +172,23 @@ h3 {
   text-transform: uppercase;
   margin-bottom: var(--sp-1);
 }
+.subhead {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: 1.35;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  margin-top: var(--sp-2);
+}
 .lead {
   font-size: var(--text-base);
   color: var(--secondary);
   margin-top: var(--sp-2);
   letter-spacing: -0.005em;
+}
+.subhead + .lead {
+  margin-top: 6px;
 }
 .trust-note {
   font-family: var(--font-mono);
@@ -517,7 +529,8 @@ main {
   margin-bottom: var(--sp-5);
 }
 .intro h1 { max-width: 680px; }
-.intro .lead { max-width: 76ch; }
+.intro .subhead { max-width: 68ch; text-wrap: balance; }
+.intro .lead { max-width: 78ch; text-wrap: pretty; }
 .intro-note {
   font-family: var(--font-mono);
   color: var(--muted);

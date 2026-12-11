@@ -150,6 +150,17 @@ _ZH_DIRECTIVE_RE = re.compile(
 )
 _ZH_FILLER_ONLY_RE = re.compile(r'^[啊呀呢吧嘛哦哈啦哟咯了的么吗这那这个那个意思重来再来重写一次一遍]+$')
 _ZH_QUESTION_END_RE = re.compile(r'(?:[吗么嘛呢][\s?？!！…]*|[?？]+)$')
+_TECH_SYMBOL_TOKEN_RE = re.compile(r'(?<![A-Za-z0-9_])[A-Za-z](?:\+\+|#)(?![A-Za-z0-9_])')
+_HYPHEN_COMPOUND_RE = re.compile(r'(?<![A-Za-z0-9_])[A-Za-z0-9]{2,}(?:-[A-Za-z0-9]{2,})+(?![A-Za-z0-9_])')
+_SUBSTANTIVE_DIRECTIVE_PHRASE_RE = re.compile(
+    r'\b(?:read[\s-]+only|write[\s-]+only|read[\s-]+write|append[\s-]+only|no[\s-]+op)\b',
+    re.I,
+)
+_SINGLE_LETTER_DIRECTIVE_RE = re.compile(
+    r'(?:(?<![A-Za-z0-9_])(?i:use|using|prefer|pick|choose|keep|avoid|drop|switch\s+to|write\s+in|rewrite\s+in|in|with)\s+'
+    r'|(?:改用|换用|换成|改为|改成|不要用|别用|用)\s*)'
+    r'(?:[B-HJ-TV-Z]|[cr])(?![A-Za-z0-9_])'
+)
 
 UNASSIGNED_TOPIC_ID = 'topic-unassigned'
 
@@ -411,6 +422,16 @@ def _strip_leading_correction_markers(text):
 
 def _has_concrete_ascii_target(text):
     """True when text contains a concrete non-filler ASCII/numeric token (including tech 2-char like Go/SQL/404)."""
+    if (
+        _TECH_SYMBOL_TOKEN_RE.search(text)
+        or _SUBSTANTIVE_DIRECTIVE_PHRASE_RE.search(text)
+        or _SINGLE_LETTER_DIRECTIVE_RE.search(text)
+    ):
+        return True
+    for m in _HYPHEN_COMPOUND_RE.finditer(text):
+        parts = [p.casefold() for p in m.group(0).split('-')]
+        if any(p not in _EN_FILLER_TOKENS and p != 're' and (len(p) >= 3 or p in _SHORT_DOMAIN_TOKENS) for p in parts):
+            return True
     for word in _ASCII_WORD_RE.findall(text):
         low = word.casefold()
         if low in _EN_FILLER_TOKENS or low in _EN_DIRECTIVE_WORDS:

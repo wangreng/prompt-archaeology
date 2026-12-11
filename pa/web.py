@@ -1,5 +1,6 @@
 import re
 import shlex
+import shutil
 import sys
 from pathlib import Path
 from importlib.resources import files
@@ -61,7 +62,7 @@ def create_app(store):
     def _mcp_command_for(name, path):
         root = Path(__file__).resolve().parents[1]
         resolved_store = Path(path).expanduser().resolve()
-        if (root / 'pyproject.toml').exists():
+        if (root / 'pyproject.toml').exists() and shutil.which('uv'):
             return f'uv run --directory {shlex.quote(str(root))} pa mcp --store {shlex.quote(str(resolved_store))}'
         return f'{shlex.quote(sys.executable)} -m pa.cli mcp --store {shlex.quote(str(resolved_store))}'
 
