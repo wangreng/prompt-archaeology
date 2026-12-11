@@ -807,3 +807,37 @@ def test_hyphenated_option_is_a_constraint():
     assert not _is_substantive_correction("No, please fix-it.")
     assert _is_substantive_correction("No, do it server-side.")
     assert not _is_substantive_correction("No, re-run it.")
+
+
+def test_multi_part_hyphenated_policy_is_a_constraint():
+    # Devin Review PR #49: copy-on-write / pass-by-copy are made only of
+    # directive/filler parts but name a concrete policy.
+    assert _is_substantive_correction("No, use copy-on-write.")
+    assert _is_substantive_correction("No, pass-by-copy.")
+    assert _is_substantive_correction("No, read-write.")
+    # Known noise shapes stay dropped.
+    assert not _is_substantive_correction("No, re-run it.")
+    assert not _is_substantive_correction("No, re-write it.")
+    assert not _is_substantive_correction("No, please fix-it.")
+    assert not _is_substantive_correction("No, uh-oh.")
+    assert not _is_substantive_correction("No, so-so.")
+    assert not _is_substantive_correction("No, re-try.")
+
+
+def test_hyphenated_policy_corrections_survive_into_topic_brief(tmp_path):
+    store_path = tmp_path / 'store'
+    seed_rich_graph(store_path)
+    with Store(store_path) as db:
+        db.execute(
+            'MATCH (c2:Conversation {id:"c2"}), (c3:Conversation {id:"c3"}) '
+            'CREATE (c3)-[:CONTAINS]->(:Turn {id:"c3:3", text:"No, use copy-on-write.", position:3, role:"user", is_correction:true}) '
+            'CREATE (c2)-[:CONTAINS]->(:Turn {id:"c2:1", text:"No, pass-by-copy.", position:1, role:"user", is_correction:true}) '
+            'CREATE (c2)-[:CONTAINS]->(:Turn {id:"c2:2", text:"No, re-run it.", position:2, role:"user", is_correction:true})'
+        )
+    embedder = FixedEmbedder(mapping={'checkout': _vec(1.0, 0.0, 0.0)}, default=_vec(0.0, 1.0, 0.0))
+    with Store(store_path, read_only=True) as db:
+        res = recall_topic(db, 'Our checkout API is throwing 502 errors', embedder=embedder)
+    corr_texts = [c['text'] for c in res['brief']['corrections']]
+    assert any('copy-on-write' in t for t in corr_texts)
+    assert any('pass-by-copy' in t for t in corr_texts)
+    assert not any('re-run' in t for t in corr_texts)

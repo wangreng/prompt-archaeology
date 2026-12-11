@@ -423,6 +423,26 @@ def _strip_leading_correction_markers(text):
 _HYPHEN_NOISE_PARTS = frozenset({'re', 'try', 'uh', 'oh', 'ah', 'um', 'hmm', 'huh', 'oops', 'whoa', 'yeah', 'ok', 'okay', 'it', 'this', 'that'})
 
 
+def _is_noise_hyphen_compound(parts):
+    """True only for known-noise compound shapes, not any compound made of stopwords.
+
+    Noise: interjections/fillers only (uh-oh, so-so, re-try), or a two-part
+    directive + retry-prefix/pronoun (re-run, re-write, fix-it). Multi-part
+    terms such as copy-on-write or pass-by-copy name a concrete policy even
+    when every part is individually a directive or filler word.
+    """
+    noise_or_filler = _HYPHEN_NOISE_PARTS | _EN_FILLER_TOKENS
+    if all(p in noise_or_filler for p in parts):
+        return True
+    if len(parts) == 2:
+        a, b = parts
+        if (a in _EN_DIRECTIVE_WORDS and b in _HYPHEN_NOISE_PARTS) or (
+            b in _EN_DIRECTIVE_WORDS and a in _HYPHEN_NOISE_PARTS
+        ):
+            return True
+    return False
+
+
 def _has_concrete_ascii_target(text):
     """True when text contains a concrete non-filler ASCII/numeric token (including tech 2-char like Go/SQL/404)."""
     if (
@@ -440,12 +460,7 @@ def _has_concrete_ascii_target(text):
         # when the base word doubles as a directive.
         if parts[0] in ('no', 'non') and len(parts) > 1 and parts[1] not in _EN_FILLER_TOKENS and parts[1] not in _HYPHEN_NOISE_PARTS:
             return True
-        if any(
-            p not in _EN_FILLER_TOKENS
-            and p not in _EN_DIRECTIVE_WORDS
-            and p not in _HYPHEN_NOISE_PARTS
-            for p in parts
-        ):
+        if not _is_noise_hyphen_compound(parts):
             return True
     for word in _ASCII_WORD_RE.findall(text):
         low = word.casefold()
