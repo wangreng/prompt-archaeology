@@ -20,7 +20,7 @@ def test_revisit_comparison_and_query_api(tmp_path):
     client=create_app(make_store(tmp_path)).test_client();response=client.get('/')
     assert response.status_code==200
     assert b'Dig up your chat history. Put it to work.' in response.data
-    assert b'Your AI chat history, as local memory any agent can use.' in response.data
+    assert b'What you decided. What you ruled out.' in response.data
     assert b'Summarize the release.' in response.data and b'Back-and-forth went down' in response.data
     assert b'No verified retry' in response.data
     assert response.headers['Cache-Control']=='no-store'

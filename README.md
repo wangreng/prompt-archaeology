@@ -1,67 +1,82 @@
 # Prompt Archaeology
 
-**Dig up your chat history. Put it to work.**  
-*Your AI chat history, as local memory any agent can use.*
+**Dig up your chat history. Put it to work.**
+*What you decided. What you ruled out.*
 
-Stop re-explaining settled decisions, constraints, and options you already
-rejected across Claude, ChatGPT, Codex, and Gemini. Prompt Archaeology turns
-your imported archive into a local graph—linking topics, decisions, past
-corrections, retries, and revisits on your own machine with **zero API keys**.
-Before you start a thread, **recall a topic** to pull a bounded **Topic Brief**
-with current decisions, rejected paths, and source turns in the web UI or via
-`pa mcp`.
+Every new AI chat starts from zero. You re-explain decisions you already made
+and options you already rejected, across Claude, ChatGPT, Codex and Gemini.
+Prompt Archaeology turns your exported chat archive into a local Relate graph,
+then lets you **recall a topic**: one prompt in, a short **Topic Brief** out,
+with the current decision, what was superseded, the corrections you made, and
+the source turns. The same brief goes to any MCP agent through `pa mcp`.
 
-Everything stays local in a Relate directory store. New chats are not captured
-automatically—re-import or re-sync to include them. Retrieval is heuristic
-(hybrid full-text + local embeddings plus graph links); if nothing clears the
-confidence threshold, recall explicitly returns **no relevant history found**
-rather than guessing.
+Runs locally in a Relate directory store. Recall, browsing and MCP need
+**zero API keys** and make no LLM requests.
 
-## Quick start: recall a topic + `pa mcp`
+## Recall a topic
 
-### 1. Try Topic Recall in the local web UI
+1. **Prompt → Topic Brief.** Type what you are about to ask. Hybrid search
+   (Relate vector + full-text indexes) finds the matching topic, then graph
+   links assemble a bounded brief (~1.5–2.5k tokens): match status, current
+   decisions vs superseded ones, past corrections and constraints, a short
+   evolution arc, and IDs to drill down. Weak matches return **no relevant
+   history found** instead of a guess.
+2. **Same brief over MCP.** `pa mcp` is a read-only stdio server next to
+   Relate's own MCP. It adds `recall_topic`, `get_conversation`, `read_cypher`
+   and `get_schema`, and tells clients to call recall at the start of a new
+   topic.
+3. **`/continue` prompt.** Auto tool-calling varies by client, so the
+   `continue` MCP prompt (`topic`, optional `question`) injects the brief
+   deterministically.
+
+The web UI's **Recall a topic** box renders exactly what MCP returns.
+
+**Limits.** New chats are not captured automatically: re-import or re-sync to
+include them. Retrieval is heuristic, and local embeddings (MiniLM) are
+English-centric, so Chinese queries lean on keyword overlap. Topic quality
+depends on how well your archive clusters.
+
+## How it's built
+
+- **Relate (embedded, directory mode):** one local process, no Neo4j server.
+  Uses Cypher, uniqueness constraints, `CREATE VECTOR INDEX` + vector `SEARCH`,
+  `CREATE FULLTEXT INDEX` + full-text `SEARCH`, and `relate serve --mcp stdio
+  --read-only` for raw graph access. The demo store is committed in the repo.
+- **Graph:** Conversation → Turn, TaskIntent → Topic, `RETRIED_AS` /
+  `REVISITED_AS` between chats, `REVISED_TO` edit chains, Facts with
+  `SUPERSEDED_BY` / `LANDED_AS`, Profile → Habit → evidence.
+- **Imports:** Claude/ChatGPT/Gemini exports, Claude Code/Codex/Antigravity
+  local logs, a local browser extension, and the Chat Archive MCP.
+- **AI tools:** Codex CLI and Antigravity CLI (Gemini 4 Neon) wrote and verified
+  the code; Devin Review reviewed PRs; Quest coordinated. Optional real-data
+  enrichment uses your own OpenAI-compatible LLM key; embeddings run locally
+  with FastEmbed. See [AI tools and provenance](docs/AI_TOOLS.md).
+
+Older views still ship below as setup and evidence: fresh retry (19 → 1 turn),
+Why-graph lineage, the self-wiki, and the stats-wrapper comparison.
+
+## First useful action
 
 ```sh
 ./demo.sh
 ```
 
-Open **http://127.0.0.1:8000** and use the **Recall a topic** box at the top
-(for example, `"Our checkout API is throwing 502 errors"` or
-`"Should we use AbortController for React data fetching?"`). It renders the
-same bounded Topic Brief as MCP: matched topic subgraph, current decisions vs
-superseded ones, past corrections and constraints, evolution arc, and clickable
-source turns.
+Open **http://127.0.0.1:8000** and try **Recall a topic** (for example
+`Should we use AbortController for React data fetching?`). For the same brief
+in your agent, register `uv run pa mcp --store ./demo/store` as a local stdio
+MCP server in Claude Code, Claude Desktop, Codex or Cursor.
 
-### 2. Serve the same Topic Brief via MCP in Claude or Codex
-
-```sh
-.venv/bin/pa mcp --store ./demo/store
-```
-
-Register this local read-only stdio command in Claude Desktop, Claude Code,
-Codex, or Cursor. It exposes `recall_topic`, the deterministic `continue`
-prompt, `get_conversation`, and read-only `read_cypher` / `get_schema`.
-See [MCP setup and raw Relate Cypher](#let-your-agent-recall-topics-or-inspect-the-graph)
-below for client details.
-
-### 3. Or recall from the CLI
-
-```sh
-.venv/bin/pa query recall "Our checkout API is throwing 502 errors" --store demo/store
-```
-
-### Explore further in the web UI
-
-Below Topic Recall, **Explore further** opens three secondary views of the same
-local graph:
+Then explore the setup views with the three **Start here** chips:
 
 1. **Fresh retry · 19 → 1 turn** selects the earlier chat and its fresh retry.
 2. **Why-graph** traces sources, facts, and decisions in Lineage.
-3. **Self-wiki** opens the compiled profile, dated observations, and **Proposed, never landed** ideas with dated source citations.
+3. **Self-wiki** opens the compiled profile and dated observations.
 
 In the profile, **Investigate** opens that topic's conversations in the graph.
 Select an arrow for its gap, turn delta, correction delta and similarity.
 Date sliders narrow the loaded view; All communities offers compact drilldowns.
+
+The self-wiki also lists **Proposed, never landed** ideas with dated source citations.
 
 The demo has **72 synthetic conversations**, nine verified intent groups,
 **4 retries** and **59 revisits**. Its authored 19-turn / 6-correction chat is
@@ -72,7 +87,7 @@ These histories are illustrations, not measured model performance.
 Viewing needs zero API keys, no database service and no model download.
 First setup needs internet for packages. Python 3.12 via uv is preferred;
 the venv fallback supports Python 3.11–3.14. Linux x86-64 is verified.
-Hybrid recall may download local FastEmbed weights once; it makes no LLM request.
+Hybrid search may download local FastEmbed weights once; it makes no LLM request.
 
 ## What the evidence means
 
@@ -93,9 +108,9 @@ See [era sources](docs/MODEL_ERAS.md) and [interpretation boundaries](docs/REFER
 
 | Question | A stats wrapper shows | This Relate graph follows |
 | --- | --- | --- |
-| What did I decide and reject here? | Keyword hits or chat counts | Topic → current/superseded facts + past corrections + source turns |
-| What happens after a difficult chat? | Turns and correction totals | Earlier chat → RETRIED_AS → fresh chat, with deltas |
 | When do I chat? | Counts and activity charts | Profile → Habit → supporting conversations |
+| What happens after a difficult chat? | Turns and correction totals | Earlier chat → RETRIED_AS → fresh chat, with deltas |
+| Where did I ask this before? | Keyword matches | Words + meaning → matching turn → task and history links |
 
 These are complementary views, not a benchmark of other products.
 
@@ -236,7 +251,7 @@ conversations. Explain what changed without claiming answer quality or causation
 Distinguish recorded model IDs from inferred release eras. Do not modify the store.
 ```
 
-Both servers use stdio JSON-RPC (newline-delimited), not an HTTP URL, and open the store read-only. Configure either in Claude Desktop, Claude Code, Codex, or Cursor's local MCP server settings. [CLI/MCP details](docs/REFERENCE.md#inspect-with-relate-cli-or-mcp).
+Both servers use stdio JSON-RPC (newline-delimited), not an HTTP URL, and open the store read-only. Configure either in your client's local MCP server settings. [CLI/MCP details](docs/REFERENCE.md#inspect-with-relate-cli-or-mcp).
 
 ## Development and provenance
 
