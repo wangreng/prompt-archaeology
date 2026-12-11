@@ -150,6 +150,17 @@ _ZH_DIRECTIVE_RE = re.compile(
 )
 _ZH_FILLER_ONLY_RE = re.compile(r'^[啊呀呢吧嘛哦哈啦哟咯了的么吗这那这个那个意思重来再来重写一次一遍]+$')
 _ZH_QUESTION_END_RE = re.compile(r'(?:[吗么嘛呢][\s?？!！…]*|[?？]+)$')
+_TECH_SYMBOL_TOKEN_RE = re.compile(r'(?<![A-Za-z0-9_])[A-Za-z](?:\+\+|#)(?![A-Za-z0-9_])')
+_HYPHEN_COMPOUND_RE = re.compile(r'(?<![A-Za-z0-9_])[A-Za-z0-9]{2,}(?:-[A-Za-z0-9]{2,})+(?![A-Za-z0-9_])')
+_SUBSTANTIVE_DIRECTIVE_PHRASE_RE = re.compile(
+    r'\b(?:read[\s-]+only|write[\s-]+only|read[\s-]+write|append[\s-]+only|no[\s-]+op)\b',
+    re.I,
+)
+_SINGLE_LETTER_DIRECTIVE_RE = re.compile(
+    r'(?:(?<![A-Za-z0-9_])(?i:use|using|prefer|pick|choose|keep|avoid|drop|switch\s+to|write\s+in|rewrite\s+in|in|with)\s+'
+    r'|(?:改用|换用|换成|改为|改成|不要用|别用|用)\s*)'
+    r'(?:[B-HJ-TV-Z]|[cr])(?![A-Za-z0-9_])'
+)
 
 UNASSIGNED_TOPIC_ID = 'topic-unassigned'
 
@@ -409,8 +420,52 @@ def _strip_leading_correction_markers(text):
     return had_marker, rem
 
 
+# Hyphen compounds are concrete targets unless they match one of these exact
+# noise shapes (allowlist, not a filler heuristic):
+#   1. pure interjection / retry word: uh-oh, so-so, re-try
+#   2. bare retry: [prefix...]-<one verb>-[tail...] where prefixes and tails come
+#      from small fixed sets: re-run, fix-it, re-run-it, just-fix-it,
+#      fix-it-please, sorry-re-run-it, re-run-it-thanks, fix-it-thank-you
+# Everything else (OK-only, add-on, stop-and-wait, copy-on-write, read-write)
+# names something concrete.
+_HYPHEN_INTERJECTION_PARTS = frozenset({'uh', 'oh', 'ah', 'um', 'hmm', 'huh', 'oops', 'whoa', 'so', 're', 'try'})
+_HYPHEN_RETRY_PREFIXES = frozenset({'re', 'just', 'please', 'pls', 'plz', 'sorry'})
+_HYPHEN_RETRY_TAILS = frozenset({'it', 'this', 'that', 'them', 'again', 'now', 'please', 'pls', 'plz', 'thanks', 'thank', 'thx', 'you'})
+_HYPHEN_RETRY_VERBS = _EN_DIRECTIVE_WORDS | frozenset({'do', 'try', 'redo', 'retry'})
+
+
+def _is_noise_hyphen_compound(parts):
+    """True only when the compound matches an explicit noise shape (see above)."""
+    if all(p in _HYPHEN_INTERJECTION_PARTS for p in parts):
+        return True
+    k = 0
+    while k < len(parts) and parts[k] in _HYPHEN_RETRY_PREFIXES:
+        k += 1
+    if k >= len(parts) or parts[k] not in _HYPHEN_RETRY_VERBS:
+        return False
+    tail = parts[k + 1:]
+    return all(p in _HYPHEN_RETRY_TAILS for p in tail) and (k > 0 or bool(tail))
+
+
 def _has_concrete_ascii_target(text):
     """True when text contains a concrete non-filler ASCII/numeric token (including tech 2-char like Go/SQL/404)."""
+    if (
+        _TECH_SYMBOL_TOKEN_RE.search(text)
+        or _SUBSTANTIVE_DIRECTIVE_PHRASE_RE.search(text)
+        or _SINGLE_LETTER_DIRECTIVE_RE.search(text)
+    ):
+        return True
+    for m in _HYPHEN_COMPOUND_RE.finditer(text):
+        parts = [p.casefold() for p in m.group(0).split('-')]
+        # A hyphenated option (no-store, server-side) is a concrete target.
+        # Compounds built only from filler, directives, retry prefixes or
+        # interjections (re-run, fix-it, uh-oh) carry nothing to preserve.
+        # Option literals like no-store / non-blocking stay concrete even
+        # when the base word doubles as a directive.
+        if parts[0] in ('no', 'non') and len(parts) > 1 and parts[1] not in _EN_FILLER_TOKENS and parts[1] not in _HYPHEN_INTERJECTION_PARTS:
+            return True
+        if not _is_noise_hyphen_compound(parts):
+            return True
     for word in _ASCII_WORD_RE.findall(text):
         low = word.casefold()
         if low in _EN_FILLER_TOKENS or low in _EN_DIRECTIVE_WORDS:

@@ -1,6 +1,6 @@
 <header class="site-header">
   <div class="header-left">
-    <a class="brand" href="{{ dataset_url(header_home|default('/')) }}">Prompt Archaeology<span class="brand-rule">/</span><span class="brand-note">Conversation fieldbook</span></a>
+    <a class="brand" href="{{ dataset_url(header_home|default('/')) }}">Prompt Archaeology<span class="brand-rule">/</span><span class="brand-note">Local topic recall</span></a>
     <nav class="site-nav" aria-label="Primary">
       <a href="{{url_for('index')}}" {% if active_nav == 'fieldbook' %}aria-current="page"{% endif %}>Fieldbook</a>
       <a href="{{ url_for(wiki_endpoint|default('wiki'), dataset=wiki_dataset|default(none)) }}" {% if active_nav == 'wiki' %}aria-current="page"{% endif %}>Wiki</a>

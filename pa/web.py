@@ -1,5 +1,6 @@
 import re
 import shlex
+import shutil
 import sys
 from pathlib import Path
 from importlib.resources import files
@@ -61,7 +62,7 @@ def create_app(store):
     def _mcp_command_for(name, path):
         root = Path(__file__).resolve().parents[1]
         resolved_store = Path(path).expanduser().resolve()
-        if (root / 'pyproject.toml').exists():
+        if (root / 'pyproject.toml').exists() and shutil.which('uv'):
             return f'uv run --directory {shlex.quote(str(root))} pa mcp --store {shlex.quote(str(resolved_store))}'
         return f'{shlex.quote(sys.executable)} -m pa.cli mcp --store {shlex.quote(str(resolved_store))}'
 
@@ -167,7 +168,7 @@ def create_app(store):
         elif ref=='wiki':
             back_url,back_label,active_nav=url_for('wiki'),'← Self-wiki','wiki'
         elif matched:
-            back_url,back_label,active_nav='/#archive-search','← Search archive','fieldbook'
+            back_url,back_label,active_nav='/#archive-search','← Topic recall','fieldbook'
         else:
             back_url,back_label,active_nav='/','← Fieldbook','fieldbook'
         with Store(selected_dataset()[1],read_only=True) as db:
