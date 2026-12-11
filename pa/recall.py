@@ -426,7 +426,10 @@ _HYPHEN_NOISE_PARTS = frozenset({'re', 'try', 'uh', 'oh', 'ah', 'um', 'hmm', 'hu
 # Only these may surround a single directive in a bare retry (re-run-it,
 # fix-it-please). General fillers like 'on' / 'and' / 'wait' are excluded so
 # real compounds (add-on, stop-and-wait) stay concrete.
-_HYPHEN_RETRY_PARTS = frozenset({'re', 'it', 'this', 'that', 'them', 'please', 'pls', 'again', 'now'})
+_HYPHEN_RETRY_PARTS = frozenset({
+    're', 'it', 'this', 'that', 'them', 'please', 'pls', 'again', 'now',
+    'just', 'thanks', 'thank', 'thx', 'sorry', 'ok', 'okay', 'pls', 'plz', 'you',
+})
 
 
 def _is_noise_hyphen_compound(parts):

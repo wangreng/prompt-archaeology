@@ -822,6 +822,9 @@ def test_multi_part_hyphenated_policy_is_a_constraint():
         assert not _is_substantive_correction(retry), retry
     assert _is_substantive_correction("No, use read-write.")
     # Devin Review PR #49 (7bbc5d3): real compounds around one directive stay concrete.
+    # Devin Review PR #49 (2e00f79): modifier/politeness tails are still bare retries.
+    for retry in ("No, just-fix-it.", "No, re-run-it-thanks.", "No, fix-it-thank-you.", "No, sorry-re-run-it."):
+        assert not _is_substantive_correction(retry), retry
     assert _is_substantive_correction("No, add-on.")
     assert _is_substantive_correction("No, use stop-and-wait.")
     assert not _is_substantive_correction("No, re-write it.")
