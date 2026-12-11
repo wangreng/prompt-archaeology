@@ -789,3 +789,11 @@ def test_web_mcp_command_falls_back_when_uv_is_absent(tmp_path, monkeypatch):
         demo_home = html.unescape(create_app(demo_store).test_client().get('/').text)
         assert demo_expected in demo_home
         assert 'uv run --directory' not in demo_home
+
+
+def test_bare_hyphenated_retry_is_not_a_constraint():
+    from pa.recall import _is_substantive_correction
+    assert not _is_substantive_correction("No, re-run it.")
+    assert not _is_substantive_correction("No, re-write it.")
+    assert _is_substantive_correction("No, use SQLite instead.")
+    assert _is_substantive_correction("No, make it read-only.")
