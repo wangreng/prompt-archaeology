@@ -433,7 +433,7 @@ def _has_concrete_ascii_target(text):
         # A hyphenated option (no-store, server-side) is a concrete target;
         # only retry verbs (re-run, re-write) are not.
         rest = [p for p in parts if p != 're']
-        if rest and not all(p in _EN_DIRECTIVE_WORDS for p in rest):
+        if rest and not all(p in _EN_DIRECTIVE_WORDS or p in _EN_FILLER_TOKENS or p in ('try', 'do') for p in rest):
             return True
     for word in _ASCII_WORD_RE.findall(text):
         low = word.casefold()
