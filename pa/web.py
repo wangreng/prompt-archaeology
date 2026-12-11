@@ -1,4 +1,6 @@
 import re
+import shlex
+import sys
 from pathlib import Path
 from importlib.resources import files
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
@@ -58,17 +60,14 @@ def create_app(store):
 
     def _mcp_command_for(name, path):
         root = Path(__file__).resolve().parents[1]
-        try:
-            rel = path.resolve().relative_to(root)
-            display = str(rel)
-        except ValueError:
-            display = str(path)
-        return f'.venv/bin/pa mcp --store {__import__("shlex").quote(display)}'
+        resolved_store = Path(path).expanduser().resolve()
+        if (root / 'pyproject.toml').exists():
+            return f'uv run --directory {shlex.quote(str(root))} pa mcp --store {shlex.quote(str(resolved_store))}'
+        return f'{shlex.quote(sys.executable)} -m pa.cli mcp --store {shlex.quote(str(resolved_store))}'
 
     @app.get('/')
     def index():
         topic_id=request.args.get('topic','').strip()
-        initial_query=request.args.get('q','').strip()[:500]
         ds_name, ds_path = selected_dataset()
         with Store(ds_path,read_only=True) as db:
             from .bench import cards
@@ -107,7 +106,7 @@ def create_app(store):
             selected_topic=selected_topic,bench_count=len(bench_tasks),counts=counts,stale=stale,total=total,
             start_retry=retries[0] if retries else None,start_revisit=revisits[0] if revisits else None,
             synthetic=bool(conversations and all(c['label_source']=='authored synthetic fixture' for c in conversations)),
-            initial_query=initial_query,mcp_command=_mcp_command_for(ds_name, ds_path),
+            mcp_command=_mcp_command_for(ds_name, ds_path),
             queries={name:query_text(name) for name in NAMES})
 
     @app.get('/profile')
@@ -263,6 +262,9 @@ def create_app(store):
         for lt in handles.get('neighbor_topics') or []:
             lt['graph_url'] = dataset_url(url_for('index',topic=lt['id'])) + '#relationship-graph'
         data['mcp_command']=_mcp_command_for(ds_name, ds_path)
+        if data.get('match_status') == 'unavailable':
+            data['error'] = (data.get('brief') or {}).get('message') or 'Topic recall search is unavailable.'
+            return jsonify(data), 503
         return jsonify(data)
 
     @app.get('/api/query/<name>')

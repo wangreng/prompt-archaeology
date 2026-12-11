@@ -1,5 +1,6 @@
 import argparse
 import json
+import sys
 from .store import Store
 from .ingest import CredentialError
 
@@ -136,6 +137,13 @@ def main():
             elif args.name == 'recall':
                 from .recall import recall_topic
                 rows = recall_topic(db,args.text)
+                print(json.dumps(rows,ensure_ascii=False,indent=2))
+                if rows.get('search_degraded'):
+                    err_detail = rows.get('search_error') or 'local search unavailable'
+                    sys.stderr.write(f'Warning: recall search degraded ({err_detail})\n')
+                    if rows.get('match_status') == 'unavailable':
+                        sys.exit(1)
+                return
             else:
                 rows = run_query(db,args.name,args.task)
             print(json.dumps(rows,ensure_ascii=False,indent=2))

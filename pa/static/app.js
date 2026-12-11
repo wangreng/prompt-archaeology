@@ -372,13 +372,16 @@ function renderRecallResult(data, queryText) {
 
   if (!data.matched) {
     status.textContent = '';
+    const unavailable = data.match_status === 'unavailable' || brief.match_status === 'unavailable';
     const card = document.createElement('div');
     card.className = 'recall-no-match';
     const badge = document.createElement('span');
     badge.className = 'recall-status-pill is-none mono';
-    badge.textContent = 'No relevant history found';
+    badge.textContent = unavailable ? 'Search unavailable' : 'No relevant history found';
     const msg = document.createElement('p');
-    msg.textContent = brief.message || 'Nothing in this local graph cleared the confidence threshold. Treat this as a fresh conversation.';
+    msg.textContent = brief.message || (unavailable
+      ? 'Local recall search was unavailable. Check the local embedding model and store search indexes.'
+      : 'Nothing in this local graph cleared the confidence threshold. Treat this as a fresh conversation.');
     card.append(badge, msg);
     recallBriefHead.append(card);
     recallGraphWrap.hidden = true;
@@ -415,6 +418,15 @@ function renderRecallResult(data, queryText) {
   briefMeta.textContent = tokStr + (brief.trimmed ? ' (trimmed to budget)' : ' · Topic Brief');
   headBar.append(pill, briefMeta);
   recallBriefHead.append(headBar);
+  if (data.search_degraded || brief.search_degraded) {
+    const warn = document.createElement('p');
+    warn.className = 'recall-degraded-note muted';
+    const reason = data.search_error || brief.search_error;
+    warn.textContent = reason
+      ? `Search degraded (${reason}); showing fallback matches only.`
+      : 'Local search was degraded; showing fallback matches only.';
+    recallBriefHead.append(warn);
+  }
 
   // Located top 1-2 topics
   for (const t of topics) {
@@ -744,8 +756,17 @@ recallCopyBtn?.addEventListener('click', async () => {
   setTimeout(() => { recallCopyBtn.textContent = 'Copy'; }, 1600);
 });
 
-if (searchSection?.dataset.initialQuery && searchForm) {
-  searchForm.requestSubmit();
+if (searchForm && window.location.hash.startsWith('#recall=')) {
+  const input = document.querySelector('#archive-search-input');
+  try {
+    const hashQuery = decodeURIComponent(window.location.hash.slice('#recall='.length)).trim().slice(0, 2000);
+    if (hashQuery && input) {
+      input.value = hashQuery;
+      searchForm.requestSubmit();
+    }
+  } catch {
+    // Ignore malformed URI fragments.
+  }
 }
 const graphPanel = document.querySelector('#relationship-graph');
 const conversationDetails = new Map();

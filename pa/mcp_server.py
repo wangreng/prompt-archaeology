@@ -228,7 +228,10 @@ class MCPServer:
     def _get_embedder(self):
         if self._embedder is None:
             from .search import local_embedder
-            self._embedder = local_embedder()
+            try:
+                self._embedder = local_embedder()
+            except Exception:
+                return None
         return self._embedder
 
     def _call_tool(self, name, arguments):
@@ -265,7 +268,8 @@ class MCPServer:
                     if fmt == 'json'
                     else result['markdown']
                 )
-                return {'content': [{'type': 'text', 'text': text}], 'isError': False}
+                is_error = result.get('match_status') == 'unavailable'
+                return {'content': [{'type': 'text', 'text': text}], 'isError': is_error}
 
             if name == 'get_conversation':
                 cid = arguments.get('conversation_id')
@@ -323,7 +327,7 @@ class MCPServer:
             return None, "Optional 'question' argument must be a string."
         topic = raw_topic.strip()
         question = raw_question.strip() if isinstance(raw_question, str) else ''
-        query = f'{topic} — {question}' if question else topic
+        query = topic
 
         with Store(self.store_path, read_only=True) as db:
             try:
@@ -337,6 +341,14 @@ class MCPServer:
                 'Respect active decisions (and distinguish them from superseded/landed ones), '
                 'avoid repeating the listed corrections & constraints, and call `get_conversation` '
                 'or `read_cypher` if you need verbatim turn details.'
+            )
+            if result.get('search_degraded'):
+                lead += ' Note: local search was degraded, so this brief relies on fallback matching only.'
+        elif result.get('match_status') == 'unavailable':
+            lead = (
+                'Local Prompt Archaeology recall search was unavailable (degraded), so prior history '
+                'could not be checked reliably. Do not assume no prior history exists; check local '
+                'embeddings/indexes or inspect the graph with `get_schema` / `read_cypher`.'
             )
         else:
             lead = (

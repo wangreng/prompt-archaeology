@@ -218,3 +218,62 @@ def test_mcp_cli_subprocess_handshake_on_synthetic_store(tmp_path):
     assert 'continue' in [p['name'] for p in msgs[2]['result']['prompts']]
     assert msgs[3]['result']['isError'] is False
     assert 'Diagnose checkout 502' in msgs[4]['result']['content'][0]['text']
+
+
+def test_mcp_continue_prompt_searches_by_topic_only(tmp_path):
+    store_path = tmp_path / 'store'
+    seed_rich_graph(store_path)
+    embedder = FixedEmbedder(
+        mapping={'basil': _vec(0.0, 0.0, 1.0), 'checkout': _vec(1.0, 0.0, 0.0)},
+        default=_vec(0.0, 1.0, 0.0),
+    )
+    server = MCPServer(store_path, embedder=embedder)
+    # Follow-up question strongly references another topic (indoor basil / garden herbs),
+    # but `continue` must recall the requested `topic` only without drifting.
+    resp = server.handle_message({
+        'jsonrpc': '2.0',
+        'id': 1,
+        'method': 'prompts/get',
+        'params': {
+            'name': 'continue',
+            'arguments': {
+                'topic': 'checkout API',
+                'question': 'Compare this with indoor basil garden herbs soil watering schedule',
+            },
+        },
+    })
+    text = resp['result']['messages'][0]['content']['text']
+    assert '# Topic Brief: Checkout API errors' in text
+    assert 'Garden herbs' not in text
+    assert 'Compare this with indoor basil garden herbs soil watering schedule' in text
+
+
+def test_mcp_reports_degraded_search_as_error_not_no_match(tmp_path):
+    class BrokenEmbedder:
+        def embed(self, texts):
+            raise RuntimeError('embedding weights unavailable')
+
+    store_path = tmp_path / 'store'
+    seed_rich_graph(store_path)
+    server = MCPServer(store_path, embedder=BrokenEmbedder())
+
+    tool_resp = server.handle_message({
+        'jsonrpc': '2.0',
+        'id': 1,
+        'method': 'tools/call',
+        'params': {'name': 'recall_topic', 'arguments': {'prompt': 'quantum flux calibration'}},
+    })
+    assert tool_resp['result']['isError'] is True
+    tool_text = tool_resp['result']['content'][0]['text']
+    assert 'unavailable' in tool_text.lower()
+    assert 'no relevant history found' not in tool_text.lower()
+
+    prompt_resp = server.handle_message({
+        'jsonrpc': '2.0',
+        'id': 2,
+        'method': 'prompts/get',
+        'params': {'name': 'continue', 'arguments': {'topic': 'quantum flux calibration'}},
+    })
+    prompt_text = prompt_resp['result']['messages'][0]['content']['text']
+    assert 'unavailable' in prompt_text.lower()
+    assert 'treat this as a fresh conversation' not in prompt_text.lower()

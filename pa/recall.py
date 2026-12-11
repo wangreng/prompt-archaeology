@@ -7,7 +7,7 @@ import numpy as np
 
 from .local_agents import redact
 from .ontology_view import centroid
-from .search import search
+from .search import search, search_recall
 from .wiki_view import period_label, prose
 
 # Calibrated confidence thresholds for local hybrid recall (all-MiniLM-L6-v2).
@@ -85,10 +85,73 @@ _STOPWORDS = frozenset({
 })
 
 _TRIVIAL_CORRECTIONS = frozenset({
-    'no', 'no.', 'nope', 'wrong', 'wrong.', 'incorrect', 'incorrect.', 'not quite',
-    'actually', 'try again', 'fix it', 'please fix', 'ok', 'okay',
-    '不是', '不对', '错了', '不行', '没用', '算了', '算了吧', '再来', '重写', '重来', '不对吧',
+    'no', 'no.', 'nope', 'nah', 'wrong', 'wrong.', 'incorrect', 'incorrect.', 'not quite',
+    'actually', 'instead', 'try again', 'fix it', 'please fix', 'please try again',
+    "that's not right", "that's wrong", 'thats not right', 'thats wrong',
+    'still wrong', 'still broken', 'not working', "doesn't work", "didn't work",
+    'no thanks', 'never mind', 'nvm', 'forget it', 'ok', 'okay',
+    'really', 'seriously', 'are you sure', 'is that true', 'for real',
+    '不是', '不是吧', '不对', '不对吧', '错了', '不行', '没用', '算了', '算了吧',
+    '再来', '重写', '重来', '还是不行', '还是不对', '还是错了', '不管用', '没效果',
+    '重新来', '重新写', '重新回答', '重新生成', '不用了', '没关系',
+    '真的吗', '真的么', '真的假的', '确定吗', '确定么', '你确定吗', '你确定么',
+    '是吗', '是么', '对吗', '对么', '行吗', '可以吗', '真的上过么',
 })
+
+_SELF_MISTAKE_ZH_RE = re.compile(
+    r'(?:点错了|发错了|传错了|打错了|粘错了|贴错了|按错了|传文件点错了|发错文件|传错文件|点错文件|选错文件|看错了|开玩笑(?:呢|的|吧|啦|啊)*)'
+)
+_SELF_MISTAKE_EN_RE = re.compile(
+    r'^(?:(?:oops|sorry|my bad|nvm|never\s*mind|found it|i found it)\b.*'
+    r'(?:wrong\s+(?:file|chat|link|paste|tab|window|button|attachment)|clicked\s+wrong|pasted\s+wrong|sent\s+wrong|uploaded\s+wrong|typo|found it)'
+    r'|(?:oops|sorry|my bad|nvm|never\s*mind|found it|i found it|just kidding|jk|haha|lol)[,.!\s]*)$',
+    re.I,
+)
+_BARE_QUESTION_EN_RE = re.compile(
+    r'^(?:really|seriously|for real|are you sure(?:\s+about\s+that)?|is that true|did (?:it|you|they) really|sure about that)[\s?!.…]*$',
+    re.I,
+)
+_LEADING_EN_CORR_RE = re.compile(
+    r"^(?:no|nope|nah|wrong|incorrect|not quite|actually|instead|wait|sorry|hold on|"
+    r"that'?s not(?:\s+(?:right|true|it))?|that'?s wrong|still (?:wrong|broken|not working)|you missed)"
+    r"(?:[\s,.:;!—\-–]+|$)",
+    re.I,
+)
+_LEADING_ZH_CORR_RE = re.compile(
+    r'^(?:不是吧?|不对吧?|错了|不行|没用|算了吧?|还是(?:不行|不对|错了)|'
+    r'别这样(?:写|做|回答)?|不要这样|你(?:理解|搞|说)错了|我说的是)'
+    r'(?:[\s,，。.!！?？;；:：、\-—]+|$)'
+)
+_EN_DIRECTIVE_WORDS = frozenset({
+    'use', 'keep', 'avoid', 'skip', 'drop', 'add', 'remove', 'return', 'make', 'set',
+    'run', 'switch', 'prefer', 'stop', 'never', 'always', 'only', 'must', 'need', 'want',
+    'change', 'replace', 'check', 'fix', 'start', 'call', 'send', 'pass', 'read', 'write',
+    'store', 'load', 'import', 'export', 'install', 'build', 'deploy', 'open', 'close',
+    'enable', 'disable', 'output', 'print', 'include', 'exclude', 'limit', 'sort', 'filter',
+    'format', 'parse', 'render', 'query', 'fetch', 'show', 'hide', 'split', 'merge',
+    'rename', 'move', 'copy', 'delete', 'stay', 'stick', 'leave', 'put', 'give', 'take',
+})
+_EN_FILLER_TOKENS = frozenset({
+    'a', 'about', 'actually', 'again', 'all', 'also', 'am', 'an', 'and', 'any', 'anything',
+    'are', 'as', 'at', 'bad', 'be', 'been', 'better', 'but', 'by', 'can', 'could',
+    'definitely', 'did', 'do', 'does', 'else', 'false', 'fine', 'for', 'from', 'good',
+    'had', 'has', 'have', 'he', 'her', 'here', 'him', 'his', 'i', 'if', 'in', 'incorrect',
+    'instead', 'into', 'is', 'it', 'its', 'just', 'less', 'maybe', 'me', 'mind', 'more',
+    'my', 'nah', 'never', 'no', 'nope', 'not', 'nothing', 'now', 'nvm', 'of', 'ok', 'okay',
+    'on', 'one', 'or', 'other', 'our', 'please', 'pls', 'probably', 'quite', 'really',
+    'right', 'same', 'seriously', 'she', 'should', 'so', 'something', 'sorry', 'still',
+    'stuff', 'sure', 'thank', 'thanks', 'that', 'thats', 'the', 'their', 'them', 'then',
+    'there', 'these', 'they', 'thing', 'things', 'this', 'those', 'to', 'too', 'true',
+    'try', 'us', 'very', 'wait', 'was', 'we', 'were', 'whatever', 'will', 'with', 'work',
+    'working', 'works', 'would', 'wrong', 'yes', 'yet', 'you', 'your',
+})
+_ZH_DIRECTIVE_RE = re.compile(
+    r'(?:改用|换用|换成|改为|改成|不要用|不要|别用|别写|别改|不用|必须|只能|应该|需要|保留|去掉|加上|返回|用)'
+)
+_ZH_FILLER_ONLY_RE = re.compile(r'^[啊呀呢吧嘛哦哈啦哟咯了的么吗这那这个那个意思重来再来重写一次一遍]+$')
+_ZH_QUESTION_END_RE = re.compile(r'(?:[吗么嘛呢][\s?？!！…]*|[?？]+)$')
+
+UNASSIGNED_TOPIC_ID = 'topic-unassigned'
 
 _CJK_RE = re.compile(r'[\u4e00-\u9fff\u3400-\u4dbf]')
 _ASCII_WORD_RE = re.compile(r'[A-Za-z0-9_]+')
@@ -279,10 +342,37 @@ def _lexical_overlap(query_tokens, core_query_tokens, haystack_text):
     return matched_core, matched_core / denom
 
 
-def _evaluate_hit(hit, query_tokens, core_query_tokens, is_cjk_query):
+def _snippet_around_match(text, core_query_tokens, limit=200):
+    """Return a display snippet centered on the first matched token when it lies past the prefix."""
+    cleaned = ' '.join((text or '').split())
+    if len(cleaned) <= limit or not core_query_tokens:
+        return _excerpt(cleaned, limit)
+    low = cleaned.casefold()
+    prefix_low = low[:limit]
+    first_pos = None
+    for tok in core_query_tokens:
+        if tok in prefix_low:
+            return _excerpt(cleaned, limit)
+        idx = low.find(tok)
+        if idx != -1 and (first_pos is None or idx < first_pos):
+            first_pos = idx
+    if first_pos is None:
+        return _excerpt(cleaned, limit)
+    # Anchor the matched token near the front (~35 chars in) so downstream 120-200 char excerpts preserve it.
+    lead = min(35, max(16, limit // 4))
+    start = max(0, first_pos - lead)
+    end = min(len(cleaned), start + limit - 2)
+    chunk = cleaned[start:end].strip()
+    prefix = '…' if start > 0 else ''
+    suffix = '…' if end < len(cleaned) else ''
+    return f'{prefix}{chunk}{suffix}'
+
+
+def _evaluate_hit(hit, query_tokens, core_query_tokens, is_cjk_query, full_text=None):
     """Assess whether a search hit clears confidence threshold; returns (relevant, confidence)."""
     vscore = float(hit['vector_score']) if hit.get('vector_score') is not None else 0.0
-    haystack = ((hit.get('title') or '') + ' ' + (hit.get('excerpt') or '')).strip()
+    body = full_text if full_text is not None else (hit.get('excerpt') or '')
+    haystack = ((hit.get('title') or '') + ' ' + body).strip()
     overlap_count, overlap_ratio = _lexical_overlap(query_tokens, core_query_tokens, haystack)
     has_ft = hit.get('fulltext_rank') is not None
 
@@ -306,19 +396,106 @@ def _evaluate_hit(hit, query_tokens, core_query_tokens, is_cjk_query):
     return False, min(vscore, 0.45)
 
 
+def _strip_leading_correction_markers(text):
+    """Strip one or more leading EN/ZH correction markers; return (had_marker, remainder)."""
+    rem = text.strip()
+    had_marker = False
+    while rem:
+        m = _LEADING_EN_CORR_RE.match(rem) or _LEADING_ZH_CORR_RE.match(rem)
+        if not m or m.end() == 0:
+            break
+        had_marker = True
+        rem = rem[m.end():].strip()
+    return had_marker, rem
+
+
+def _has_concrete_ascii_target(text):
+    """True when text contains a concrete non-filler ASCII/numeric token (including tech 2-char like Go/SQL/404)."""
+    for word in _ASCII_WORD_RE.findall(text):
+        low = word.casefold()
+        if low in _EN_FILLER_TOKENS or low in _EN_DIRECTIVE_WORDS:
+            continue
+        if word.isdigit():
+            return True
+        if len(word) >= 3:
+            return True
+        if len(word) == 2 and (low in _SHORT_DOMAIN_TOKENS or word.isupper() or word[0].isupper()):
+            return True
+    return False
+
+
 def _is_substantive_correction(text):
-    """Filter out bare 2-char / context-free interjections like '不是' or 'no'."""
+    """Keep corrections carrying a directive or concrete content; drop bare interjections, disbelief questions, and user self-mistakes."""
     cleaned = ' '.join((text or '').split()).strip()
     if not cleaned:
         return False
     stripped = re.sub(r'^[\s\W_]+|[\s\W_]+$', '', cleaned, flags=re.UNICODE).casefold()
     if not stripped or stripped in _TRIVIAL_CORRECTIONS:
         return False
-    cjk_count = len(_CJK_RE.findall(cleaned))
-    if cjk_count > 0:
-        return cjk_count >= 5 or len(cleaned) >= 12
-    words = [w for w in _ASCII_WORD_RE.findall(cleaned) if len(w) >= 2]
-    return len(cleaned) >= 14 and len(words) >= 3
+
+    # Reject user self-mistakes (e.g. accidental file upload / wrong click / found it).
+    if len(cleaned) <= 60 and _SELF_MISTAKE_EN_RE.match(cleaned):
+        return False
+    if len(cleaned) <= 40 and _SELF_MISTAKE_ZH_RE.search(cleaned) and not _ZH_DIRECTIVE_RE.search(cleaned):
+        return False
+
+    # Reject short bare disbelief / clarification questions without directives.
+    if _BARE_QUESTION_EN_RE.match(cleaned):
+        return False
+
+    had_marker, remainder = _strip_leading_correction_markers(cleaned)
+    cjk_total = len(_CJK_RE.findall(cleaned))
+
+    if had_marker:
+        rem_clean = re.sub(r'^[\s\W_]+|[\s\W_]+$', '', remainder, flags=re.UNICODE)
+        if not rem_clean or rem_clean.casefold() in _TRIVIAL_CORRECTIONS:
+            return False
+        rem_cjk = len(_CJK_RE.findall(remainder))
+        if rem_cjk > 0:
+            if _ZH_FILLER_ONLY_RE.match(rem_clean):
+                return False
+            if _ZH_DIRECTIVE_RE.search(remainder):
+                non_dir = _ZH_DIRECTIVE_RE.sub('', rem_clean).strip()
+                non_dir_clean = re.sub(r'^[\s\W_]+|[\s\W_]+$', '', non_dir, flags=re.UNICODE)
+                if non_dir_clean and not _ZH_FILLER_ONLY_RE.match(non_dir_clean):
+                    return True
+            if _has_concrete_ascii_target(remainder):
+                return True
+            if rem_cjk >= 4 and not (_ZH_QUESTION_END_RE.search(remainder) and rem_cjk <= 6):
+                return True
+            return False
+        # English / ASCII remainder after a recognized correction marker:
+        # accept short real directives/replacements like "No, use Go." / "No, SQL only." / "Wrong, port 8080."
+        return _has_concrete_ascii_target(remainder)
+
+    # No leading correction marker (e.g. embedded marker or LLM-flagged correction turn).
+    if cjk_total > 0:
+        if _ZH_FILLER_ONLY_RE.match(stripped):
+            return False
+        has_zh_dir = bool(_ZH_DIRECTIVE_RE.search(cleaned))
+        has_ascii_target = _has_concrete_ascii_target(cleaned)
+        # Drop short bare Chinese questions like "真的上过么" / "确定吗？".
+        if _ZH_QUESTION_END_RE.search(cleaned) and cjk_total <= 8 and not has_zh_dir and not has_ascii_target:
+            return False
+        if has_zh_dir:
+            non_dir = _ZH_DIRECTIVE_RE.sub('', cleaned)
+            non_dir_clean = re.sub(r'^[\s\W_]+|[\s\W_]+$', '', non_dir, flags=re.UNICODE)
+            if non_dir_clean and not _ZH_FILLER_ONLY_RE.match(non_dir_clean) and (len(_CJK_RE.findall(non_dir_clean)) >= 2 or has_ascii_target):
+                return True
+        if cjk_total >= 6 or (cjk_total >= 4 and has_ascii_target):
+            return True
+        return False
+
+    # Pure ASCII without a leading correction marker.
+    words = _ASCII_WORD_RE.findall(cleaned)
+    low_words = [w.casefold() for w in words]
+    has_en_dir = any(w in _EN_DIRECTIVE_WORDS for w in low_words) or bool(re.search(r"\b(?:don't|do not|dont)\b", cleaned, re.I))
+    has_target = _has_concrete_ascii_target(cleaned)
+    if cleaned.endswith('?') and len(words) <= 5 and not (has_en_dir and has_target):
+        return False
+    if has_en_dir and has_target:
+        return True
+    return len(cleaned) >= 14 and len([w for w in words if len(w) >= 2]) >= 3 and has_target
 
 
 def _norm_statement(text):
@@ -340,6 +517,108 @@ def _topic_embeddings(db):
         if c is not None:
             out[tid] = c
     return out
+
+
+def _revisit_chains(revisits, conv_map):
+    """Decompose revisit edges into maximal unbranched directed chains; return (is_single_path, chains)."""
+    out_edges = defaultdict(list)
+    in_deg = Counter()
+    nodes = set()
+    for e in revisits:
+        out_edges[e['source']].append(e)
+        in_deg[e['target']] += 1
+        nodes.add(e['source'])
+        nodes.add(e['target'])
+    for edges_from in out_edges.values():
+        edges_from.sort(key=lambda e: (conv_map.get(e['target'], {}).get('created_at') or '', e['target']))
+
+    # Check if the entire set of revisits is one simple contiguous directed path.
+    is_single = False
+    starts = [n for n in nodes if in_deg.get(n, 0) == 0 and out_edges.get(n)]
+    if len(starts) == 1 and all(len(v) <= 1 for v in out_edges.values()) and all(c <= 1 for c in in_deg.values()):
+        path = []
+        visited = {starts[0]}
+        curr = starts[0]
+        while out_edges.get(curr):
+            edge = out_edges[curr][0]
+            nxt = edge['target']
+            if nxt in visited:
+                break
+            path.append(edge)
+            visited.add(nxt)
+            curr = nxt
+        if len(path) == len(revisits):
+            return True, [path]
+
+    # Otherwise extract maximal unbranched directed chains without merging disconnected or branching tasks.
+    chains = []
+    used = set()
+    seed_nodes = sorted(
+        [n for n in out_edges if in_deg.get(n, 0) != 1 or len(out_edges[n]) != 1],
+        key=lambda n: (conv_map.get(n, {}).get('created_at') or '', n),
+    )
+    for start in seed_nodes:
+        for edge in out_edges[start]:
+            key = (edge['source'], edge['target'])
+            if key in used:
+                continue
+            chain = [edge]
+            used.add(key)
+            visited = {edge['source'], edge['target']}
+            curr = edge['target']
+            while in_deg.get(curr, 0) == 1 and len(out_edges.get(curr, ())) == 1:
+                nxt_edge = out_edges[curr][0]
+                nxt_key = (nxt_edge['source'], nxt_edge['target'])
+                if nxt_key in used or nxt_edge['target'] in visited:
+                    break
+                chain.append(nxt_edge)
+                used.add(nxt_key)
+                visited.add(nxt_edge['target'])
+                curr = nxt_edge['target']
+            chains.append(chain)
+    # Sweep any remaining edges (e.g. pure cycles).
+    for e in revisits:
+        key = (e['source'], e['target'])
+        if key not in used:
+            used.add(key)
+            chains.append([e])
+    chains.sort(key=lambda ch: (conv_map.get(ch[0]['source'], {}).get('created_at') or '', ch[0]['source'], ch[-1]['target']))
+    return is_single, chains
+
+
+def _format_edge_bullet(e, conv_map):
+    a = conv_map.get(e['source'], {})
+    b = conv_map.get(e['target'], {})
+    is_retry = e['relation'] == 'RETRIED_AS'
+    gap = _format_gap(e.get('gap_minutes'))
+    delta_bits = []
+    td = _format_delta(e.get('turns_delta'), 'turns')
+    cd = _format_delta(e.get('corrections_delta'), 'corrections')
+    if td:
+        delta_bits.append(td)
+    if cd:
+        delta_bits.append(cd)
+    delta_str = ', '.join(delta_bits)
+    era_str = ''
+    if e.get('inferred_era_from') and e.get('inferred_era_to') and e['inferred_era_from'] != e['inferred_era_to']:
+        era_str = f" · {e['inferred_era_from']} → {e['inferred_era_to']} (inferred)"
+    verb = f"Retried {gap} later" if is_retry and gap else ('Retried in fresh chat' if is_retry else (f"Revisited {gap} later" if gap else 'Revisited later'))
+    date_label = a.get('date') or '?'
+    if b.get('date') and b.get('date') != date_label:
+        date_label = f"{date_label} → {b['date']}"
+    summary = (
+        f"{verb}: {a.get('turns', '?')}t/{a.get('corrections', '?')}c → "
+        f"{b.get('turns', '?')}t/{b.get('corrections', '?')}c"
+        + (f" ({delta_str})" if delta_str else '')
+        + era_str
+    )
+    return {
+        'date': date_label,
+        'kind': 'retry' if is_retry else 'revisit',
+        'summary': summary,
+        'detail': f"{e['relation']} · `{e['source']}` → `{e['target']}`",
+        'conversation_ids': [e['source'], e['target']],
+    }
 
 
 def _build_evolution_arc(conversations, evolution, decisions, proposals):
@@ -372,53 +651,103 @@ def _build_evolution_arc(conversations, evolution, decisions, proposals):
             )[:2]
             chosen_edges.extend(top_retries)
 
-        # Include revisits: if >2 revisits form a chain, collapse into earliest-to-latest progression;
-        # otherwise include up to 2 chronological revisits.
+        # Include revisits: collapse only along verified contiguous directed paths;
+        # never merge separate or branching revisit chains into one sequence.
         if len(revisits) > 2 and not retries:
-            first_e = revisits[0]
-            last_e = revisits[-1]
-            start_c = conv_map.get(first_e['source'], {})
-            end_c = conv_map.get(last_e['target'], {})
-            # Bullet 1: starting point (and any proposal/decision context)
-            first_note = f"Started with {start_c.get('title', 'initial chat')} ({_plural(start_c.get('turns') or 0, 'turn')}, {_plural(start_c.get('corrections') or 0, 'correction')})"
-            bullets.append({
-                'date': start_c.get('date') or 'undated',
-                'kind': 'milestone',
-                'summary': first_note,
-                'detail': f"`{start_c.get('id')}`",
-                'conversation_ids': [start_c['id']] if start_c.get('id') else [],
-            })
-            # Bullet 2: decision landed or first revisit transition
-            if decisions:
-                dec = decisions[0]
+            is_single_path, chains = _revisit_chains(revisits, conv_map)
+            if is_single_path:
+                chain = chains[0]
+                first_e = chain[0]
+                last_e = chain[-1]
+                start_c = conv_map.get(first_e['source'], {})
+                end_c = conv_map.get(last_e['target'], {})
+                # Bullet 1: starting point (and any proposal/decision context)
+                first_note = f"Started with {start_c.get('title', 'initial chat')} ({_plural(start_c.get('turns') or 0, 'turn')}, {_plural(start_c.get('corrections') or 0, 'correction')})"
                 bullets.append({
-                    'date': dec.get('period') or 'undated',
-                    'kind': 'decision',
-                    'summary': f"Decision recorded: {_excerpt(dec['statement'], 140)}",
-                    'detail': f"fact `{dec['id']}`" + (f" · src `{dec['evidence_ids'][0]}`" if dec.get('evidence_ids') else ''),
-                    'conversation_ids': dec.get('evidence_ids', [])[:1],
+                    'date': start_c.get('date') or 'undated',
+                    'kind': 'milestone',
+                    'summary': first_note,
+                    'detail': f"`{start_c.get('id')}`",
+                    'conversation_ids': [start_c['id']] if start_c.get('id') else [],
                 })
-            # Bullet 3: cross-era revisit arc
-            era_start = first_e.get('inferred_era_from') or start_c.get('model_era') or ''
-            era_end = last_e.get('inferred_era_to') or end_c.get('model_era') or ''
-            era_note = f" across {era_start} → {era_end} (inferred eras)" if era_start and era_end and era_start != era_end else ''
-            t_delta = (end_c.get('turns') or 0) - (start_c.get('turns') or 0)
-            c_delta = (end_c.get('corrections') or 0) - (start_c.get('corrections') or 0)
-            bullets.append({
-                'date': f"{start_c.get('date') or '?'} → {end_c.get('date') or '?'}",
-                'kind': 'revisit',
-                'summary': (
-                    f"Revisited {len(revisits)} times{era_note}: "
-                    f"{start_c.get('turns', '?')}t/{start_c.get('corrections', '?')}c → "
-                    f"{end_c.get('turns', '?')}t/{end_c.get('corrections', '?')}c "
-                    f"({_format_delta(t_delta, 'turns')}, {_format_delta(c_delta, 'corrections')})"
-                ),
-                'detail': f"`{first_e['source']}` → `{last_e['target']}`",
-                'conversation_ids': [cid for cid in (first_e['source'], last_e['target']) if cid],
-            })
-            # Bullet 4: latest conversation if distinct from last_e target
+                # Bullet 2: decision landed or first revisit transition
+                if decisions:
+                    dec = decisions[0]
+                    bullets.append({
+                        'date': dec.get('period') or 'undated',
+                        'kind': 'decision',
+                        'summary': f"Decision recorded: {_excerpt(dec['statement'], 140)}",
+                        'detail': f"fact `{dec['id']}`" + (f" · src `{dec['evidence_ids'][0]}`" if dec.get('evidence_ids') else ''),
+                        'conversation_ids': dec.get('evidence_ids', [])[:1],
+                    })
+                # Bullet 3: cross-era revisit arc along verified contiguous path
+                era_start = first_e.get('inferred_era_from') or start_c.get('model_era') or ''
+                era_end = last_e.get('inferred_era_to') or end_c.get('model_era') or ''
+                era_note = f" across {era_start} → {era_end} (inferred eras)" if era_start and era_end and era_start != era_end else ''
+                t_delta = (end_c.get('turns') or 0) - (start_c.get('turns') or 0)
+                c_delta = (end_c.get('corrections') or 0) - (start_c.get('corrections') or 0)
+                bullets.append({
+                    'date': f"{start_c.get('date') or '?'} → {end_c.get('date') or '?'}",
+                    'kind': 'revisit',
+                    'summary': (
+                        f"Revisited {len(chain)} times{era_note}: "
+                        f"{start_c.get('turns', '?')}t/{start_c.get('corrections', '?')}c → "
+                        f"{end_c.get('turns', '?')}t/{end_c.get('corrections', '?')}c "
+                        f"({_format_delta(t_delta, 'turns')}, {_format_delta(c_delta, 'corrections')})"
+                    ),
+                    'detail': f"`{first_e['source']}` → `{last_e['target']}`",
+                    'conversation_ids': [cid for cid in (first_e['source'], last_e['target']) if cid],
+                })
+                # Bullet 4: latest conversation if distinct from last_e target
+                latest_c = conversations[-1]
+                if latest_c['id'] != last_e['target'] and len(bullets) < 4:
+                    bullets.append({
+                        'date': latest_c.get('date') or 'undated',
+                        'kind': 'latest',
+                        'summary': f"Latest chat: {latest_c['title']} ({_plural(latest_c['turns'], 'turn')}, {_plural(latest_c['corrections'], 'correction')})",
+                        'detail': f"`{latest_c['id']}`",
+                        'conversation_ids': [latest_c['id']],
+                    })
+                return bullets[:4]
+
+            # Separate or branching revisit chains: summarize each chain from its own endpoints.
+            picked_chains = sorted(
+                chains,
+                key=lambda ch: (-len(ch), conv_map.get(ch[0]['source'], {}).get('created_at') or '', ch[0]['source']),
+            )[:3]
+            picked_chains.sort(key=lambda ch: (conv_map.get(ch[0]['source'], {}).get('created_at') or '', ch[0]['source']))
+            touched = set()
+            for chain in picked_chains:
+                for edge in chain:
+                    touched.update((edge['source'], edge['target']))
+                if len(chain) == 1:
+                    bullets.append(_format_edge_bullet(chain[0], conv_map))
+                else:
+                    first_e = chain[0]
+                    last_e = chain[-1]
+                    start_c = conv_map.get(first_e['source'], {})
+                    end_c = conv_map.get(last_e['target'], {})
+                    era_start = first_e.get('inferred_era_from') or start_c.get('model_era') or ''
+                    era_end = last_e.get('inferred_era_to') or end_c.get('model_era') or ''
+                    era_note = f" across {era_start} → {era_end} (inferred eras)" if era_start and era_end and era_start != era_end else ''
+                    t_delta = (end_c.get('turns') or 0) - (start_c.get('turns') or 0)
+                    c_delta = (end_c.get('corrections') or 0) - (start_c.get('corrections') or 0)
+                    title_hint = _excerpt(start_c.get('title') or '', 48)
+                    title_part = f" ({title_hint})" if title_hint else ''
+                    bullets.append({
+                        'date': f"{start_c.get('date') or '?'} → {end_c.get('date') or '?'}",
+                        'kind': 'revisit',
+                        'summary': (
+                            f"Revisited {len(chain)} times{title_part}{era_note}: "
+                            f"{start_c.get('turns', '?')}t/{start_c.get('corrections', '?')}c → "
+                            f"{end_c.get('turns', '?')}t/{end_c.get('corrections', '?')}c "
+                            f"({_format_delta(t_delta, 'turns')}, {_format_delta(c_delta, 'corrections')})"
+                        ),
+                        'detail': f"`{first_e['source']}` → `{last_e['target']}`",
+                        'conversation_ids': [cid for cid in (first_e['source'], last_e['target']) if cid],
+                    })
             latest_c = conversations[-1]
-            if latest_c['id'] != last_e['target'] and len(bullets) < 4:
+            if latest_c['id'] not in touched and len(bullets) < 4:
                 bullets.append({
                     'date': latest_c.get('date') or 'undated',
                     'kind': 'latest',
@@ -436,39 +765,8 @@ def _build_evolution_arc(conversations, evolution, decisions, proposals):
 
         touched = set()
         for e in chosen_edges[:3]:
-            a = conv_map.get(e['source'], {})
-            b = conv_map.get(e['target'], {})
             touched.update((e['source'], e['target']))
-            is_retry = e['relation'] == 'RETRIED_AS'
-            gap = _format_gap(e.get('gap_minutes'))
-            delta_bits = []
-            td = _format_delta(e.get('turns_delta'), 'turns')
-            cd = _format_delta(e.get('corrections_delta'), 'corrections')
-            if td:
-                delta_bits.append(td)
-            if cd:
-                delta_bits.append(cd)
-            delta_str = ', '.join(delta_bits)
-            era_str = ''
-            if e.get('inferred_era_from') and e.get('inferred_era_to') and e['inferred_era_from'] != e['inferred_era_to']:
-                era_str = f" · {e['inferred_era_from']} → {e['inferred_era_to']} (inferred)"
-            verb = f"Retried {gap} later" if is_retry and gap else ('Retried in fresh chat' if is_retry else (f"Revisited {gap} later" if gap else 'Revisited later'))
-            date_label = a.get('date') or '?'
-            if b.get('date') and b.get('date') != date_label:
-                date_label = f"{date_label} → {b['date']}"
-            summary = (
-                f"{verb}: {a.get('turns', '?')}t/{a.get('corrections', '?')}c → "
-                f"{b.get('turns', '?')}t/{b.get('corrections', '?')}c"
-                + (f" ({delta_str})" if delta_str else '')
-                + era_str
-            )
-            bullets.append({
-                'date': date_label,
-                'kind': 'retry' if is_retry else 'revisit',
-                'summary': summary,
-                'detail': f"{e['relation']} · `{e['source']}` → `{e['target']}`",
-                'conversation_ids': [e['source'], e['target']],
-            })
+            bullets.append(_format_edge_bullet(e, conv_map))
 
         # Add latest conversation milestone if not already covered and we have room (up to 4 bullets).
         latest_c = conversations[-1]
@@ -564,25 +862,44 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
     if not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or not MIN_TOKEN_BUDGET <= max_tokens <= MAX_TOKEN_BUDGET:
         raise ValueError(f'max_tokens must be between {MIN_TOKEN_BUDGET} and {MAX_TOKEN_BUDGET}')
 
-    query_slice = cleaned[:500]
-    try:
-        raw_hits = search(db, query_slice, limit=max(12, max_conversations * 2), embedder=embedder)
-    except Exception:
-        raw_hits = []
-
     query_tokens = _tokens(cleaned)
     core_query_tokens = _core_tokens(cleaned)
     is_cjk_query = _has_cjk(cleaned)
+
+    search_res = search_recall(
+        db,
+        cleaned,
+        limit=max(12, max_conversations * 2),
+        embedder=embedder,
+        keyword_terms=query_tokens,
+        max_chars=MAX_PROMPT_CHARS,
+    )
+    raw_hits = search_res['rows']
+    search_degraded = bool(search_res['degraded'])
+    search_error = search_res['error']
+
+    # Fetch full turn text for candidate hits so exact lexical matches beyond char 500 are preserved.
+    full_turn_texts = {}
+    raw_turn_ids = sorted({h['turn_id'] for h in raw_hits if h.get('turn_id')})
+    if raw_turn_ids:
+        for r in db.execute(
+            'MATCH (t:Turn) WHERE t.id IN $ids RETURN t.id AS id, t.text AS text',
+            {'ids': raw_turn_ids},
+        ):
+            full_turn_texts[r['id']] = r['text'] or ''
 
     hits = []
     hit_conf_by_cid = {}
     max_observed_conf = 0.0
     for h in raw_hits:
-        relevant, conf = _evaluate_hit(h, query_tokens, core_query_tokens, is_cjk_query)
+        full_text = full_turn_texts.get(h.get('turn_id'))
+        relevant, conf = _evaluate_hit(h, query_tokens, core_query_tokens, is_cjk_query, full_text=full_text)
         max_observed_conf = max(max_observed_conf, conf)
         if relevant:
             h_copy = dict(h)
             h_copy['confidence'] = round(conf, 3)
+            if full_text is not None:
+                h_copy['excerpt'] = _snippet_around_match(full_text, core_query_tokens, limit=500)
             hits.append(h_copy)
             hit_conf_by_cid[h['id']] = conf
 
@@ -636,7 +953,8 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
         weight = float(h.get('score') or 0.01) * (0.6 + conf)
         if h.get('fulltext_rank') is not None:
             weight *= 1.2
-        for tid in conv_topics.get(cid, ()):
+        target_tids = conv_topics.get(cid) or (UNASSIGNED_TOPIC_ID,)
+        for tid in target_tids:
             topic_hit_counts[tid] += 1
             # Diminishing weight beyond the top hits in a topic prevents giant catch-all buckets
             # from outranking a focused, exact-match topic purely on hit volume.
@@ -684,16 +1002,34 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
             if not selected_topic_ids or score >= top_score * SECONDARY_TOPIC_RATIO:
                 selected_topic_ids.append(tid)
 
-    unclustered_mode = False
-    if not selected_topic_ids:
-        if not hits:
-            return _empty_result(cleaned, max_tokens=max_tokens, best_score=max_observed_conf)
-        unclustered_mode = True
-        selected_topic_ids = ['topic-unassigned']
+    # Never drop the #1 search hit solely because it lacks a topic assignment in a mixed archive.
+    unassigned_hit_cids = [h['id'] for h in hits if not conv_topics.get(h['id'])]
+    if hits and not conv_topics.get(hits[0]['id']) and UNASSIGNED_TOPIC_ID not in selected_topic_ids:
+        top_unassigned_conf = hit_conf_by_cid.get(hits[0]['id'], 0.0)
+        if len(selected_topic_ids) < max_topics:
+            if selected_topic_ids and top_unassigned_conf > topic_best_conf.get(selected_topic_ids[0], 0.0):
+                selected_topic_ids.insert(0, UNASSIGNED_TOPIC_ID)
+            else:
+                selected_topic_ids.append(UNASSIGNED_TOPIC_ID)
+        elif max_topics > 1:
+            selected_topic_ids[-1] = UNASSIGNED_TOPIC_ID
+        elif top_unassigned_conf >= topic_best_conf.get(selected_topic_ids[0], 0.0):
+            selected_topic_ids[0] = UNASSIGNED_TOPIC_ID
 
-    # Gather all conversations in the located topic(s).
+    if not selected_topic_ids:
+        return _empty_result(
+            cleaned,
+            max_tokens=max_tokens,
+            best_score=max_observed_conf,
+            search_degraded=search_degraded,
+            search_error=search_error,
+        )
+
+    real_topic_ids = [tid for tid in selected_topic_ids if tid != UNASSIGNED_TOPIC_ID]
+
+    # Gather all conversations in the located topic(s), including any selected unassigned hits.
     topic_all_convs = defaultdict(dict)
-    if unclustered_mode:
+    if UNASSIGNED_TOPIC_ID in selected_topic_ids and unassigned_hit_cids:
         rows = db.execute(
             'MATCH (c:Conversation) WHERE c.id IN $ids '
             'RETURN c.id AS id, coalesce(c.title, c.prompt, c.id) AS title, '
@@ -701,11 +1037,11 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
             'c.corrections AS corrections, c.model AS model, c.model_era AS model_era, '
             'c.patterns AS patterns, coalesce(c.source, c.platform, "unknown") AS source '
             'ORDER BY c.created_at, c.id',
-            {'ids': hit_cids},
+            {'ids': unassigned_hit_cids},
         )
         for r in rows:
-            topic_all_convs['topic-unassigned'][r['id']] = r
-    else:
+            topic_all_convs[UNASSIGNED_TOPIC_ID][r['id']] = r
+    if real_topic_ids:
         rows = db.execute(
             'MATCH (c:Conversation)-[:ABOUT]->(i:TaskIntent)-[:IN_TOPIC]->(t:Topic) '
             'WHERE t.id IN $tids '
@@ -714,7 +1050,7 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
             'c.corrections AS corrections, c.model AS model, c.model_era AS model_era, '
             'c.patterns AS patterns, coalesce(c.source, c.platform, "unknown") AS source '
             'ORDER BY c.created_at, c.id',
-            {'tids': selected_topic_ids},
+            {'tids': real_topic_ids},
         )
         for r in rows:
             tid = r['tid']
@@ -726,7 +1062,7 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
             'c.corrections AS corrections, c.model AS model, c.model_era AS model_era, '
             'c.patterns AS patterns, coalesce(c.source, c.platform, "unknown") AS source '
             'ORDER BY c.created_at, c.id',
-            {'tids': selected_topic_ids},
+            {'tids': real_topic_ids},
         )
         for r in legacy_rows:
             tid = r['tid']
@@ -742,7 +1078,13 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
 
     all_topic_cids = sorted(all_topic_conv_map)
     if not all_topic_cids:
-        return _empty_result(cleaned, max_tokens=max_tokens, best_score=max_observed_conf)
+        return _empty_result(
+            cleaned,
+            max_tokens=max_tokens,
+            best_score=max_observed_conf,
+            search_degraded=search_degraded,
+            search_error=search_error,
+        )
 
     # Determine calibrated match confidence & status.
     primary_tid = selected_topic_ids[0]
@@ -783,9 +1125,9 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
 
     # Commitment & topic Wiki facts linked to the located topic(s) — include both active and superseded.
     located_intent_ids = sorted({
-        iid for tid in selected_topic_ids for iid in topic_intents.get(tid, ())
+        iid for tid in real_topic_ids for iid in topic_intents.get(tid, ())
     } | {i['id'] for items in conv_intents.values() for i in items})
-    topic_wiki_slugs = [f'topic-{tid}' for tid in selected_topic_ids if not unclustered_mode]
+    topic_wiki_slugs = [f'topic-{tid}' for tid in real_topic_ids]
     existing_wiki_pages = {
         r['slug']
         for r in db.execute(
@@ -831,8 +1173,20 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
             if r['cid'] and r['cid'] not in fact_evidence[r['fid']]:
                 fact_evidence[r['fid']].append(r['cid'])
 
-    landed_targets = {e['source']: e['target'] for e in fact_links if e['kind'] == 'LANDED_AS'}
     superseded_targets = {e['source']: e['target'] for e in fact_links if e['kind'] == 'SUPERSEDED_BY'}
+
+    def _is_active_fact(fid):
+        fact_obj = all_facts_by_id.get(fid)
+        if not fact_obj:
+            return False
+        return bool(fact_obj.get('active', True)) and fact_obj.get('status') != 'superseded' and fid not in superseded_targets
+
+    # Only count LANDED_AS links to active decisions when classifying active proposals;
+    # keep full fact_links intact for historical lineage display.
+    landed_targets = {}
+    for e in fact_links:
+        if e['kind'] == 'LANDED_AS' and _is_active_fact(e['target']):
+            landed_targets[e['source']] = e['target']
 
     active_decisions = []
     open_proposals = []
@@ -1121,57 +1475,90 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
     )
 
     # Neighbor / linked topics: cross-topic SIMILAR_TO + shared Project + Topic centroid similarity.
+    # Retain supporting source topic IDs so edges only attribute evidence to topics that actually support them.
     linked_topics = []
-    if not unclustered_mode:
+    if real_topic_ids:
+        real_topic_cids = sorted({cid for tid in real_topic_ids for cid in topic_all_convs[tid]})
         linked_map = {}
-        for r in db.execute(
-            'MATCH (c1:Conversation)-[:CONTAINS]->(:Turn)-[:SIMILAR_TO]-(:Turn)<-[:CONTAINS]-(c2:Conversation)'
-            '-[:ABOUT]->(:TaskIntent)-[:IN_TOPIC]->(other:Topic) '
-            'WHERE c1.id IN $cids AND NOT other.id IN $tids '
-            'RETURN other.id AS id, other.label AS label, count(DISTINCT c2) AS n '
-            'ORDER BY n DESC, other.id LIMIT 6',
-            {'cids': all_topic_cids, 'tids': selected_topic_ids},
-        ):
-            linked_map[r['id']] = {
-                'id': r['id'],
-                'label': _display_label(r['label'] or r['id']),
-                'relation': 'similar_prompts',
-                'detail': _plural(r['n'], 'similar chat'),
-                'weight': float(r['n']),
-            }
-        for r in db.execute(
-            'MATCH (c1:Conversation)-[:IN_PROJECT]->(p:Project)<-[:IN_PROJECT]-(c2:Conversation)'
-            '-[:ABOUT]->(:TaskIntent)-[:IN_TOPIC]->(other:Topic) '
-            'WHERE c1.id IN $cids AND NOT other.id IN $tids '
-            'RETURN other.id AS id, other.label AS label, count(DISTINCT p) AS n '
-            'ORDER BY n DESC, other.id LIMIT 6',
-            {'cids': all_topic_cids, 'tids': selected_topic_ids},
-        ):
-            if r['id'] not in linked_map:
+        if real_topic_cids:
+            for r in db.execute(
+                'MATCH (c1:Conversation)-[:CONTAINS]->(:Turn)-[:SIMILAR_TO]-(:Turn)<-[:CONTAINS]-(c2:Conversation)'
+                '-[:ABOUT]->(:TaskIntent)-[:IN_TOPIC]->(other:Topic) '
+                'WHERE c1.id IN $cids AND NOT other.id IN $tids '
+                'RETURN other.id AS id, other.label AS label, collect(DISTINCT c1.id) AS src_cids, count(DISTINCT c2) AS n '
+                'ORDER BY n DESC, other.id LIMIT 6',
+                {'cids': real_topic_cids, 'tids': real_topic_ids},
+            ):
+                src_tids = sorted({
+                    tid
+                    for cid in (r.get('src_cids') or ())
+                    for tid in conv_to_located_topics.get(cid, ())
+                    if tid != UNASSIGNED_TOPIC_ID
+                })
+                if not src_tids:
+                    continue
                 linked_map[r['id']] = {
                     'id': r['id'],
                     'label': _display_label(r['label'] or r['id']),
-                    'relation': 'shared_project',
-                    'detail': _plural(r['n'], 'shared project'),
-                    'weight': float(r['n']) * 0.9,
+                    'relation': 'similar_prompts',
+                    'detail': _plural(r['n'], 'similar chat'),
+                    'weight': float(r['n']),
+                    'source_topic_ids': src_tids,
                 }
+            for r in db.execute(
+                'MATCH (c1:Conversation)-[:IN_PROJECT]->(p:Project)<-[:IN_PROJECT]-(c2:Conversation)'
+                '-[:ABOUT]->(:TaskIntent)-[:IN_TOPIC]->(other:Topic) '
+                'WHERE c1.id IN $cids AND NOT other.id IN $tids '
+                'RETURN other.id AS id, other.label AS label, collect(DISTINCT c1.id) AS src_cids, count(DISTINCT p) AS n '
+                'ORDER BY n DESC, other.id LIMIT 6',
+                {'cids': real_topic_cids, 'tids': real_topic_ids},
+            ):
+                src_tids = sorted({
+                    tid
+                    for cid in (r.get('src_cids') or ())
+                    for tid in conv_to_located_topics.get(cid, ())
+                    if tid != UNASSIGNED_TOPIC_ID
+                })
+                if not src_tids:
+                    continue
+                if r['id'] not in linked_map:
+                    linked_map[r['id']] = {
+                        'id': r['id'],
+                        'label': _display_label(r['label'] or r['id']),
+                        'relation': 'shared_project',
+                        'detail': _plural(r['n'], 'shared project'),
+                        'weight': float(r['n']) * 0.9,
+                        'source_topic_ids': src_tids,
+                    }
         topic_vecs = _topic_embeddings(db)
-        for tid in selected_topic_ids:
+        for tid in real_topic_ids:
             v1 = topic_vecs.get(tid)
             if v1 is None:
                 continue
             for other_id, v2 in topic_vecs.items():
-                if other_id in selected_topic_ids or other_id in linked_map or len(v1) != len(v2):
+                if other_id in real_topic_ids or len(v1) != len(v2):
+                    continue
+                existing = linked_map.get(other_id)
+                if existing is not None and existing['relation'] != 'centroid_similarity':
                     continue
                 sim = float(np.dot(v1, v2))
                 if sim >= 0.35:
-                    linked_map[other_id] = {
-                        'id': other_id,
-                        'label': all_topics.get(other_id, {}).get('label', other_id),
-                        'relation': 'centroid_similarity',
-                        'detail': f'semantic similarity {sim:.2f}',
-                        'weight': round(sim, 3),
-                    }
+                    if existing is None:
+                        linked_map[other_id] = {
+                            'id': other_id,
+                            'label': all_topics.get(other_id, {}).get('label', other_id),
+                            'relation': 'centroid_similarity',
+                            'detail': f'semantic similarity {sim:.2f}',
+                            'weight': round(sim, 3),
+                            'source_topic_ids': [tid],
+                        }
+                    else:
+                        if tid not in existing['source_topic_ids']:
+                            existing['source_topic_ids'].append(tid)
+                            existing['source_topic_ids'].sort()
+                        if round(sim, 3) > existing['weight']:
+                            existing['weight'] = round(sim, 3)
+                            existing['detail'] = f'semantic similarity {sim:.2f}'
         linked_topics = sorted(
             linked_map.values(),
             key=lambda x: (x['relation'] == 'centroid_similarity', -x['weight'], x['id']),
@@ -1180,6 +1567,7 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
     # Build located topics summary list.
     located_topics = []
     for tid in selected_topic_ids:
+        is_uncl = tid == UNASSIGNED_TOPIC_ID
         convs_for_topic = list(topic_all_convs[tid].values())
         dates = sorted(c['created_at'][:10] for c in convs_for_topic if c.get('created_at'))
         tid_cids = set(topic_all_convs[tid])
@@ -1199,17 +1587,17 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
         wiki_slug = f'topic-{tid}'
         located_topics.append({
             'id': tid,
-            'label': 'Matching conversations (unclustered)' if unclustered_mode else all_topics[tid]['label'],
-            'unclustered': unclustered_mode,
+            'label': 'Matching conversations (unclustered)' if is_uncl else all_topics[tid]['label'],
+            'unclustered': is_uncl,
             'score': round(topic_scores.get(tid, 0.0), 5),
-            'matched_hits': topic_hit_counts.get(tid, len(hits) if unclustered_mode else 0),
+            'matched_hits': topic_hit_counts.get(tid, len(unassigned_hit_cids) if is_uncl else 0),
             'label_matched': tid in topic_label_matches,
             'conversation_count': len(convs_for_topic),
             'first_date': dates[0] if dates else '',
             'last_date': dates[-1] if dates else '',
             'retry_count': tid_retries,
             'revisit_count': tid_revisits,
-            'wiki_page': wiki_slug if wiki_slug in existing_wiki_pages else None,
+            'wiki_page': None if is_uncl else (wiki_slug if wiki_slug in existing_wiki_pages else None),
             'intents': t_intents[:4],
         })
 
@@ -1290,17 +1678,36 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
                 attached = True
         if not attached and f.get('subject') in node_ids:
             edges.append({'source': f['id'], 'target': f['subject'], 'relation': 'ABOUT'})
-        elif not attached and located_topics:
-            edges.append({'source': f['id'], 'target': located_topics[0]['id'], 'relation': 'ABOUT'})
+            attached = True
+        if not attached and f.get('subject') in intents_by_id:
+            subj_tid = intents_by_id[f['subject']].get('topic_id')
+            if subj_tid and subj_tid in node_ids:
+                edges.append({'source': f['id'], 'target': subj_tid, 'relation': 'ABOUT'})
+                attached = True
+        if not attached and (f.get('page') or '').startswith('topic-'):
+            page_tid = f['page'][len('topic-'):]
+            if page_tid in node_ids:
+                edges.append({'source': f['id'], 'target': page_tid, 'relation': 'ABOUT'})
+                attached = True
+        if not attached:
+            ev_tids = sorted({
+                tid
+                for cid in f['evidence_ids']
+                for tid in conv_to_located_topics.get(cid, ())
+                if tid in node_ids
+            })
+            for tid in ev_tids:
+                edges.append({'source': f['id'], 'target': tid, 'relation': 'ABOUT'})
 
     for fl in fact_links:
         if fl['source'] in node_ids and fl['target'] in node_ids:
             edges.append({'source': fl['source'], 'target': fl['target'], 'relation': fl['kind']})
 
-    primary_topic_id = located_topics[0]['id']
     for lt in linked_topics:
         _add_node(lt['id'], 'LinkedTopic', lt['label'], detail=lt['detail'], link_relation=lt['relation'])
-        edges.append({'source': primary_topic_id, 'target': lt['id'], 'relation': 'LINKED_TOPIC', 'detail': lt['detail']})
+        for src_tid in lt.get('source_topic_ids') or []:
+            if src_tid in node_ids:
+                edges.append({'source': src_tid, 'target': lt['id'], 'relation': 'LINKED_TOPIC', 'detail': lt['detail']})
 
     # Build the canonical Topic Brief (shared by MCP Markdown and Web UI).
     evolution_arc = _build_evolution_arc(conversations, evolution, active_decisions, all_proposals)
@@ -1339,6 +1746,8 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
         'matched': True,
         'match_status': match_status,
         'confidence': confidence,
+        'search_degraded': search_degraded,
+        'search_error': search_error,
         'topics': located_topics,
         'current_state': current_state,
         'superseded': superseded_brief,
@@ -1366,6 +1775,8 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
         'matched': True,
         'match_status': match_status,
         'confidence': confidence,
+        'search_degraded': search_degraded,
+        'search_error': search_error,
         'approx_tokens': approx_tokens,
         'token_budget': max_tokens,
         'trimmed': trimmed,
@@ -1388,24 +1799,43 @@ def recall_topic(db, prompt, max_topics=2, max_conversations=6, max_tokens=DEFAU
     }
 
 
-def _empty_result(cleaned, max_tokens=DEFAULT_TOKEN_BUDGET, best_score=0.0):
-    note = (
-        'No relevant history found — nothing in this local graph cleared the confidence threshold '
-        f'(requires keyword overlap or semantic similarity ≥ {MIN_VECTOR_ONLY_SCORE:.2f}). '
-        'Treat this as a fresh conversation without injecting unrelated history.'
-    )
-    md = (
-        f'# Topic Brief — No relevant history found\n\n'
-        f'- **Status**: no relevant history found\n'
-        f'- **Query**: "{_excerpt(cleaned, 120)}"\n\n'
-        f'{note}\n\n'
-        f'_If you explicitly want to explore the graph directly, use `get_schema` or `read_cypher`._'
-    )
+def _empty_result(cleaned, max_tokens=DEFAULT_TOKEN_BUDGET, best_score=0.0, search_degraded=False, search_error=None):
+    if search_degraded:
+        reason = f' ({_excerpt(search_error, 160)})' if search_error else ''
+        note = (
+            f'Local recall search was unavailable{reason}. '
+            'Could not verify whether relevant history exists in this graph — '
+            'do not assume there is no prior history. Check the local embedding model and store search indexes.'
+        )
+        md = (
+            f'# Topic Brief — Recall search unavailable\n\n'
+            f'- **Status**: search unavailable (degraded)\n'
+            f'- **Query**: "{_excerpt(cleaned, 120)}"\n\n'
+            f'{note}\n\n'
+            f'_You can still inspect the graph directly with `get_schema` or `read_cypher`._'
+        )
+        status = 'unavailable'
+    else:
+        note = (
+            'No relevant history found — nothing in this local graph cleared the confidence threshold '
+            f'(requires keyword overlap or semantic similarity ≥ {MIN_VECTOR_ONLY_SCORE:.2f}). '
+            'Treat this as a fresh conversation without injecting unrelated history.'
+        )
+        md = (
+            f'# Topic Brief — No relevant history found\n\n'
+            f'- **Status**: no relevant history found\n'
+            f'- **Query**: "{_excerpt(cleaned, 120)}"\n\n'
+            f'{note}\n\n'
+            f'_If you explicitly want to explore the graph directly, use `get_schema` or `read_cypher`._'
+        )
+        status = 'none'
     approx_tokens = _estimate_tokens(md)
     brief = {
         'matched': False,
-        'match_status': 'none',
+        'match_status': status,
         'confidence': round(float(best_score or 0.0), 3),
+        'search_degraded': bool(search_degraded),
+        'search_error': search_error,
         'message': note,
         'topics': [],
         'current_state': [],
@@ -1429,8 +1859,10 @@ def _empty_result(cleaned, max_tokens=DEFAULT_TOKEN_BUDGET, best_score=0.0):
     return {
         'query': cleaned,
         'matched': False,
-        'match_status': 'none',
+        'match_status': status,
         'confidence': round(float(best_score or 0.0), 3),
+        'search_degraded': bool(search_degraded),
+        'search_error': search_error,
         'approx_tokens': approx_tokens,
         'token_budget': max_tokens,
         'trimmed': False,
@@ -1465,6 +1897,11 @@ def _render_brief_markdown(brief):
         f"# Topic Brief: {header_topics}",
         f"- **Match**: {status_label} (confidence {brief.get('confidence', 0.0):.2f})",
     ]
+    if brief.get('search_degraded'):
+        reason = f" ({_excerpt(brief['search_error'], 140)})" if brief.get('search_error') else ''
+        lines.append(
+            f"- **Warning**: Local search was degraded{reason}; results rely on fallback matching only."
+        )
     for t in topics:
         span = (
             f"{t['first_date']} to {t['last_date']}"
