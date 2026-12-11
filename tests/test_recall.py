@@ -802,5 +802,8 @@ def test_bare_hyphenated_retry_is_not_a_constraint():
 def test_hyphenated_option_is_a_constraint():
     from pa.recall import _is_substantive_correction
     assert _is_substantive_correction("No, use no-store.")
+    assert _is_substantive_correction("No, render it server-side.")
+    assert not _is_substantive_correction("No, uh-oh.")
+    assert not _is_substantive_correction("No, please fix-it.")
     assert _is_substantive_correction("No, do it server-side.")
     assert not _is_substantive_correction("No, re-run it.")

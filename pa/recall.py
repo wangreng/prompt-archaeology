@@ -420,6 +420,9 @@ def _strip_leading_correction_markers(text):
     return had_marker, rem
 
 
+_HYPHEN_NOISE_PARTS = frozenset({'re', 'try', 'uh', 'oh', 'ah', 'um', 'hmm', 'huh', 'oops', 'whoa', 'yeah', 'ok', 'okay', 'it', 'this', 'that'})
+
+
 def _has_concrete_ascii_target(text):
     """True when text contains a concrete non-filler ASCII/numeric token (including tech 2-char like Go/SQL/404)."""
     if (
@@ -430,14 +433,19 @@ def _has_concrete_ascii_target(text):
         return True
     for m in _HYPHEN_COMPOUND_RE.finditer(text):
         parts = [p.casefold() for p in m.group(0).split('-')]
-        # A hyphenated option (no-store, server-side) is a concrete target;
-        # only retry verbs (re-run, re-write) are not.
-        if parts[0] == 're':
-            # re-run / re-write / re-try: a retry request, not a target.
-            if all(p in _EN_DIRECTIVE_WORDS or p in _EN_FILLER_TOKENS or p == 'try' for p in parts[1:]):
-                continue
+        # A hyphenated option (no-store, server-side) is a concrete target.
+        # Compounds built only from filler, directives, retry prefixes or
+        # interjections (re-run, fix-it, uh-oh) carry nothing to preserve.
+        # Option literals like no-store / non-blocking stay concrete even
+        # when the base word doubles as a directive.
+        if parts[0] in ('no', 'non') and len(parts) > 1 and parts[1] not in _EN_FILLER_TOKENS and parts[1] not in _HYPHEN_NOISE_PARTS:
             return True
-        if not all(p in _EN_FILLER_TOKENS for p in parts):
+        if any(
+            p not in _EN_FILLER_TOKENS
+            and p not in _EN_DIRECTIVE_WORDS
+            and p not in _HYPHEN_NOISE_PARTS
+            for p in parts
+        ):
             return True
     for word in _ASCII_WORD_RE.findall(text):
         low = word.casefold()
