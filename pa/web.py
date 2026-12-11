@@ -167,7 +167,7 @@ def create_app(store):
         elif ref=='wiki':
             back_url,back_label,active_nav=url_for('wiki'),'← Self-wiki','wiki'
         elif matched:
-            back_url,back_label,active_nav='/#archive-search','← Search archive','fieldbook'
+            back_url,back_label,active_nav='/#archive-search','← Topic recall','fieldbook'
         else:
             back_url,back_label,active_nav='/','← Fieldbook','fieldbook'
         with Store(selected_dataset()[1],read_only=True) as db:

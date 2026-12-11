@@ -1,41 +1,67 @@
 # Prompt Archaeology
 
-**Your self-wiki, compiled from your chats.**
+**Dig up your chat history. Put it to work.**
 
-Know your chats, know yourself. Your AI chat history, as a graph you can query.
+Every new AI chat starts from zero. You re-explain settled decisions, constraints,
+and options you already rejected across Claude, ChatGPT, Codex, and Gemini.
 
-Your history reveals your habits: what you return to, what you correct, and when
-you reopen a fresh chat after one breaks down. Relate keeps the evidence local.
+Prompt Archaeology turns your imported chat archive into a local graph—linking
+topics, decisions, past corrections, retries, and revisits on your own machine
+with **zero API keys**. Before you start a thread, **recall a topic** to pull a
+bounded **Topic Brief** with current decisions, rejected paths, and source turns,
+either in the local web UI or directly in Claude/Codex via `pa mcp`.
 
-![Synthetic conversation profile](docs/img/compare.png)
+Everything stays local in a Relate directory store. New chats are not captured
+automatically—re-import or re-sync to include them. Retrieval is heuristic
+(hybrid full-text + local embeddings plus graph links); if nothing clears the
+confidence threshold, recall explicitly returns **no relevant history found**
+rather than guessing.
 
-## Stats wrappers vs Relate paths
+## Quick start: recall a topic + `pa mcp`
 
-| Question | A stats wrapper shows | This Relate graph follows |
-| --- | --- | --- |
-| When do I chat? | Counts and activity charts | Profile → Habit → supporting conversations |
-| What happens after a difficult chat? | Turns and correction totals | Earlier chat → RETRIED_AS → fresh chat, with deltas |
-| Where did I ask this before? | Keyword matches | Words + meaning → matching turn → task and history links |
-
-These are complementary views, not a benchmark of other products.
-
-## First useful action
+### 1. Try Topic Recall in the local web UI
 
 ```sh
 ./demo.sh
 ```
 
-Open **http://127.0.0.1:8000**, then use the three **Start here** chips:
+Open **http://127.0.0.1:8000** and use the **Recall a topic** box at the top
+(for example, `"Our checkout API is throwing 502 errors"` or
+`"Should we use AbortController for React data fetching?"`). It renders the
+same bounded Topic Brief as MCP: matched topic subgraph, current decisions vs
+superseded ones, past corrections and constraints, evolution arc, and clickable
+source turns.
+
+### 2. Serve the same Topic Brief via MCP in Claude or Codex
+
+```sh
+.venv/bin/pa mcp --store ./demo/store
+```
+
+Register this local read-only stdio command in Claude Desktop, Claude Code,
+Codex, or Cursor. It exposes `recall_topic`, the deterministic `continue`
+prompt, `get_conversation`, and read-only `read_cypher` / `get_schema`.
+See [MCP setup and raw Relate Cypher](#let-your-agent-recall-topics-or-inspect-the-graph)
+below for client details.
+
+### 3. Or recall from the CLI
+
+```sh
+.venv/bin/pa query recall "Our checkout API is throwing 502 errors" --store demo/store
+```
+
+### Explore further in the web UI
+
+Below Topic Recall, **Explore further** opens three secondary views of the same
+local graph:
 
 1. **Fresh retry · 19 → 1 turn** selects the earlier chat and its fresh retry.
 2. **Why-graph** traces sources, facts, and decisions in Lineage.
-3. **Self-wiki** opens the compiled profile and dated observations.
+3. **Self-wiki** opens the compiled profile, dated observations, and **Proposed, never landed** ideas with dated source citations.
 
 In the profile, **Investigate** opens that topic's conversations in the graph.
 Select an arrow for its gap, turn delta, correction delta and similarity.
 Date sliders narrow the loaded view; All communities offers compact drilldowns.
-
-The self-wiki also lists **Proposed, never landed** ideas with dated source citations.
 
 The demo has **72 synthetic conversations**, nine verified intent groups,
 **4 retries** and **59 revisits**. Its authored 19-turn / 6-correction chat is
@@ -46,7 +72,7 @@ These histories are illustrations, not measured model performance.
 Viewing needs zero API keys, no database service and no model download.
 First setup needs internet for packages. Python 3.12 via uv is preferred;
 the venv fallback supports Python 3.11–3.14. Linux x86-64 is verified.
-Hybrid search may download local FastEmbed weights once; it makes no LLM request.
+Hybrid recall may download local FastEmbed weights once; it makes no LLM request.
 
 ## What the evidence means
 
@@ -60,6 +86,18 @@ with complete-link grouping so unrelated tasks cannot join through a neighbor.
 Missing Claude model IDs stay unknown. Release eras are **inferred from dates**;
 they cannot identify the model used or explain a change causally.
 See [era sources](docs/MODEL_ERAS.md) and [interpretation boundaries](docs/REFERENCE.md).
+
+## Stats wrappers vs Relate paths
+
+![Synthetic conversation profile](docs/img/compare.png)
+
+| Question | A stats wrapper shows | This Relate graph follows |
+| --- | --- | --- |
+| What did I decide and reject here? | Keyword hits or chat counts | Topic → current/superseded facts + past corrections + source turns |
+| What happens after a difficult chat? | Turns and correction totals | Earlier chat → RETRIED_AS → fresh chat, with deltas |
+| When do I chat? | Counts and activity charts | Profile → Habit → supporting conversations |
+
+These are complementary views, not a benchmark of other products.
 
 ## Schema: taxonomy → ontology → knowledge graph
 
@@ -198,7 +236,7 @@ conversations. Explain what changed without claiming answer quality or causation
 Distinguish recorded model IDs from inferred release eras. Do not modify the store.
 ```
 
-Both servers use stdio JSON-RPC (newline-delimited), not an HTTP URL, and open the store read-only. Configure either in your client's local MCP server settings. [CLI/MCP details](docs/REFERENCE.md#inspect-with-relate-cli-or-mcp).
+Both servers use stdio JSON-RPC (newline-delimited), not an HTTP URL, and open the store read-only. Configure either in Claude Desktop, Claude Code, Codex, or Cursor's local MCP server settings. [CLI/MCP details](docs/REFERENCE.md#inspect-with-relate-cli-or-mcp).
 
 ## Development and provenance
 

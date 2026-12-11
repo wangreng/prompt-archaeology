@@ -517,6 +517,7 @@ main {
   margin-bottom: var(--sp-5);
 }
 .intro h1 { max-width: 680px; }
+.intro .lead { max-width: 76ch; }
 .intro-note {
   font-family: var(--font-mono);
   color: var(--muted);
@@ -526,6 +527,45 @@ main {
   min-width: 220px;
 }
 
+.recall-flow {
+  list-style: none;
+  margin: 0;
+  padding: var(--sp-4) 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+.recall-flow li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.recall-flow li + li {
+  border-left: 1px solid var(--line-subtle);
+  padding-left: var(--sp-4);
+}
+.recall-step {
+  font-size: var(--text-2xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.recall-flow strong {
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink-strong);
+}
+.recall-flow p {
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--secondary);
+}
+.recall-flow code { white-space: nowrap; }
+
 .start-here {
   display: flex;
   align-items: center;
@@ -534,15 +574,20 @@ main {
   padding: var(--sp-3) 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  margin: var(--sp-4) 0 0;
+  margin: 0 0 var(--sp-7);
   font-size: var(--text-sm);
 }
-.start-here > span {
+.start-here > span:first-child {
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.start-here > .explore-note {
+  margin-left: auto;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .start-here a,
@@ -553,7 +598,7 @@ main {
   border-bottom: 1px solid transparent;
   border-radius: 0;
   background: transparent;
-  color: var(--ink-strong);
+  color: var(--secondary);
   font-size: var(--text-sm);
   font-weight: 500;
 }
@@ -566,9 +611,9 @@ main {
 
 /* Search strip — Tidewatch specimen plate */
 .archive-search {
-  margin: 0 0 var(--sp-6);
-  padding: var(--sp-4) var(--sp-5);
-  border: 1px solid var(--plate-border);
+  margin: 0 0 var(--sp-5);
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
   scroll-margin-top: calc(var(--header-h) + var(--sp-4));
@@ -582,9 +627,9 @@ main {
 }
 .archive-search h2 {
   font-family: var(--font-display);
-  font-size: var(--text-base);
+  font-size: var(--text-lg);
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--ink-strong);
 }
 .archive-search-head .muted {
@@ -616,7 +661,8 @@ main {
   text-underline-offset: 3px;
 }
 .archive-search form { display: flex; gap: var(--sp-2); }
-.archive-search form input { flex: 1; min-width: 0; }
+.archive-search form input { flex: 1; min-width: 0; height: 40px; }
+.archive-search form button[type="submit"] { height: 40px; padding: 0 var(--sp-5); }
 #search-status { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--secondary); margin-top: var(--sp-3); }
 #search-status:empty { display: none; }
 
@@ -2005,6 +2051,9 @@ footer {
 @media (max-width: 1100px) {
   .bench-grid { grid-template-columns: 1fr; }
   .bench-baseline strong { display: inline; margin-left: var(--sp-2); }
+  .recall-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-5); }
+  .recall-flow li + li { border-left: 0; padding-left: 0; }
+  .start-here > .explore-note { margin-left: 0; width: 100%; }
 }
 @media (max-width: 960px) {
   .workspace { grid-template-columns: 220px minmax(0, 1fr); }
@@ -2018,25 +2067,32 @@ footer {
   .topic-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
-  .site-header { padding: 0 var(--sp-4); flex-wrap: wrap; height: auto; min-height: 50px; }
+  .site-header { position: static; padding: 0 var(--sp-4) var(--sp-2); flex-wrap: wrap; height: auto; min-height: 50px; }
   .header-left { width: 100%; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-2) 0 0; }
   .site-nav { width: 100%; overflow-x: auto; overflow-y: hidden; gap: 0; }
   .site-nav a { height: 38px; padding: 0 var(--sp-2); font-size: var(--text-sm); }
   .local { display: none; }
-  .workspace { display: block; }
+  .workspace { display: flex; flex-direction: column; }
+  .workspace > main { order: 1; }
   .workspace > aside {
+    order: 2;
     position: static;
     height: auto;
     border-right: 0;
-    border-bottom: 1px solid var(--line);
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
     padding: var(--sp-4);
   }
-  .sidebar-list { max-height: 150px; margin-top: var(--sp-2); }
+  .sidebar-list { max-height: 180px; margin-top: var(--sp-2); }
   .sidebar-list .taskrow { height: 36px; flex-shrink: 0; }
   .sidebar-list .taskrow > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .aside-note, .aside-footer { display: none; }
   main, .bench-shell { padding: var(--sp-5) var(--sp-4); }
   h1 { font-size: 24px; }
+  .intro { margin-bottom: var(--sp-4); }
+  .recall-flow { grid-template-columns: 1fr; gap: var(--sp-3); padding: var(--sp-3) 0; }
+  .recall-flow li + li { border-top: 1px solid var(--line-subtle); padding-top: var(--sp-3); }
+  .start-here { gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-6); }
   .comparison { grid-template-columns: 1fr; border-radius: var(--radius-lg); }
   .comparison .conversation + .conversation { border-left: 0; border-top: 1px solid var(--line); }
   .archive-search { padding: var(--sp-4); }
