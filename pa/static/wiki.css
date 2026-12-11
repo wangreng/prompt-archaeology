@@ -1,4 +1,4 @@
-/* Self-wiki page — Tidewatch / PILA Papers specimen system */
+/* Self-wiki page — specimen card system */
 
 .wiki-workspace main { max-width: 1140px; }
 .wiki-workspace aside h2 {
@@ -35,15 +35,6 @@
   border-top: 1px solid var(--line);
   display: grid;
   gap: var(--sp-2);
-}
-.wiki-sidebar-foot::after {
-  content: "";
-  display: block;
-  width: 96px;
-  height: 13px;
-  margin-top: var(--sp-2);
-  background: var(--morse-mark) no-repeat left center / contain;
-  opacity: 0.88;
 }
 .wiki-cross-link,
 .wiki-back {
